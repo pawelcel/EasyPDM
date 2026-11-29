@@ -4,10 +4,22 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
-### Changed
+## [0.10.1]
 
-- My work: each assembly folds down to its one line with the progress bar, and a button at the right of the project's name folds or unfolds all of the project's assemblies at once; the browser remembers what was folded. The project's name is set larger than its assemblies'.
-- My work: a green tick next to an assembly's name shows the work on it is done, once its latest entry says 100 % and the lead has accepted it.
+**In short:** "My work" stays short with many assemblies, and shows which of them are done.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. Nothing to change in the database by hand.
+
+![My work with the project's assemblies folded to one line each](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/using-my-work-folded.png)
+
+![My work as the project's lead: a tick by the assembly once its 100 % entry is accepted](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/using-my-work-lead.png)
+
+### Added
+- **Done tick.** A green tick next to an assembly's name in "My work" shows the work on it is done: its latest entry says 100 % and the lead has accepted it. A newer entry takes the tick away until it is reviewed too.
+
+### Changed
+- **Folding in "My work".** Each assembly folds with the arrow to the left of its name down to one line with the progress bar, hiding its entries, reviews and the form for a new one. A button at the right of the project's name folds or unfolds all of the project's assemblies at once, and the browser remembers what was folded.
+- **Larger project names in "My work",** so the project stands out above its assemblies.
 
 ## [0.10.0]
 
