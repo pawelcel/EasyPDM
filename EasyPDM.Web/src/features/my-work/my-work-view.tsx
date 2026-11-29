@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState } from "react"
-import { ArrowUpRight, Check, MessageSquareWarning, Star, Trash2 } from "lucide-react"
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  CircleCheck,
+  MessageSquareWarning,
+  Star,
+  Trash2,
+} from "lucide-react"
 
 import { api } from "@/api/client"
 import type { MyWork, MyWorkAssembly, ProgressEntry } from "@/api/types"
@@ -16,6 +27,31 @@ import { cn } from "@/lib/utils"
 // their progress reports one under another. A project I lead shows all its assemblies that have
 // people on them, and I accept each report or send it back with remarks. My latest report can be
 // deleted for a while after writing it (Settings -> Users) and only until it is reviewed.
+//
+// Each assembly folds down to its first line (name, revision, progress), and the project header
+// folds or unfolds all of its assemblies at once, so a long list stays short. Which ones are
+// folded is a per-browser convenience kept in localStorage; it may be unavailable (private
+// mode), and then everything simply starts unfolded.
+const COLLAPSED_KEY = "pdm_my_work_collapsed"
+
+function loadCollapsed(): Set<string> {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_KEY)
+    const ids: unknown = raw ? JSON.parse(raw) : []
+    return new Set(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function saveCollapsed(ids: Set<string>) {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...ids]))
+  } catch {
+    // Not stored: the folding still works until the page is reloaded.
+  }
+}
+
 function MyWorkView({
   onOpenProject,
   onOpenItem,
@@ -26,6 +62,19 @@ function MyWorkView({
   const { t } = useLanguage()
   const [work, setWork] = useState<MyWork | null>(null)
   const [error, setError] = useState("")
+  const [collapsed, setCollapsed] = useState<Set<string>>(loadCollapsed)
+
+  const setFolded = useCallback((itemIds: string[], folded: boolean) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      for (const id of itemIds) {
+        if (folded) next.add(id)
+        else next.delete(id)
+      }
+      saveCollapsed(next)
+      return next
+    })
+  }, [])
 
   const reload = useCallback(async () => {
     try {
@@ -45,43 +94,62 @@ function MyWorkView({
     <div className="mx-auto flex max-w-4xl flex-col gap-4">
       <h2 className="text-lg font-semibold tracking-tight">{t("myWork.title")}</h2>
       {work.projects.length === 0 && <Hint>{t("myWork.noProjects")}</Hint>}
-      {work.projects.map((p) => (
-        <div key={p.projectId} className={PANEL_CARD}>
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1 truncate text-[15px] font-semibold">{p.projectName}</div>
-            {p.isLead && (
-              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11.5px] font-medium text-primary">
-                {t("myWork.youLead")}
-              </span>
-            )}
-            <Button
-              type="button"
-              size="icon-xs"
-              onClick={() => onOpenProject(p.projectId)}
-              aria-label={t("client.goToProjectAria")}
-              title={t("client.goToProjectAria")}
-            >
-              <ArrowUpRight />
-            </Button>
-          </div>
-          {p.assemblies.length === 0 ? (
-            <Hint>{p.isLead ? t("myWork.noAssembliesLead") : t("myWork.noAssemblies")}</Hint>
-          ) : (
-            <div className="mt-2 flex flex-col gap-3">
-              {p.assemblies.map((a) => (
-                <AssemblyProgress
-                  key={a.itemId}
-                  assembly={a}
-                  onOpen={() => onOpenItem(p.projectId, a.itemId)}
-                  isLead={p.isLead}
-                  deleteMinutes={work.deleteMinutes}
-                  onChanged={reload}
-                />
-              ))}
+      {work.projects.map((p) => {
+        const ids = p.assemblies.map((a) => a.itemId)
+        const allFolded = ids.length > 0 && ids.every((id) => collapsed.has(id))
+        const foldAllLabel = allFolded ? t("myWork.expandAll") : t("myWork.collapseAll")
+        return (
+          <div key={p.projectId} className={PANEL_CARD}>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight">{p.projectName}</div>
+              {p.isLead && (
+                <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11.5px] font-medium text-primary">
+                  {t("myWork.youLead")}
+                </span>
+              )}
+              <Button
+                type="button"
+                size="icon-xs"
+                onClick={() => onOpenProject(p.projectId)}
+                aria-label={t("client.goToProjectAria")}
+                title={t("client.goToProjectAria")}
+              >
+                <ArrowUpRight />
+              </Button>
+              {ids.length > 0 && (
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="outline"
+                  onClick={() => setFolded(ids, !allFolded)}
+                  aria-label={foldAllLabel}
+                  title={foldAllLabel}
+                >
+                  {allFolded ? <ChevronsUpDown /> : <ChevronsDownUp />}
+                </Button>
+              )}
             </div>
-          )}
-        </div>
-      ))}
+            {p.assemblies.length === 0 ? (
+              <Hint>{p.isLead ? t("myWork.noAssembliesLead") : t("myWork.noAssemblies")}</Hint>
+            ) : (
+              <div className="mt-2 flex flex-col gap-3">
+                {p.assemblies.map((a) => (
+                  <AssemblyProgress
+                    key={a.itemId}
+                    assembly={a}
+                    onOpen={() => onOpenItem(p.projectId, a.itemId)}
+                    isLead={p.isLead}
+                    deleteMinutes={work.deleteMinutes}
+                    onChanged={reload}
+                    folded={collapsed.has(a.itemId)}
+                    onToggleFolded={() => setFolded([a.itemId], !collapsed.has(a.itemId))}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -92,9 +160,13 @@ function AssemblyProgress({
   deleteMinutes,
   onChanged,
   onOpen,
+  folded,
+  onToggleFolded,
 }: {
   assembly: MyWorkAssembly
   onOpen: () => void
+  folded: boolean
+  onToggleFolded: () => void
   isLead: boolean
   deleteMinutes: number
   onChanged: () => Promise<void>
@@ -103,7 +175,12 @@ function AssemblyProgress({
   const [note, setNote] = useState("")
   const [percent, setPercent] = useState("")
   const [error, setError] = useState("")
-  const latest = assembly.entries.length > 0 ? assembly.entries[assembly.entries.length - 1].percent : 0
+  const last = assembly.entries.length > 0 ? assembly.entries[assembly.entries.length - 1] : null
+  const latest = last?.percent ?? 0
+  // Done means the lead has accepted a report saying the work is finished. An accepted report at
+  // 60 % only confirms the progress so far, and a newer report after an accepted 100 % reopens
+  // the question until it is reviewed too, so only the latest entry counts.
+  const done = last !== null && last.percent === 100 && last.reviewStatus === "accepted"
 
   async function run(action: () => Promise<unknown>) {
     setError("")
@@ -120,7 +197,18 @@ function AssemblyProgress({
       {/* First line: the assembly itself -- number, name and revision -- which people refer to it
           by, and which opens it in its project; the progress bar on the right. Who works on it
           goes on the line below. */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          onClick={onToggleFolded}
+          aria-expanded={!folded}
+          aria-label={folded ? t("myWork.expand") : t("myWork.collapse")}
+          title={folded ? t("myWork.expand") : t("myWork.collapse")}
+        >
+          {folded ? <ChevronRight /> : <ChevronDown />}
+        </Button>
         <button
           type="button"
           onClick={onOpen}
@@ -133,6 +221,11 @@ function AssemblyProgress({
             {assembly.label}
             {assembly.revisionLabel && ` ${t("item.revisionShort")} ${assembly.revisionLabel}`}
           </span>
+          {done && (
+            <CircleCheck className="size-5 shrink-0 self-center text-emerald-500" aria-label={t("myWork.done")}>
+              <title>{t("myWork.done")}</title>
+            </CircleCheck>
+          )}
           <ArrowUpRight className="size-4 shrink-0 self-center text-muted-foreground group-hover:text-primary" />
         </button>
         <div className="ml-auto flex shrink-0 items-center gap-2 text-[12.5px] text-muted-foreground">
@@ -142,67 +235,73 @@ function AssemblyProgress({
           {latest}%
         </div>
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px] text-muted-foreground">
-        {assembly.assignees.map((u) => (
-          <span key={u.userId} className="inline-flex items-center gap-1">
-            {u.isLead && <Star className="size-3 fill-amber-400 text-amber-400" />}
-            {u.name}
-          </span>
-        ))}
-      </div>
-
-      {assembly.entries.length === 0 ? (
-        <Hint>{t("myWork.noEntries")}</Hint>
-      ) : (
-        <ul className="mt-2 flex flex-col gap-1.5">
-          {assembly.entries.map((e) => (
-            <EntryRow key={e.id} entry={e} isLead={isLead} onRun={run} />
-          ))}
-        </ul>
-      )}
-
-      {assembly.canReport && (
-        <div className="mt-2 flex flex-col gap-1.5">
-          <div className="flex items-start gap-2">
-            <Textarea
-              className="min-h-9 flex-1"
-              rows={1}
-              value={note}
-              placeholder={t("myWork.notePlaceholder")}
-              onChange={(e) => setNote(e.target.value)}
-            />
-            <div className="flex items-center gap-1">
-              <Input
-                className="w-20"
-                type="number"
-                min={0}
-                max={100}
-                value={percent}
-                placeholder="%"
-                aria-label={t("myWork.percent")}
-                onChange={(e) => setPercent(e.target.value)}
-              />
-              <span className="text-sm text-muted-foreground">%</span>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              disabled={note.trim() === "" || percent === ""}
-              onClick={() =>
-                run(async () => {
-                  await api.addProgress(assembly.itemId, note, Number(percent))
-                  setNote("")
-                  setPercent("")
-                })
-              }
-            >
-              {t("myWork.addEntry")}
-            </Button>
+      {/* Folded, only the line above stays: who works on it, the reports, the review buttons and
+          the form for a new report all go. */}
+      {!folded && (
+        <>
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px] text-muted-foreground">
+            {assembly.assignees.map((u) => (
+              <span key={u.userId} className="inline-flex items-center gap-1">
+                {u.isLead && <Star className="size-3 fill-amber-400 text-amber-400" />}
+                {u.name}
+              </span>
+            ))}
           </div>
-          <Hint>{t("myWork.deleteHint", { minutes: deleteMinutes })}</Hint>
-        </div>
+
+          {assembly.entries.length === 0 ? (
+            <Hint>{t("myWork.noEntries")}</Hint>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-1.5">
+              {assembly.entries.map((e) => (
+                <EntryRow key={e.id} entry={e} isLead={isLead} onRun={run} />
+              ))}
+            </ul>
+          )}
+
+          {assembly.canReport && (
+            <div className="mt-2 flex flex-col gap-1.5">
+              <div className="flex items-start gap-2">
+                <Textarea
+                  className="min-h-9 flex-1"
+                  rows={1}
+                  value={note}
+                  placeholder={t("myWork.notePlaceholder")}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+                <div className="flex items-center gap-1">
+                  <Input
+                    className="w-20"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={percent}
+                    placeholder="%"
+                    aria-label={t("myWork.percent")}
+                    onChange={(e) => setPercent(e.target.value)}
+                  />
+                  <span className="text-sm text-muted-foreground">%</span>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={note.trim() === "" || percent === ""}
+                  onClick={() =>
+                    run(async () => {
+                      await api.addProgress(assembly.itemId, note, Number(percent))
+                      setNote("")
+                      setPercent("")
+                    })
+                  }
+                >
+                  {t("myWork.addEntry")}
+                </Button>
+              </div>
+              <Hint>{t("myWork.deleteHint", { minutes: deleteMinutes })}</Hint>
+            </div>
+          )}
+          <FormError>{error}</FormError>
+        </>
       )}
-      <FormError>{error}</FormError>
     </div>
   )
 }

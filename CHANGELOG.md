@@ -4,6 +4,11 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- My work: each assembly folds down to its one line with the progress bar, and a button at the right of the project's name folds or unfolds all of the project's assemblies at once; the browser remembers what was folded. The project's name is set larger than its assemblies'.
+- My work: a green tick next to an assembly's name shows the work on it is done, once its latest entry says 100 % and the lead has accepted it.
+
 ## [0.10.0]
 
 **In short:** who is involved in a project, on both sides. A project names its lead and the people taking part in the company, with their roles, and the people on the client's side with theirs; each assembly lists who of the team works on it and who leads that work, and a new "My work" page collects their progress entries for the lead to accept or comment on. The item and project panels are split into cards, and a client's second name lists its projects.
