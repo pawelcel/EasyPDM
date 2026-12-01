@@ -163,7 +163,7 @@ public class ModelImageAttachmentTests
         Assert.DoesNotContain(await AttachmentsAsync(client, itemId), a => a.Role == "mesh");
     }
 
-    // The viewer reads GLB only; a mesh in another format would be stored and never shown.
+    // The viewer reads GLB (an STL is converted, MeshQuantizationTests); anything else would be stored and never shown.
     [Fact]
     public async Task A_mesh_that_is_not_a_GLB_is_refused()
     {
@@ -175,7 +175,7 @@ public class ModelImageAttachmentTests
 
         using var form = new MultipartFormDataContent
         {
-            { new ByteArrayContent(Encoding.UTF8.GetBytes("solid x")), "file", "model.stl" },
+            { new ByteArrayContent(Encoding.UTF8.GetBytes("o cube")), "file", "model.obj" },
             { new StringContent("mesh"), "role" },
         };
         Assert.Equal(HttpStatusCode.BadRequest,

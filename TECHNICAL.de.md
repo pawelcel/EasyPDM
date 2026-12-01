@@ -554,6 +554,7 @@ scharfe Kanten).
   den Anhanglisten ausgeblendet. Angenommen wird nur `.glb`. Ein Server mit einer Liste erlaubter
   Dateitypen muss `.glb` enthalten (es steht bei den CAD-Vorschlägen); die Add-ons werten eine
   Ablehnung als „keine 3D-Ansicht“ und beenden den Upload.
+- **Ein STL wird umgewandelt** (`StlToGlb.cs`) für CAD-Programme, die STL, aber kein glTF speichern (das SolidWorks-Makro): binär oder ASCII, Ecken nach Lage verschweißt und Normalen je Ecke innerhalb von 30° gemittelt, also runde Flächen glatt und scharfe Kanten scharf; gespeichert unter dem `.glb`-Namen. STL gilt als Y oben, wie SolidWorks es schreibt.
 - **Einmal auf dem Server verkleinert** (`GlbQuantizer.cs`): Positionen 16-bit im umgebenden
   Würfel jedes Netzes, Normalen 8-bit (`KHR_mesh_quantization`, von three.js ohne Decoder
   gelesen), Indizes 16-bit, wo sie passen. Der Rückweg aus dem Würfel kommt in einen neuen

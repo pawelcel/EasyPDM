@@ -76,9 +76,10 @@ static class AttachmentEndpoints
             if (role is not null && role is not ("pdf" or "step" or "cad" or "drawing" or "image" or "mesh"))
                 return Results.BadRequest("Field 'role' must be 'pdf', 'step', 'cad', 'drawing', 'image', 'mesh' or empty.");
 
-            // The 3D view reads GLB only; any other mesh format would be stored and never shown.
-            if (role == "mesh" && !IsGlb(file.FileName))
-                return Results.BadRequest("A 'mesh' attachment must be a .glb file.");
+            // The 3D view reads GLB only. An STL is turned into one below (StlToGlb.cs), for CAD
+            // programs that can save STL but not glTF; anything else would be stored and never shown.
+            if (role == "mesh" && !IsGlb(file.FileName) && !StlToGlb.LooksLikeStl(file.FileName))
+                return Results.BadRequest("A 'mesh' attachment must be a .glb or .stl file.");
 
             // Which EasyPDM sheet a drawing PDF was exported from (sent by the CAD macros); the
             // release stamp needs it to find the APPROVED BY field (DrawingStamp.cs). Anything
@@ -110,6 +111,7 @@ static class AttachmentEndpoints
                 return ItemEndpoints.OwnerLockedForbidden();
 
             var attachmentId = Guid.NewGuid();
+            var storedFileName = file.FileName;
             var extension = Path.GetExtension(file.FileName);
             var attachmentDir = Path.Combine(storage.Path, "attachments", itemId.ToString());
             Directory.CreateDirectory(attachmentDir);
@@ -118,6 +120,18 @@ static class AttachmentEndpoints
             await using (var stream = File.Create(storedPath))
             {
                 await file.CopyToAsync(stream);
+            }
+
+            // An STL mesh becomes a GLB of the same name, stored and listed as .glb.
+            if (role == "mesh" && StlToGlb.LooksLikeStl(file.FileName))
+            {
+                var glb = StlToGlb.Convert(await File.ReadAllBytesAsync(storedPath));
+                File.Delete(storedPath);
+                if (glb is null)
+                    return Results.BadRequest("The STL file holds no triangles that could be read.");
+                storedPath = Path.ChangeExtension(storedPath, ".glb");
+                storedFileName = Path.ChangeExtension(file.FileName, ".glb");
+                await File.WriteAllBytesAsync(storedPath, glb);
             }
 
             // The mesh of the 3D view is made smaller once, here, rather than by every add-on
@@ -139,12 +153,12 @@ static class AttachmentEndpoints
                 """;
             try
             {
-                await ReplaceExistingRoleAttachmentAsync(conn, itemId, role, file.FileName, storedPath, user.Id);
+                await ReplaceExistingRoleAttachmentAsync(conn, itemId, role, storedFileName, storedPath, user.Id);
 
                 await using var insertCmd = new NpgsqlCommand(insertSql, conn);
                 insertCmd.Parameters.AddWithValue("id", attachmentId);
                 insertCmd.Parameters.AddWithValue("itemId", itemId);
-                insertCmd.Parameters.AddWithValue("fileName", file.FileName);
+                insertCmd.Parameters.AddWithValue("fileName", storedFileName);
                 insertCmd.Parameters.AddWithValue("filePath", storedPath);
                 insertCmd.Parameters.AddWithValue("hash", hash);
                 insertCmd.Parameters.AddWithValue("uploadedBy", user.Id);
@@ -163,9 +177,9 @@ static class AttachmentEndpoints
                 throw;
             }
 
-            await LogAttachmentHistoryAsync(conn, itemId, file.FileName, "added", user.Id);
+            await LogAttachmentHistoryAsync(conn, itemId, storedFileName, "added", user.Id);
 
-            return Results.Created($"/api/attachments/{attachmentId}", new { id = attachmentId, fileName = file.FileName, role });
+            return Results.Created($"/api/attachments/{attachmentId}", new { id = attachmentId, fileName = storedFileName, role });
         });
 
         // POST /api/items/{itemId}/attachments/register   body: { "filePath": "..." }

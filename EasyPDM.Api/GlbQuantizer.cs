@@ -358,6 +358,9 @@ static class GlbQuantizer
         return (json, glb.AsSpan(at + 8, binLength).ToArray());
     }
 
+    // A GLB from its JSON and binary chunk (StlToGlb builds its file with it).
+    public static byte[] Pack(JsonObject json, byte[] bin) => Write(json, bin);
+
     static byte[] Write(JsonObject json, byte[] bin)
     {
         var text = Encoding.UTF8.GetBytes(json.ToJsonString());

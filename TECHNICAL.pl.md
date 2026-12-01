@@ -498,6 +498,7 @@ więc ściany są gładkie, a krawędzie ostre).
   na listach załączników. Przyjmowany wyłącznie `.glb`. Serwer z listą dozwolonych typów musi mieć
   na niej `.glb` (jest wśród podpowiedzi dla CAD); dodatki traktują odmowę jako „brak widoku 3D” i
   kończą wysyłkę.
+- **STL jest zamieniany** (`StlToGlb.cs`) dla programów CAD, które zapisują STL, ale nie glTF (makro SolidWorks): binarny lub tekstowy, wierzchołki zgrzewane po położeniu, a normalne uśredniane w obrębie 30° przy każdym narożniku, więc zakrzywione ściany są gładkie, a krawędzie ostre; zapisywany pod nazwą `.glb`. STL traktowany jako Y do góry, jak zapisuje go SolidWorks.
 - **Zmniejszany raz, na serwerze** (`GlbQuantizer.cs`): pozycje 16-bitowo w sześcianie
   otaczającym każdą siatkę, normalne 8-bitowo (`KHR_mesh_quantization`, three.js czyta to bez
   dekodera), indeksy 16-bitowo, gdy się mieszczą. Powrót z sześcianu trafia do nowego węzła

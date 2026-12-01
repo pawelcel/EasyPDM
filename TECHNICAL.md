@@ -597,6 +597,7 @@ the STEP (each face tessellated on its own, so faces shade smooth and edges stay
   out of the attachment lists. Only `.glb` is accepted. A server with an allow-list of file
   types must list `.glb` (it is among the CAD suggestions); the add-ons treat a refusal as "no
   3D view" and finish the upload.
+- **An STL is converted** (`StlToGlb.cs`) for CAD programs that save STL but not glTF (the SolidWorks macro): binary or ASCII, corners welded by position and normals averaged within 30° per corner, so curved faces shade round and edges stay sharp; stored under the `.glb` name. STL is taken as Y-up, as SolidWorks writes it.
 - **Made smaller once, on the server** (`GlbQuantizer.cs`): positions become 16-bit in each
   mesh's bounding cube and normals 8-bit (`KHR_mesh_quantization`, read by three.js without a
   decoder), indices 16-bit where they fit. The way back from the cube goes on a new child node,

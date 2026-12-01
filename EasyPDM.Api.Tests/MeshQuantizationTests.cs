@@ -192,4 +192,59 @@ public class MeshQuantizationTests
 
         Assert.Equal(junk, await client.GetByteArrayAsync($"/api/attachments/{id}/file"));
     }
+
+    // A 10 mm cube as an STL: 12 triangles, each corner written out on its own.
+    static byte[] CubeStl(bool binary)
+    {
+        float[][] v = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]];
+        int[][] faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+        if (!binary)
+        {
+            var text = new StringBuilder("solid cube\n");
+            foreach (var f in faces)
+            {
+                text.Append("facet normal 0 0 0\nouter loop\n");
+                foreach (var c in f) text.Append(FormattableString.Invariant($"vertex {v[c][0]} {v[c][1]} {v[c][2]}\n"));
+                text.Append("endloop\nendfacet\n");
+            }
+            return Encoding.ASCII.GetBytes(text.Append("endsolid cube\n").ToString());
+        }
+        var data = new byte[84 + 50 * faces.Length];
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(80), (uint)faces.Length);
+        for (var i = 0; i < faces.Length; i++)
+            for (var c = 0; c < 3; c++)
+                for (var k = 0; k < 3; k++)
+                    BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(84 + i * 50 + 12 + c * 12 + k * 4), v[faces[i][c]][k]);
+        return data;
+    }
+
+    // SolidWorks saves STL, not glTF: the server turns an STL "mesh" into the GLB the viewer
+    // reads, welding its corners so a box keeps sharp edges (three normals at each corner, 24
+    // vertices) instead of 36 loose ones, and stores it under the .glb name.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_STL_mesh_is_stored_as_a_GLB(bool binary)
+    {
+        var (client, factory, itemId) = await PartAsync();
+        await using var _ = factory;
+        using var __ = client;
+        using var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(CubeStl(binary)), "file", "3(Cube).A.stl" },
+            { new StringContent("mesh"), "role" },
+        };
+        var response = await client.PostAsync($"/api/items/{itemId}/attachments", form);
+        response.EnsureSuccessStatusCode();
+        var created = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("3(Cube).A.glb", created.GetProperty("fileName").GetString());
+
+        var glb = await client.GetByteArrayAsync($"/api/attachments/{created.GetProperty("id").GetGuid()}/file");
+        Assert.Equal(0x46546C67u, BinaryPrimitives.ReadUInt32LittleEndian(glb));
+        var jsonLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(glb.AsSpan(12));
+        var json = JsonNode.Parse(Encoding.UTF8.GetString(glb, 20, jsonLength))!;
+        var primitive = json["meshes"]![0]!["primitives"]![0]!;
+        Assert.Equal(24, json["accessors"]![primitive["attributes"]!["POSITION"]!.GetValue<int>()]!["count"]!.GetValue<int>());
+        Assert.Equal(36, json["accessors"]![primitive["indices"]!.GetValue<int>()]!["count"]!.GetValue<int>());
+    }
 }
