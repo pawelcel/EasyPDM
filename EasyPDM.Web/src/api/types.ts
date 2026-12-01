@@ -600,6 +600,29 @@ export interface ProgressEntry {
   reviewerName: string | null
   reviewedAt: string | null
   canDelete: boolean
+  // The milestone the entry reports on; null with milestones off, or the milestone deleted.
+  milestoneId: number | null
+}
+
+// Settings -> Milestones: names per documentation language (Settings -> Language) -- the default
+// language's is the name, the others are translations.
+export interface Milestone {
+  id: number
+  texts: { languageId: number; name: string }[]
+}
+
+export interface MilestoneSettings {
+  enabled: boolean
+  milestones: Milestone[]
+}
+
+// An assembly's progress as the server computes it (MyWorkEndpoints.cs): per milestone, the
+// overall mean over those that apply, the current one, and whether everything is done.
+export interface AssemblyProgressState {
+  overallPercent: number
+  done: boolean
+  currentMilestoneId: number | null
+  milestones: { id: number; percent: number; accepted: boolean; skipped: boolean }[]
 }
 
 export interface MyWorkAssembly {
@@ -610,13 +633,23 @@ export interface MyWorkAssembly {
   name: string
   revisionLabel: string | null
   canReport: boolean
+  // May mark a milestone "not applicable" here: someone assigned, or the project's lead.
+  canSkip: boolean
+  progress: AssemblyProgressState
   assignees: (TeamUser & { isLead: boolean })[]
   entries: ProgressEntry[]
 }
 
 export interface MyWork {
   deleteMinutes: number
-  projects: { projectId: string; projectName: string; isLead: boolean; assemblies: MyWorkAssembly[] }[]
+  projects: {
+    projectId: string
+    projectName: string
+    isLead: boolean
+    // The milestones in order, named in the project's main language; empty with milestones off.
+    milestones: { id: number; name: string }[]
+    assemblies: MyWorkAssembly[]
+  }[]
 }
 
 // A person on the client's side involved in a project, with their role in it.

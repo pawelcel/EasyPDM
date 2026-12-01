@@ -155,6 +155,19 @@ static partial class ProjectLanguageEndpoints
                     return Results.Conflict("A process has its only name in this language — add a translation for it first.");
             }
 
+            // The same for a milestone's name (Settings -> Milestones).
+            await using (var onlyMilestoneText = new NpgsqlCommand("""
+                SELECT 1 FROM milestone_texts t
+                WHERE t.language_id = @id
+                  AND NOT EXISTS (SELECT 1 FROM milestone_texts o WHERE o.milestone_id = t.milestone_id AND o.language_id <> @id)
+                LIMIT 1;
+                """, conn))
+            {
+                onlyMilestoneText.Parameters.AddWithValue("id", id);
+                if (await onlyMilestoneText.ExecuteScalarAsync() is not null)
+                    return Results.Conflict("A milestone has its only name in this language — add a translation for it first.");
+            }
+
             await using var cmd = new NpgsqlCommand("DELETE FROM project_languages WHERE id = @id AND NOT is_default;", conn);
             cmd.Parameters.AddWithValue("id", id);
             try

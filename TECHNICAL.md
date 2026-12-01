@@ -25,7 +25,7 @@ PostgreSQL 18.
 
 - **`db/schema.sql`** — the full schema from scratch (current state after all
   migrations).
-- **`db/migrations/`** — migrations `002`–`087` for an already existing database:
+- **`db/migrations/`** — migrations `002`–`088` for an already existing database:
   projects, item types, tree visibility, status/revisions, materials (+ groups/
   subgroups), attachments, BOM ordering, revision comments, login and roles, project
   properties, cascading deletes, tree root ordering, manufacturers, saved filters,
@@ -966,6 +966,9 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | DELETE | `/api/progress/{id}` | the author's latest entry, within `progress_delete_minutes` and before review |
 | PUT | `/api/progress/{id}/review` | the project's lead accepts an entry or adds remarks (comment required); the author gets a `progress_reviewed` notification |
 | GET/PATCH | `/api/settings/progress-policy` | minutes an author can still delete their latest entry (PATCH: administrator; migration 086) |
+| PUT | `/api/items/{itemId}/milestones/{milestoneId}/skip` | `{ skipped }`: a milestone "not applicable" for this assembly, or back (someone assigned or the project's lead; migration 088) |
+| GET/PATCH | `/api/settings/milestones` | the milestones with names per documentation language (the default one's is the name, the others translations) and whether they are on; `GET /api/my-work` names them per project in its main language (PATCH `{ enabled }`: administrator) |
+| POST, PUT/DELETE `/{id}`, PUT `/order` | `/api/settings/milestones` | add (last), rename, delete, reorder milestones — **administrator only**. With milestones on, `POST /api/items/{id}/progress` needs a `milestoneId`; `GET /api/my-work` returns per assembly `progress`: each milestone's latest percent, the overall mean over those that apply, the current milestone and `done` (every applicable one at 100 % and accepted), computed in `MyWorkEndpoints.cs` |
 | GET/DELETE | `/api/project-attachments/{id}/download`, `/api/project-attachments/{id}` | download / delete one of them |
 | GET | `/api/projects/{projectId}/client-verifications` | the project's client verification overview (needs work / in progress / verified) |
 | GET/POST | `/api/projects/{projectId}/items/{itemId}/client-verifications` | an item's verification record in that project / add an entry (result, comment, attachments) |

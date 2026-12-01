@@ -6,6 +6,14 @@ using Npgsql;
 // The project's lead sees every assembly of the project that has people on it, with everyone's
 // reports, and accepts a report or sends it back with remarks. The author can delete their latest
 // report for system_state.progress_delete_minutes after writing it, and only until reviewed.
+//
+// With milestones on (Settings -> Milestones, migration 088) a report is about one milestone, and
+// what My work shows per assembly is computed here, in one place: each milestone's progress is its
+// latest report; the assembly's overall progress is the mean over the milestones that apply to it
+// (one marked "not applicable" for this assembly is left out), so 50 % of the first of four is
+// 12.5 %; the current milestone is the first applicable one below 100 %; and the assembly is done
+// when every applicable milestone's latest report is 100 % and accepted by the lead. With
+// milestones off it is the latest report, as before.
 static class MyWorkEndpoints
 {
     private const int MaxNoteLength = 2000;
@@ -22,11 +30,16 @@ static class MyWorkEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
             var deleteMinutes = await DeleteMinutesAsync(conn);
+            var milestonesOn = await MilestoneEndpoints.EnabledAsync(conn);
+            var milestones = milestonesOn ? await MilestoneEndpoints.ListAsync(conn) : [];
+            int? defaultLanguageId;
+            await using (var cmd = new NpgsqlCommand("SELECT default_project_language_id();", conn))
+                defaultLanguageId = await cmd.ExecuteScalarAsync() as int?;
 
             // Projects I take part in, and whether I lead them.
-            var projects = new List<(Guid Id, string Name, bool IsLead)>();
+            var projects = new List<(Guid Id, string Name, bool IsLead, int LanguageId)>();
             await using (var cmd = new NpgsqlCommand("""
-                SELECT p.id, p.name, p.lead_user_id = @me
+                SELECT p.id, p.name, p.lead_user_id = @me, p.main_language_id
                 FROM projects p
                 WHERE p.lead_user_id = @me
                    OR EXISTS (SELECT 1 FROM project_team t WHERE t.project_id = p.id AND t.user_id = @me)
@@ -38,7 +51,7 @@ static class MyWorkEndpoints
                 cmd.Parameters.AddWithValue("me", me.Id);
                 await using var reader = await cmd.ExecuteReaderAsync();
                 while (await reader.ReadAsync())
-                    projects.Add((reader.GetGuid(0), reader.GetString(1), !reader.IsDBNull(2) && reader.GetBoolean(2)));
+                    projects.Add((reader.GetGuid(0), reader.GetString(1), !reader.IsDBNull(2) && reader.GetBoolean(2), reader.GetInt32(3)));
             }
             var projectIds = projects.Select(p => p.Id).ToArray();
             var ledIds = projects.Where(p => p.IsLead).Select(p => p.Id).ToArray();
@@ -97,7 +110,7 @@ static class MyWorkEndpoints
                        e.review_status, e.review_comment,
                        (SELECT COALESCE(NULLIF(btrim(concat_ws(' ', r.first_name, r.last_name)), ''), r.display_name)
                         FROM users r WHERE r.id = e.reviewed_by),
-                       e.reviewed_at
+                       e.reviewed_at, e.milestone_id
                 FROM item_progress e LEFT JOIN users u ON u.id = e.user_id
                 WHERE e.item_id = ANY(@items)
                 ORDER BY e.created_at, e.id;
@@ -113,7 +126,21 @@ static class MyWorkEndpoints
                         reader.GetString(4), reader.GetInt32(5), reader.GetFieldValue<DateTimeOffset>(6),
                         reader.IsDBNull(7) ? null : reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetString(8),
                         reader.IsDBNull(9) ? null : reader.GetString(9),
-                        reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10)));
+                        reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
+                        reader.IsDBNull(11) ? null : reader.GetInt32(11)));
+                }
+            }
+
+            var skips = new Dictionary<Guid, HashSet<int>>();
+            await using (var cmd = new NpgsqlCommand(
+                "SELECT item_id, milestone_id FROM item_milestone_skips WHERE item_id = ANY(@items);", conn))
+            {
+                cmd.Parameters.AddWithValue("items", itemIds);
+                await using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    if (!skips.TryGetValue(reader.GetGuid(0), out var set)) skips[reader.GetGuid(0)] = set = [];
+                    set.Add(reader.GetInt32(1));
                 }
             }
 
@@ -130,10 +157,41 @@ static class MyWorkEndpoints
                 reviewComment = e.ReviewComment,
                 reviewerName = e.ReviewerName,
                 reviewedAt = e.ReviewedAt,
+                milestoneId = e.MilestoneId,
                 canDelete = e.AuthorId == me.Id && e.ReviewStatus is null
                     && now - e.CreatedAt <= TimeSpan.FromMinutes(deleteMinutes)
                     && entries[itemId].Where(x => x.AuthorId == me.Id).Last().Id == e.Id,
             };
+
+            object Progress(Guid itemId)
+            {
+                var list = entries.GetValueOrDefault(itemId) ?? [];
+                if (milestones.Count == 0)
+                {
+                    var last = list.LastOrDefault();
+                    return new
+                    {
+                        overallPercent = last?.Percent ?? 0,
+                        done = last is { Percent: 100, ReviewStatus: "accepted" },
+                        currentMilestoneId = (int?)null,
+                        milestones = Array.Empty<object>(),
+                    };
+                }
+                var skipped = skips.GetValueOrDefault(itemId) ?? [];
+                var states = milestones.Select(m =>
+                {
+                    var last = list.LastOrDefault(e => e.MilestoneId == m.Id);
+                    return (m.Id, Percent: last?.Percent ?? 0, Accepted: last?.ReviewStatus == "accepted", Skipped: skipped.Contains(m.Id));
+                }).ToList();
+                var applicable = states.Where(x => !x.Skipped).ToList();
+                return new
+                {
+                    overallPercent = applicable.Count == 0 ? 0 : (int)Math.Round(applicable.Average(x => (double)x.Percent)),
+                    done = applicable.Count > 0 && applicable.All(x => x.Percent == 100 && x.Accepted),
+                    currentMilestoneId = applicable.FirstOrDefault(x => x.Percent < 100) is { Id: > 0 } current ? current.Id : (int?)null,
+                    milestones = states.Select(x => (object)new { id = x.Id, percent = x.Percent, accepted = x.Accepted, skipped = x.Skipped }).ToArray(),
+                };
+            }
 
             return Results.Ok(new
             {
@@ -141,6 +199,8 @@ static class MyWorkEndpoints
                 projects = projects.Select(p => new
                 {
                     projectId = p.Id,
+                    // The milestones in order, named in this project's main language (empty when off).
+                    milestones = milestones.Select(m => new { id = m.Id, name = MilestoneEndpoints.NameIn(m, p.LanguageId, defaultLanguageId) }),
                     projectName = p.Name,
                     isLead = p.IsLead,
                     assemblies = assemblies.Where(a => a.ProjectId == p.Id).Select(a => new
@@ -151,6 +211,8 @@ static class MyWorkEndpoints
                         name = a.Name,
                         revisionLabel = a.Revision is null ? null : RevisionLabeling.Label(a.Revision.Value),
                         canReport = mine.Contains(a.Id),
+                        canSkip = mine.Contains(a.Id) || p.IsLead,
+                        progress = Progress(a.Id),
                         assignees = assignees.GetValueOrDefault(a.Id) ?? [],
                         entries = (entries.GetValueOrDefault(a.Id) ?? []).Select(e => EntryJson(e, a.Id)),
                     }),
@@ -179,13 +241,56 @@ static class MyWorkEndpoints
                 if (await check.ExecuteScalarAsync() is null)
                     return Results.Text("Only someone assigned to this assembly reports on it.", statusCode: StatusCodes.Status403Forbidden);
             }
+            // With milestones on, every report is about one of them (My work picks the current one).
+            int? milestoneId = null;
+            if (await MilestoneEndpoints.EnabledAsync(conn) && (await MilestoneEndpoints.ListAsync(conn)).Count > 0)
+            {
+                if (body.MilestoneId is not int id || !(await MilestoneEndpoints.ListAsync(conn)).Any(m => m.Id == id))
+                    return Results.BadRequest("Choose the milestone the entry is about.");
+                milestoneId = id;
+            }
             await using var cmd = new NpgsqlCommand(
-                "INSERT INTO item_progress (item_id, user_id, note, percent) VALUES (@itemId, @me, @note, @percent) RETURNING id;", conn);
+                "INSERT INTO item_progress (item_id, user_id, note, percent, milestone_id) VALUES (@itemId, @me, @note, @percent, @milestone) RETURNING id;", conn);
+            cmd.Parameters.AddWithValue("milestone", (object?)milestoneId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("itemId", itemId);
             cmd.Parameters.AddWithValue("me", me.Id);
             cmd.Parameters.AddWithValue("note", note);
             cmd.Parameters.AddWithValue("percent", body.Percent.Value);
             return Results.Ok(new { id = (long)(await cmd.ExecuteScalarAsync())! });
+        });
+
+        // PUT /api/items/{itemId}/milestones/{milestoneId}/skip   body: { skipped }
+        // "Not applicable" for this assembly: left out of its progress, and My work moves on to the
+        // next milestone. By someone assigned to the assembly or the project's lead; undone the same way.
+        app.MapPut("/api/items/{itemId:guid}/milestones/{milestoneId:int}/skip", async (Guid itemId, int milestoneId, HttpContext ctx, MilestoneSkipRequest body) =>
+        {
+            var me = (CurrentUser)ctx.Items["CurrentUser"]!;
+            if (body.Skipped is null) return Results.BadRequest("Say whether the milestone applies.");
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            await using (var check = new NpgsqlCommand("""
+                SELECT EXISTS (SELECT 1 FROM item_assignees WHERE item_id = i.id AND user_id = @me) OR p.lead_user_id = @me
+                FROM items i JOIN projects p ON p.id = i.project_id
+                WHERE i.id = @itemId AND i.item_type = 'assembly'
+                  AND EXISTS (SELECT 1 FROM milestones WHERE id = @milestone);
+                """, conn))
+            {
+                check.Parameters.AddWithValue("itemId", itemId);
+                check.Parameters.AddWithValue("me", me.Id);
+                check.Parameters.AddWithValue("milestone", milestoneId);
+                var allowed = await check.ExecuteScalarAsync();
+                if (allowed is null) return Results.NotFound();
+                if (allowed is not true)
+                    return Results.Text("Only someone assigned to this assembly or the project's lead decides that.", statusCode: StatusCodes.Status403Forbidden);
+            }
+            await using var cmd = new NpgsqlCommand(body.Skipped.Value
+                ? "INSERT INTO item_milestone_skips (item_id, milestone_id, skipped_by) VALUES (@itemId, @milestone, @me) ON CONFLICT DO NOTHING;"
+                : "DELETE FROM item_milestone_skips WHERE item_id = @itemId AND milestone_id = @milestone;", conn);
+            cmd.Parameters.AddWithValue("itemId", itemId);
+            cmd.Parameters.AddWithValue("milestone", milestoneId);
+            cmd.Parameters.AddWithValue("me", me.Id);
+            await cmd.ExecuteNonQueryAsync();
+            return Results.Ok();
         });
 
         // DELETE /api/progress/{id} -- the author's latest entry, within the time allowed, unreviewed
@@ -312,9 +417,10 @@ static class MyWorkEndpoints
     }
 
     private record Entry(long Id, Guid? AuthorId, string AuthorName, string Note, int Percent, DateTimeOffset CreatedAt,
-        string? ReviewStatus, string? ReviewComment, string? ReviewerName, DateTimeOffset? ReviewedAt);
+        string? ReviewStatus, string? ReviewComment, string? ReviewerName, DateTimeOffset? ReviewedAt, int? MilestoneId);
 }
 
-record ProgressRequest(string? Note, int? Percent);
+record ProgressRequest(string? Note, int? Percent, int? MilestoneId = null);
+record MilestoneSkipRequest(bool? Skipped);
 record ReviewRequest(string? Status, string? Comment);
 record ProgressPolicyRequest(int? DeleteMinutes);

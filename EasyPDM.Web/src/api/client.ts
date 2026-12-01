@@ -11,6 +11,7 @@ import type {
   ProjectContact,
   ProjectTeam,
   AssemblyAssignees,
+  MilestoneSettings,
   MyWork,
   ClientNode,
   ClientVerification,
@@ -757,12 +758,52 @@ export const api = {
 
   getMyWork: () => fetch(`${BASE}/my-work`).then((r) => handleResponse<MyWork>(r)),
 
-  addProgress: (itemId: string, note: string, percent: number) =>
+  addProgress: (itemId: string, note: string, percent: number, milestoneId: number | null = null) =>
     fetch(`${BASE}/items/${itemId}/progress`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ note, percent }),
+      body: JSON.stringify({ note, percent, milestoneId }),
     }).then((r) => handleResponse<{ id: number }>(r)),
+
+  skipMilestone: (itemId: string, milestoneId: number, skipped: boolean) =>
+    fetch(`${BASE}/items/${itemId}/milestones/${milestoneId}/skip`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ skipped }),
+    }).then((r) => handleResponse<void>(r)),
+
+  getMilestones: () => fetch(`${BASE}/settings/milestones`).then((r) => handleResponse<MilestoneSettings>(r)),
+
+  setMilestonesEnabled: (enabled: boolean) =>
+    fetch(`${BASE}/settings/milestones`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    }).then((r) => handleResponse<MilestoneSettings>(r)),
+
+  addMilestone: (texts: { languageId: number; name: string }[]) =>
+    fetch(`${BASE}/settings/milestones`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texts }),
+    }).then((r) => handleResponse<MilestoneSettings>(r)),
+
+  updateMilestone: (id: number, texts: { languageId: number; name: string }[]) =>
+    fetch(`${BASE}/settings/milestones/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texts }),
+    }).then((r) => handleResponse<MilestoneSettings>(r)),
+
+  deleteMilestone: (id: number) =>
+    fetch(`${BASE}/settings/milestones/${id}`, { method: "DELETE" }).then((r) => handleResponse<MilestoneSettings>(r)),
+
+  reorderMilestones: (ids: number[]) =>
+    fetch(`${BASE}/settings/milestones/order`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    }).then((r) => handleResponse<MilestoneSettings>(r)),
 
   deleteProgress: (id: number) =>
     fetch(`${BASE}/progress/${id}`, { method: "DELETE" }).then((r) => handleResponse<void>(r)),

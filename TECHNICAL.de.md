@@ -25,7 +25,7 @@ getestet auf: CachyOS, .NET 10, PostgreSQL 18.
 
 - **`db/schema.sql`** — das vollständige Schema von Grund auf (aktueller Stand nach allen
   Migrationen).
-- **`db/migrations/`** — Migrationen `002`–`087` für eine bereits bestehende Datenbank:
+- **`db/migrations/`** — Migrationen `002`–`088` für eine bereits bestehende Datenbank:
   Projekte, Elementtypen, Sichtbarkeit im Baum, Status/Revisionen, Materialien
   (+ Gruppen/Untergruppen), Anhänge, Stücklisten-Reihenfolge, Revisionskommentare,
   Anmeldung und Rollen, Projekteigenschaften, kaskadierendes Löschen, Reihenfolge der
@@ -747,6 +747,9 @@ Meldung des Servers unverändert.
 | DELETE | `/api/progress/{id}` | den letzten Eintrag des Autors, innerhalb von `progress_delete_minutes` und vor der Prüfung |
 | PUT | `/api/progress/{id}/review` | die Projektleitung nimmt einen Eintrag an oder fügt Anmerkungen hinzu (Kommentar nötig); der Autor erhält `progress_reviewed` |
 | GET/PATCH | `/api/settings/progress-policy` | Minuten, in denen ein Autor seinen letzten Eintrag löschen kann (PATCH: Administrator; Migration 086) |
+| PUT | `/api/items/{itemId}/milestones/{milestoneId}/skip` | `{ skipped }`: ein Meilenstein „entfällt“ für diese Baugruppe oder wieder zurück (zugewiesene Person oder Projektleitung; Migration 088) |
+| GET/PATCH | `/api/settings/milestones` | die Meilensteine mit Namen je Dokumentationssprache (der Name in der Standardsprache, die anderen Übersetzungen) und ob sie eingeschaltet sind; `GET /api/my-work` nennt sie je Projekt in seiner Hauptsprache (PATCH `{ enabled }`: Administrator) |
+| POST, PUT/DELETE `/{id}`, PUT `/order` | `/api/settings/milestones` | hinzufügen (am Ende), umbenennen, löschen, umordnen — **nur Administrator**. Mit eingeschalteten Meilensteinen braucht `POST /api/items/{id}/progress` eine `milestoneId`; `GET /api/my-work` liefert je Baugruppe `progress`: den letzten Prozentwert jedes Meilensteins, den Mittelwert über die geltenden, den aktuellen Meilenstein und `done` (jeder geltende bei 100 % und angenommen), berechnet in `MyWorkEndpoints.cs` |
 | GET/DELETE | `/api/project-attachments/{id}/download`, `/api/project-attachments/{id}` | eines davon herunterladen / löschen |
 | GET | `/api/projects/{projectId}/client-verifications` | Übersicht der Kundenprüfung im Projekt (Nacharbeit / in Arbeit / geprüft) |
 | GET/POST | `/api/projects/{projectId}/items/{itemId}/client-verifications` | Prüfverlauf eines Elements in diesem Projekt / Eintrag hinzufügen (Ergebnis, Kommentar, Anhänge) |

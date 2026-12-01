@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button"
 import { FormError } from "@/components/ui/form-error"
 import { Hint } from "@/components/ui/hint"
 import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PANEL_CARD } from "@/components/ui/panel-card"
 import { Textarea } from "@/components/ui/textarea"
 import { useLanguage } from "@/i18n/use-language"
@@ -140,6 +141,7 @@ function MyWorkView({
                     onOpen={() => onOpenItem(p.projectId, a.itemId)}
                     isLead={p.isLead}
                     deleteMinutes={work.deleteMinutes}
+                    milestones={p.milestones}
                     onChanged={reload}
                     folded={collapsed.has(a.itemId)}
                     onToggleFolded={() => setFolded([a.itemId], !collapsed.has(a.itemId))}
@@ -158,12 +160,15 @@ function AssemblyProgress({
   assembly,
   isLead,
   deleteMinutes,
+  milestones,
   onChanged,
   onOpen,
   folded,
   onToggleFolded,
 }: {
   assembly: MyWorkAssembly
+  // In order, named in the project's main language; empty with milestones off.
+  milestones: { id: number; name: string }[]
   onOpen: () => void
   folded: boolean
   onToggleFolded: () => void
@@ -175,12 +180,21 @@ function AssemblyProgress({
   const [note, setNote] = useState("")
   const [percent, setPercent] = useState("")
   const [error, setError] = useState("")
-  const last = assembly.entries.length > 0 ? assembly.entries[assembly.entries.length - 1] : null
-  const latest = last?.percent ?? 0
-  // Done means the lead has accepted a report saying the work is finished. An accepted report at
-  // 60 % only confirms the progress so far, and a newer report after an accepted 100 % reopens
-  // the question until it is reviewed too, so only the latest entry counts.
-  const done = last !== null && last.percent === 100 && last.reviewStatus === "accepted"
+  // The server works the progress out (MyWorkEndpoints.cs): with milestones, the mean over those
+  // that apply and done when each is at 100 % and accepted; without, the latest report.
+  const { overallPercent: latest, done, currentMilestoneId } = assembly.progress
+  const states = new Map(assembly.progress.milestones.map((m) => [m.id, m]))
+  const withMilestones = milestones.length > 0
+  const applicable = milestones.filter((m) => !states.get(m.id)?.skipped)
+  // A report goes to the current milestone unless another is picked; once all are reported at
+  // 100 %, to the last that applies (a correction).
+  const [picked, setPicked] = useState<number | null>(null)
+  const reportMilestone =
+    (picked !== null && applicable.some((m) => m.id === picked) ? picked : null) ??
+    currentMilestoneId ??
+    applicable[applicable.length - 1]?.id ??
+    null
+  const nameOf = (id: number | null) => milestones.find((x) => x.id === id)?.name ?? ""
 
   async function run(action: () => Promise<unknown>) {
     setError("")
@@ -232,7 +246,7 @@ function AssemblyProgress({
           <div className="h-1.5 w-28 overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-primary" style={{ width: `${latest}%` }} />
           </div>
-          {latest}%
+          {latest}%{withMilestones && ` ${t("myWork.overall")}`}
         </div>
       </div>
       {/* Folded, only the line above stays: who works on it, the reports, the review buttons and
@@ -248,19 +262,64 @@ function AssemblyProgress({
             ))}
           </div>
 
+          {withMilestones && (
+            <MilestoneStrip
+              milestones={milestones}
+              states={states}
+              currentId={currentMilestoneId}
+              canSkip={assembly.canSkip}
+              onRestore={(id) => run(() => api.skipMilestone(assembly.itemId, id, false))}
+            />
+          )}
+
           {assembly.entries.length === 0 ? (
             <Hint>{t("myWork.noEntries")}</Hint>
           ) : (
             <ul className="mt-2 flex flex-col gap-1.5">
               {assembly.entries.map((e) => (
-                <EntryRow key={e.id} entry={e} isLead={isLead} onRun={run} />
+                <EntryRow key={e.id} entry={e} isLead={isLead} onRun={run} milestone={withMilestones ? nameOf(e.milestoneId) : ""} />
               ))}
             </ul>
+          )}
+
+          {withMilestones && (assembly.canReport || assembly.canSkip) && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              {currentMilestoneId === null ? (
+                <span className="text-muted-foreground">{t("myWork.allMilestonesDone")}</span>
+              ) : (
+                <span className="font-medium">{t("myWork.milestoneCurrent", { name: nameOf(currentMilestoneId) })}</span>
+              )}
+              {assembly.canSkip && currentMilestoneId !== null && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  title={t("myWork.notApplicableHint")}
+                  onClick={() => run(() => api.skipMilestone(assembly.itemId, currentMilestoneId, true))}
+                >
+                  {t("myWork.notApplicable")}
+                </Button>
+              )}
+            </div>
           )}
 
           {assembly.canReport && (
             <div className="mt-2 flex flex-col gap-1.5">
               <div className="flex items-start gap-2">
+                {withMilestones && reportMilestone !== null && (
+                  <Select value={String(reportMilestone)} onValueChange={(v) => setPicked(Number(v))}>
+                    <SelectTrigger className="w-44" aria-label={t("myWork.milestoneFor")}>
+                      <SelectValue>{(v: string) => nameOf(Number(v))}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {applicable.map((m) => (
+                        <SelectItem key={m.id} value={String(m.id)}>
+                          {milestones.indexOf(m) + 1}. {m.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
                 <Textarea
                   className="min-h-9 flex-1"
                   rows={1}
@@ -287,7 +346,7 @@ function AssemblyProgress({
                   disabled={note.trim() === "" || percent === ""}
                   onClick={() =>
                     run(async () => {
-                      await api.addProgress(assembly.itemId, note, Number(percent))
+                      await api.addProgress(assembly.itemId, note, Number(percent), withMilestones ? reportMilestone : null)
                       setNote("")
                       setPercent("")
                     })
@@ -306,13 +365,73 @@ function AssemblyProgress({
   )
 }
 
+// The milestones in order as steps: each with its own progress, the current one marked, a finished
+// and accepted one ticked, one that does not apply here struck through -- clicking it brings it
+// back, for whoever may decide that.
+function MilestoneStrip({
+  milestones,
+  states,
+  currentId,
+  canSkip,
+  onRestore,
+}: {
+  milestones: { id: number; name: string }[]
+  states: Map<number, { percent: number; accepted: boolean; skipped: boolean }>
+  currentId: number | null
+  canSkip: boolean
+  onRestore: (id: number) => void
+}) {
+  const { t } = useLanguage()
+  return (
+    <ol className="mt-2 flex flex-wrap gap-1.5">
+      {milestones.map((m, index) => {
+        const state = states.get(m.id) ?? { percent: 0, accepted: false, skipped: false }
+        const name = m.name
+        const label = `${index + 1}. ${name}`
+        if (state.skipped)
+          return (
+            <li key={m.id}>
+              <button
+                type="button"
+                disabled={!canSkip}
+                onClick={() => onRestore(m.id)}
+                title={t("myWork.skippedMilestone", { name })}
+                aria-label={t("myWork.restoreMilestone", { name })}
+                className="rounded-full border border-dashed px-2.5 py-0.5 text-[12.5px] text-muted-foreground line-through enabled:hover:text-foreground"
+              >
+                {label}
+              </button>
+            </li>
+          )
+        return (
+          <li
+            key={m.id}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12.5px]",
+              m.id === currentId && "border-primary bg-primary/10 font-medium text-primary",
+              state.percent === 100 && state.accepted && "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+            )}
+          >
+            {state.percent === 100 && state.accepted && <Check className="size-3.5" />}
+            {label}
+            <span className="tabular-nums text-muted-foreground">{state.percent}%</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 function EntryRow({
   entry,
   isLead,
   onRun,
+  milestone,
 }: {
   entry: ProgressEntry
   isLead: boolean
+  // The name of the milestone the entry is about, or "" without milestones.
+  milestone: string
   onRun: (action: () => Promise<unknown>) => Promise<void>
 }) {
   const { t } = useLanguage()
@@ -331,6 +450,7 @@ function EntryRow({
       <div className="flex items-start gap-2">
         <span className="w-12 shrink-0 font-medium tabular-nums">{entry.percent}%</span>
         <div className="min-w-0 flex-1">
+          {milestone && <div className="text-[12px] font-medium text-primary">{milestone}</div>}
           <div className="whitespace-pre-wrap">{entry.note}</div>
           <div className="text-[12px] text-muted-foreground">
             {entry.authorName} · {when}

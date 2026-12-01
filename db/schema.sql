@@ -732,6 +732,57 @@ CREATE TABLE system_state (
 GRANT SELECT, INSERT, UPDATE ON system_state TO CURRENT_USER;
 
 -- ============================================================
+-- Milestones of an assembly's work (migration 088)
+-- ============================================================
+CREATE TABLE milestones (
+    id          SERIAL PRIMARY KEY,
+    position    INTEGER NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE milestone_texts (
+    milestone_id  INTEGER NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    language_id   INTEGER NOT NULL REFERENCES project_languages(id) ON DELETE CASCADE,
+    name          TEXT NOT NULL CHECK (btrim(name) <> ''),
+    PRIMARY KEY (milestone_id, language_id)
+);
+
+-- The milestone a progress entry reports on; NULL with milestones off or the milestone deleted.
+ALTER TABLE item_progress ADD COLUMN milestone_id INTEGER REFERENCES milestones(id) ON DELETE SET NULL;
+
+-- A milestone that does not apply to one assembly: left out of its progress, skipped in My work.
+CREATE TABLE item_milestone_skips (
+    item_id       UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    milestone_id  INTEGER NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    skipped_by    UUID REFERENCES users(id) ON DELETE SET NULL,
+    skipped_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (item_id, milestone_id)
+);
+
+ALTER TABLE system_state ADD COLUMN milestones_enabled BOOLEAN NOT NULL DEFAULT true;
+
+-- The first four milestones (the same as migration 088, which adds them only to an empty list).
+DO $$
+DECLARE
+    m INTEGER;
+    seed TEXT[][] := ARRAY[
+        ARRAY['Ustalenia', 'Agreements', 'Abstimmung'],
+        ARRAY['Model 3D', '3D model', '3D-Modell'],
+        ARRAY['Rysunki 2D', '2D drawings', '2D-Zeichnungen'],
+        ARRAY['Dokumentacja', 'Documentation', 'Dokumentation']];
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM milestones) THEN
+        FOR i IN 1..array_length(seed, 1) LOOP
+            INSERT INTO milestones (position) VALUES (i) RETURNING id INTO m;
+            INSERT INTO milestone_texts (milestone_id, language_id, name)
+            SELECT m, l.id, CASE l.code WHEN 'PL' THEN seed[i][1] WHEN 'DE' THEN seed[i][3] ELSE seed[i][2] END
+            FROM project_languages l
+            WHERE l.code IN ('PL', 'EN', 'DE') OR l.is_default;
+        END LOOP;
+    END IF;
+END $$;
+
+-- ============================================================
 -- Zapisane filtry widoku "Cała baza" — każdy użytkownik zapisuje własne zestawy filtrów
 -- (wyszukiwanie, tag, typ rekordu, rodzaj części, producent) pod wybraną nazwą; zapis pod
 -- istniejącą nazwą nadpisuje poprzedni (UNIQUE (user_id, name) + upsert w zapytaniu aplikacji).

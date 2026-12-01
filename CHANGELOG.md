@@ -10,10 +10,15 @@ All notable changes to EasyPDM are documented in this file.
 
 ![Settings → Appearance: the 3D view on or picture only](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/settings-appearance.png)
 
+![My work with milestones: the steps of an assembly and entries per milestone](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/using-my-work-milestones.png)
+
+![Settings → Milestones: the stages in order, with their translations](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/settings-milestones.png)
+
 ### Added
 - **Turn a model in 3D.** An item sent from SolidCraft or FreeCAD gets a "Turn in 3D" button on its picture, with the file's size: the model loads in the preview box and turns, moves and zooms with the mouse, its edges drawn as in CAD. It is a light GLB the CAD add-on makes at upload next to the STEP, never the STEP itself, and it loads only when the button is clicked. Needs EasyPDM for SolidCraft and EasyPDM for FreeCAD from the same time; on a server with a list of allowed file types, add `.glb` to it.
 - **Smaller 3D files.** The server shrinks every uploaded 3D model once (16-bit positions, 8-bit normals) and sends it gzipped: a 111 kB file from SolidCraft travels as 37 kB.
 - **Switch the 3D view off on a weak computer.** Settings → Appearance → 3D view: "Picture only" hides the button in this browser; the picture stays.
+- **Milestones of an assembly's work.** Settings → Milestones (administrator) holds the stages every assembly goes through, in order — four to start from: Agreements, 3D model, 2D drawings, Documentation — named in the default documentation language with the other documentation languages as translations, reordered by dragging, and switched off as a whole if not wanted. My work names them in each project's main language. In My work the milestones show as steps on each assembly; an entry reports on the current milestone, and the assembly's overall progress is the mean over the milestones that apply (50 % of the first of four is 12.5 %). "Not applicable" skips a milestone for one assembly and moves on to the next; the done tick needs every applicable milestone at 100 % and accepted.
 
 ## [0.10.1]
 

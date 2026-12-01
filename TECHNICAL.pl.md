@@ -23,7 +23,7 @@ niemiecki) i ma tryb jasny/ciemny. Przetestowane na żywo: CachyOS, .NET 10, Pos
 ## Co tu jest
 
 - **`db/schema.sql`** — pełny schemat od zera (aktualny stan po wszystkich migracjach).
-- **`db/migrations/`** — migracje `002`–`087` dla już istniejącej bazy: projekty, typy
+- **`db/migrations/`** — migracje `002`–`088` dla już istniejącej bazy: projekty, typy
   elementów, widoczność w drzewku, status/rewizje, materiały (+ grupy/podgrupy), załączniki,
   kolejność BOM, komentarze do rewizji, logowanie i role, właściwości projektu, kaskadowe
   usuwanie, kolejność korzeni drzewka, producenci, zapisane filtry, dostęp do projektów per
@@ -682,6 +682,9 @@ zmian.
 | DELETE | `/api/progress/{id}` | ostatni wpis autora, w czasie `progress_delete_minutes` i przed oceną |
 | PUT | `/api/progress/{id}/review` | prowadzący akceptuje wpis albo dodaje uwagi (wymagany komentarz); autor dostaje powiadomienie `progress_reviewed` |
 | GET/PATCH | `/api/settings/progress-policy` | ile minut autor może usunąć swój ostatni wpis (PATCH: administrator; migracja 086) |
+| PUT | `/api/items/{itemId}/milestones/{milestoneId}/skip` | `{ skipped }`: etap „nie dotyczy” tego złożenia albo z powrotem (osoba przypisana albo prowadzący projekt; migracja 088) |
+| GET/PATCH | `/api/settings/milestones` | kamienie milowe z nazwami w językach dokumentacji (nazwa w domyślnym, pozostałe to tłumaczenia) i czy są włączone; `GET /api/my-work` podaje je w języku przewodnim każdego projektu (PATCH `{ enabled }`: administrator) |
+| POST, PUT/DELETE `/{id}`, PUT `/order` | `/api/settings/milestones` | dodanie (na końcu), zmiana nazw, usunięcie, kolejność — **tylko administrator**. Przy włączonych etapach `POST /api/items/{id}/progress` wymaga `milestoneId`; `GET /api/my-work` zwraca dla złożenia `progress`: ostatni procent każdego etapu, średnią z etapów, które go dotyczą, bieżący etap i `done` (każdy dotyczący na 100% i zaakceptowany), liczone w `MyWorkEndpoints.cs` |
 | GET/DELETE | `/api/project-attachments/{id}/download`, `/api/project-attachments/{id}` | pobranie / usunięcie jednego z nich |
 | GET | `/api/projects/{projectId}/client-verifications` | przegląd weryfikacji klienta w projekcie (do poprawy / w toku / zweryfikowane) |
 | GET/POST | `/api/projects/{projectId}/items/{itemId}/client-verifications` | historia weryfikacji elementu w tym projekcie / dodanie wpisu (wynik, komentarz, załączniki) |
