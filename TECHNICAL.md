@@ -25,7 +25,7 @@ PostgreSQL 18.
 
 - **`db/schema.sql`** — the full schema from scratch (current state after all
   migrations).
-- **`db/migrations/`** — migrations `002`–`086` for an already existing database:
+- **`db/migrations/`** — migrations `002`–`087` for an already existing database:
   projects, item types, tree visibility, status/revisions, materials (+ groups/
   subgroups), attachments, BOM ordering, revision comments, login and roles, project
   properties, cascading deletes, tree root ordering, manufacturers, saved filters,
@@ -326,7 +326,7 @@ Attachments (`item_attachments`) are a mechanism separate from the structure —
 (e.g. CAD) can be attached to a Part/Assembly/File from the properties panel; they
 cannot be added or removed through the tree on the left.
 
-The dedicated roles come in two kinds. `pdf`, `step` and `image` are single-slot: a new one
+The dedicated roles come in two kinds. `pdf`, `step`, `image` and `mesh` are single-slot: a new one
 replaces the previous one. `cad` and `drawing` accumulate, so earlier revisions stay — but the
 macros name files `record name.REVISION.ext`, so the same file name on the same item means the
 same revision sent again, and that row is replaced instead of a second one being added
@@ -361,7 +361,7 @@ frontend and the CAD integrations never compose it themselves (and never disagre
 
 The one exception is a mistake caught early: changing a Part/Assembly's kind recomputes
 the prefix for as long as the item has no attachment in any of the dedicated slots
-(`preview_role` of `cad`, `drawing`, `pdf`, `step` or `image`). Those are the files whose names the
+(`preview_role` of `cad`, `drawing`, `pdf`, `step`, `image` or `mesh`). Those are the files whose names the
 macros derive from the number; ordinary attachments keep their own names and block
 nothing. Once a dedicated slot is filled, `PATCH /properties` REFUSES a kind change
 outright rather than applying it with a stale prefix, and the item payload carries
@@ -583,6 +583,30 @@ would have meant keeping the 7.6 MB dependency for everyone.
 STEP/IGES/STL are therefore no longer previewable anywhere in the app, including the attachment
 preview dialog; they get a download button. `previewKindOf` now recognizes PDFs and raster
 images only.
+
+### Turning the model in 3D: a GLB from the CAD add-on
+
+The picture stays the preview, but an item can also carry a **light GLB** (`preview_role =
+'mesh'`, migration 087) that the browser turns with the mouse. The rule from above holds: the
+browser never reads the STEP. The CAD add-on, which has the model open and tessellated already,
+writes the GLB at upload next to the STEP and the picture — SolidCraft's companion with
+SolidCraft's own glTF export, the FreeCAD add-on with `glb.py` from the same combined shape as
+the STEP (each face tessellated on its own, so faces shade smooth and edges stay sharp).
+
+- **Like `image`:** single-slot, replaced by a new upload, deleted together with the STEP, left
+  out of the attachment lists. Only `.glb` is accepted. A server with an allow-list of file
+  types must list `.glb` (it is among the CAD suggestions); the add-ons treat a refusal as "no
+  3D view" and finish the upload.
+- **Made smaller once, on the server** (`GlbQuantizer.cs`): positions become 16-bit in each
+  mesh's bounding cube and normals 8-bit (`KHR_mesh_quantization`, read by three.js without a
+  decoder), indices 16-bit where they fit. The way back from the cube goes on a new child node,
+  because a node's transform also moves its children. Anything it does not fully understand is
+  kept as sent, and an upload never fails over it. Downloads of a mesh are gzipped on the fly;
+  a SolidCraft GLB of 111 kB is stored as 57 kB and travels as 37 kB.
+- **The viewer** (`model-viewer.tsx`) is a lazily imported three.js chunk of about 170 kB
+  gzipped, loaded only when "Turn in 3D" is clicked; the button shows the file's size first. It
+  renders when the camera moves, not in a loop, and draws feature edges (over 25°) up to 1.5 M
+  triangles. Settings → Appearance can switch it off per browser for weak computers.
 
 ### Asking the browser for a form without opening a tab
 

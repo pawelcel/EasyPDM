@@ -25,7 +25,7 @@ getestet auf: CachyOS, .NET 10, PostgreSQL 18.
 
 - **`db/schema.sql`** — das vollständige Schema von Grund auf (aktueller Stand nach allen
   Migrationen).
-- **`db/migrations/`** — Migrationen `002`–`086` für eine bereits bestehende Datenbank:
+- **`db/migrations/`** — Migrationen `002`–`087` für eine bereits bestehende Datenbank:
   Projekte, Elementtypen, Sichtbarkeit im Baum, Status/Revisionen, Materialien
   (+ Gruppen/Untergruppen), Anhänge, Stücklisten-Reihenfolge, Revisionskommentare,
   Anmeldung und Rollen, Projekteigenschaften, kaskadierendes Löschen, Reihenfolge der
@@ -323,7 +323,7 @@ oder entfernt werden. Von einem Projekt/einer Baugruppe/einem Teil aus lässt si
 zusammengestelltes ZIP (das ganze Projekt oder eine bestimmte Baugruppe/ein Teil samt
 Teilbaum), mit Auswahl, welche Dateierweiterungen einbezogen werden sollen.
 
-Die festen Rollen gibt es in zwei Arten. `pdf`, `step` und `image` haben einen Platz: Eine neue Datei ersetzt die vorherige. `cad` und `drawing` sammeln sich an, damit frühere Revisionen bleiben — aber die Makros benennen Dateien `Datensatzname.REVISION.Endung`, also bedeutet derselbe Dateiname am selben Element dieselbe Revision, erneut gesendet, und diese Zeile wird ersetzt statt einer zweiten hinzugefügt (`ReplaceExistingRoleAttachmentAsync`). Die alte Datei wird nur gelöscht, wenn sie nicht der Pfad der neuen Zeile ist, denn `/register` kopiert bei gemeinsamem Speicher die neue Datei zuerst an dieselbe Stelle. Vorher fügte jedes erneute Senden eines Teils in Arbeit eine Zeile hinzu, und bei gemeinsamem Speicher zeigten alle auf eine Datei, sodass das Löschen einer davon sie den anderen entzog.
+Die festen Rollen gibt es in zwei Arten. `pdf`, `step`, `image` und `mesh` haben einen Platz: Eine neue Datei ersetzt die vorherige. `cad` und `drawing` sammeln sich an, damit frühere Revisionen bleiben — aber die Makros benennen Dateien `Datensatzname.REVISION.Endung`, also bedeutet derselbe Dateiname am selben Element dieselbe Revision, erneut gesendet, und diese Zeile wird ersetzt statt einer zweiten hinzugefügt (`ReplaceExistingRoleAttachmentAsync`). Die alte Datei wird nur gelöscht, wenn sie nicht der Pfad der neuen Zeile ist, denn `/register` kopiert bei gemeinsamem Speicher die neue Datei zuerst an dieselbe Stelle. Vorher fügte jedes erneute Senden eines Teils in Arbeit eine Zeile hinzu, und bei gemeinsamem Speicher zeigten alle auf eine Datei, sodass das Löschen einer davon sie den anderen entzog.
 
 Das FreeCAD-Add-on sendet die Datei immer per HTTP. Ein Pfad aus `GET /api/config` beweist nicht, dass Client und Server dieselbe Festplatte sehen: Bei FreeCAD unter Windows und dem Server in Docker legte `os.makedirs` ein lokales `C:\data\storage` an, die Kopie landete dort, und `/register` schlug fehl; existierte der Eintrag bereits, meldete ein erneutes Senden Erfolg, ohne etwas zu senden. Die Makros für SolidWorks und Inventor versuchen weiterhin zuerst `/register`, legen aber nur die letzte Ordnerebene an, sodass ein Speicherstamm, den es auf dem Client nicht gibt, sie zu HTTP führt. Das SolidWorks-Makro registriert eine gleichnamige Datei nach dem Überschreiben erneut, mit ihrem Versionsstempel (`contentVersion`, siehe `POST /api/items/cad-versions`), damit der Server die neue Datei erfasst; ein Server vor 0.7 lehnt das ab, und die Kopie bleibt dann, wie sie ist.
 
@@ -350,7 +350,7 @@ zusammensetzen (und nie voneinander abweichen).
 
 Die einzige Ausnahme ist ein früh bemerkter Fehler: Das Ändern der Art eines Teils/einer
 Baugruppe berechnet das Präfix neu, solange das Element in keinem der vier hervorgehobenen
-Felder einen Anhang hat (`preview_role` = `cad`, `drawing`, `pdf`, `step`, `image`). Das sind die
+Felder einen Anhang hat (`preview_role` = `cad`, `drawing`, `pdf`, `step`, `image`, `mesh`). Das sind die
 Dateien, deren Namen die Makros aus der Nummer ableiten; gewöhnliche Anhänge behalten ihre
 eigenen Namen und blockieren nichts. Ist ein hervorgehobenes Feld belegt, LEHNT
 `PATCH /properties` eine Änderung der Art ab, statt sie mit veraltetem Präfix zu übernehmen,
@@ -539,6 +539,33 @@ alle zu behalten.
 STEP/IGES/STL sind daher nirgends in der Anwendung mehr vorschaubar, auch nicht im
 Anhang-Vorschaudialog; sie erhalten eine Schaltfläche zum Herunterladen. `previewKindOf` erkennt
 jetzt ausschließlich PDFs und Rasterbilder.
+
+### Das Modell in 3D drehen: ein GLB aus dem CAD-Add-on
+
+Die Vorschau bleibt das Bild, aber ein Element kann zusätzlich ein **leichtes GLB** tragen
+(`preview_role = 'mesh'`, Migration 087), das der Browser mit der Maus dreht. Die Regel von oben
+gilt weiter: Der Browser liest nie das STEP. Das CAD-Add-on, das das Modell geöffnet und bereits
+tesselliert hat, schreibt das GLB beim Hochladen neben STEP und Bild — der SolidCraft-Begleiter
+mit SolidCrafts eigenem glTF-Export, das FreeCAD-Add-on mit `glb.py` aus derselben
+zusammengesetzten Form wie das STEP (jede Fläche einzeln tesselliert, also glatte Flächen und
+scharfe Kanten).
+
+- **Wie `image`:** ein Platz, von einem neuen Upload ersetzt, zusammen mit dem STEP gelöscht, in
+  den Anhanglisten ausgeblendet. Angenommen wird nur `.glb`. Ein Server mit einer Liste erlaubter
+  Dateitypen muss `.glb` enthalten (es steht bei den CAD-Vorschlägen); die Add-ons werten eine
+  Ablehnung als „keine 3D-Ansicht“ und beenden den Upload.
+- **Einmal auf dem Server verkleinert** (`GlbQuantizer.cs`): Positionen 16-bit im umgebenden
+  Würfel jedes Netzes, Normalen 8-bit (`KHR_mesh_quantization`, von three.js ohne Decoder
+  gelesen), Indizes 16-bit, wo sie passen. Der Rückweg aus dem Würfel kommt in einen neuen
+  Kindknoten, weil die Transformation eines Knotens auch seine Kinder bewegt. Was nicht voll
+  verstanden wird, bleibt wie gesendet, und ein Upload scheitert nie daran. Downloads eines Netzes
+  werden fortlaufend gzip-komprimiert; ein SolidCraft-GLB von 111 kB wird mit 57 kB gespeichert und
+  mit 37 kB übertragen.
+- **Der Betrachter** (`model-viewer.tsx`) ist ein nachgeladener three.js-Teil von etwa 170 kB
+  gzip, der erst beim Klick auf „In 3D drehen“ lädt; die Schaltfläche zeigt vorher die Dateigröße.
+  Er rendert bei Kamerabewegung, nicht in einer Schleife, und zeichnet Kanten (über 25°) bis
+  1,5 Mio. Dreiecke. Unter Einstellungen → Erscheinungsbild lässt er sich pro Browser für
+  schwächere Rechner abschalten.
 
 ### Ein Formular anfordern, ohne einen Tab zu öffnen
 

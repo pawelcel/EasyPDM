@@ -23,7 +23,7 @@ niemiecki) i ma tryb jasny/ciemny. Przetestowane na żywo: CachyOS, .NET 10, Pos
 ## Co tu jest
 
 - **`db/schema.sql`** — pełny schemat od zera (aktualny stan po wszystkich migracjach).
-- **`db/migrations/`** — migracje `002`–`086` dla już istniejącej bazy: projekty, typy
+- **`db/migrations/`** — migracje `002`–`087` dla już istniejącej bazy: projekty, typy
   elementów, widoczność w drzewku, status/rewizje, materiały (+ grupy/podgrupy), załączniki,
   kolejność BOM, komentarze do rewizji, logowanie i role, właściwości projektu, kaskadowe
   usuwanie, kolejność korzeni drzewka, producenci, zapisane filtry, dostęp do projektów per
@@ -289,7 +289,7 @@ przez drzewko po lewej. Z poziomu Projektu/Złożenia/Części da się pobrać *
 ZIP zebrany ze wszystkich załączników w danym zakresie (cały projekt albo dane
 Złożenie/Część razem z poddrzewem), z wyborem, które rozszerzenia plików uwzględnić.
 
-Dedykowane role są dwojakie. `pdf`, `step` i `image` mają jedno miejsce: nowy plik zastępuje poprzedni. `cad` i `drawing` się kumulują, żeby zostały wcześniejsze rewizje — ale makra nazywają pliki `nazwa rekordu.REWIZJA.rozszerzenie`, więc ta sama nazwa pliku na tym samym elemencie to ta sama rewizja wysłana ponownie i ten wiersz jest zastępowany, a nie dokładany drugi (`ReplaceExistingRoleAttachmentAsync`). Stary plik jest kasowany tylko wtedy, gdy nie jest ścieżką nowego wiersza, bo `/register` przy wspólnym magazynie najpierw kopiuje nowy plik w to samo miejsce. Wcześniej każda ponowna wysyłka części w pracy dokładała wiersz, a przy wspólnym magazynie wszystkie wskazywały jeden plik, więc usunięcie któregokolwiek kasowało go spod pozostałych.
+Dedykowane role są dwojakie. `pdf`, `step`, `image` i `mesh` mają jedno miejsce: nowy plik zastępuje poprzedni. `cad` i `drawing` się kumulują, żeby zostały wcześniejsze rewizje — ale makra nazywają pliki `nazwa rekordu.REWIZJA.rozszerzenie`, więc ta sama nazwa pliku na tym samym elemencie to ta sama rewizja wysłana ponownie i ten wiersz jest zastępowany, a nie dokładany drugi (`ReplaceExistingRoleAttachmentAsync`). Stary plik jest kasowany tylko wtedy, gdy nie jest ścieżką nowego wiersza, bo `/register` przy wspólnym magazynie najpierw kopiuje nowy plik w to samo miejsce. Wcześniej każda ponowna wysyłka części w pracy dokładała wiersz, a przy wspólnym magazynie wszystkie wskazywały jeden plik, więc usunięcie któregokolwiek kasowało go spod pozostałych.
 
 Dodatek FreeCAD zawsze wysyła plik przez HTTP. Ścieżka z `GET /api/config` nie dowodzi, że klient i serwer widzą ten sam dysk: przy FreeCAD-zie na Windowsie i serwerze w Dockerze `os.makedirs` zakładało lokalny `C:\data\storage`, kopia trafiała tam, a `/register` kończył się błędem; gdy wpis już istniał, ponowna wysyłka meldowała sukces, choć nic nie wysłała. Makra SolidWorks i Inventor nadal próbują najpierw `/register`, ale tworzą tylko ostatni poziom folderu, więc katalog magazynu, którego nie ma u klienta, kieruje je na HTTP. Makro SolidWorks po skopiowaniu pliku o tej samej nazwie na stary rejestruje go ponownie, ze znacznikiem wersji (`contentVersion`, zob. `POST /api/items/cad-versions`), żeby serwer zapisał nowy plik; serwer starszy niż 0.7 tego odmawia i kopia zostaje wtedy jak jest.
 
@@ -314,7 +314,7 @@ nie rozjechały).
 
 Jedyny wyjątek to pomyłka złapana wcześnie: zmiana rodzaju Części/Złożenia przelicza prefiks
 dopóty, dopóki element nie ma załącznika w żadnym z wyróżnionych pól (`preview_role`
-= `cad`, `drawing`, `pdf`, `step`, `image`). To są pliki, których nazwy makra wyprowadzają z numeru;
+= `cad`, `drawing`, `pdf`, `step`, `image`, `mesh`). To są pliki, których nazwy makra wyprowadzają z numeru;
 zwykłe załączniki zachowują własne nazwy i niczego nie blokują. Gdy wyróżnione pole jest już
 zajęte, `PATCH /properties` ODRZUCA zmianę rodzaju, zamiast przyjąć ją ze starym prefiksem, a
 obiekt elementu niesie `kindLocked`, żeby interfejs mógł wyszarzyć przyciski. Odrzucana jest
@@ -484,6 +484,30 @@ oznaczałoby trzymanie tej zależności 7,6 MB dla wszystkich.
 STEP/IGES/STL nie są więc już podglądalne nigdzie w aplikacji, łącznie z okienkiem podglądu
 załącznika — dostają przycisk pobierania. `previewKindOf` rozpoznaje teraz wyłącznie PDF-y i
 obrazy rastrowe.
+
+### Obracanie modelu w 3D: GLB z dodatku CAD
+
+Podglądem zostaje zrzut, ale element może też mieć **lekki plik GLB** (`preview_role = 'mesh'`,
+migracja 087), który przeglądarka obraca myszą. Zasada z poprzedniej sekcji obowiązuje: przeglądarka
+nigdy nie czyta STEP-a. Dodatek CAD, który ma model otwarty i już stesselowany, zapisuje GLB przy
+wysyłce obok STEP-a i zrzutu — companion SolidCraft własnym eksportem glTF SolidCraft, dodatek
+FreeCAD przez `glb.py` z tego samego połączonego kształtu co STEP (każda ściana teselowana osobno,
+więc ściany są gładkie, a krawędzie ostre).
+
+- **Jak `image`:** jedno miejsce, zastępowany nową wysyłką, kasowany razem ze STEP-em, niewidoczny
+  na listach załączników. Przyjmowany wyłącznie `.glb`. Serwer z listą dozwolonych typów musi mieć
+  na niej `.glb` (jest wśród podpowiedzi dla CAD); dodatki traktują odmowę jako „brak widoku 3D” i
+  kończą wysyłkę.
+- **Zmniejszany raz, na serwerze** (`GlbQuantizer.cs`): pozycje 16-bitowo w sześcianie
+  otaczającym każdą siatkę, normalne 8-bitowo (`KHR_mesh_quantization`, three.js czyta to bez
+  dekodera), indeksy 16-bitowo, gdy się mieszczą. Powrót z sześcianu trafia do nowego węzła
+  potomnego, bo transformacja węzła przesuwa też jego dzieci. Czego nie rozumie w pełni, zostawia
+  tak, jak przyszło, i nigdy nie przerywa przez to wysyłki. Pobranie siatki idzie przez gzip; GLB
+  z SolidCraft o wadze 111 kB zajmuje na dysku 57 kB i przesyła się jako 37 kB.
+- **Przeglądarka** (`model-viewer.tsx`) to doładowywany kawałek three.js, ok. 170 kB po gzip,
+  ładowany dopiero po kliknięciu „Obracaj w 3D”; przycisk najpierw pokazuje rozmiar pliku. Renderuje
+  przy ruchu kamery, nie w pętli, i rysuje krawędzie (powyżej 25°) do 1,5 mln trójkątów. Ustawienia
+  → Wygląd pozwalają ją wyłączyć w danej przeglądarce na słabszych komputerach.
 
 ### Prośba o formularz bez otwierania karty
 

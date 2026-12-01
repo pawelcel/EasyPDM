@@ -4,6 +4,17 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+![The model's picture with the "Turn in 3D" button](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/using-model-3d-button.png)
+
+![The model turned in 3D in the preview box](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/using-model-3d.png)
+
+![Settings → Appearance: the 3D view on or picture only](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/settings-appearance.png)
+
+### Added
+- **Turn a model in 3D.** An item sent from SolidCraft or FreeCAD gets a "Turn in 3D" button on its picture, with the file's size: the model loads in the preview box and turns, moves and zooms with the mouse, its edges drawn as in CAD. It is a light GLB the CAD add-on makes at upload next to the STEP, never the STEP itself, and it loads only when the button is clicked. Needs EasyPDM for SolidCraft and EasyPDM for FreeCAD from the same time; on a server with a list of allowed file types, add `.glb` to it.
+- **Smaller 3D files.** The server shrinks every uploaded 3D model once (16-bit positions, 8-bit normals) and sends it gzipped: a 111 kB file from SolidCraft travels as 37 kB.
+- **Switch the 3D view off on a weak computer.** Settings → Appearance → 3D view: "Picture only" hides the button in this browser; the picture stays.
+
 ## [0.10.1]
 
 **In short:** "My work" stays short with many assemblies, and shows which of them are done.
