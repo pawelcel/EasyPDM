@@ -120,6 +120,12 @@ static class AttachmentEndpoints
                 await file.CopyToAsync(stream);
             }
 
+            // The mesh of the 3D view is made smaller once, here, rather than by every add-on
+            // (GlbQuantizer.cs); a file it cannot improve is kept as sent.
+            if (role == "mesh")
+                GlbQuantizer.TryQuantizeFile(storedPath);
+            var storedSize = new FileInfo(storedPath).Length;
+
             string hash;
             using (var sha256 = SHA256.Create())
             await using (var readStream = File.OpenRead(storedPath))
@@ -142,7 +148,7 @@ static class AttachmentEndpoints
                 insertCmd.Parameters.AddWithValue("filePath", storedPath);
                 insertCmd.Parameters.AddWithValue("hash", hash);
                 insertCmd.Parameters.AddWithValue("uploadedBy", user.Id);
-                insertCmd.Parameters.AddWithValue("size", file.Length);
+                insertCmd.Parameters.AddWithValue("size", storedSize);
                 insertCmd.Parameters.AddWithValue("role", (object?)role ?? DBNull.Value);
                 insertCmd.Parameters.AddWithValue("revisionNumber", (object?)info.Value.RevisionNumber ?? DBNull.Value);
                 insertCmd.Parameters.AddWithValue("sheetLayout", (object?)sheetLayout ?? DBNull.Value);
@@ -259,7 +265,7 @@ static class AttachmentEndpoints
             await conn.OpenAsync();
 
             const string sql = """
-                SELECT ia.file_path, ia.file_name
+                SELECT ia.file_path, ia.file_name, ia.preview_role
                 FROM item_attachments ia
                 WHERE ia.id = @id;
                 """;
@@ -267,6 +273,7 @@ static class AttachmentEndpoints
             cmd.Parameters.AddWithValue("id", id);
 
             string path, fileName;
+            string? role;
             await using (var reader = await cmd.ExecuteReaderAsync())
             {
                 if (!await reader.ReadAsync())
@@ -274,6 +281,7 @@ static class AttachmentEndpoints
 
                 path = reader.GetString(0);
                 fileName = reader.GetString(1);
+                role = reader.IsDBNull(2) ? null : reader.GetString(2);
             }
 
             if (!File.Exists(path))
@@ -284,6 +292,8 @@ static class AttachmentEndpoints
             // the old copy on their own heuristics; "no-cache" makes them ask first, and the file's
             // modification time answers with a 304 when nothing changed.
             ctx.Response.Headers.CacheControl = "no-cache";
+            if (role == "mesh" && AcceptsGzip(ctx.Request))
+                return await SendGzippedAsync(ctx, path, fileName);
             return Results.File(path, "application/octet-stream", fileName,
                 lastModified: File.GetLastWriteTimeUtc(path));
         });
@@ -391,6 +401,33 @@ static class AttachmentEndpoints
             await DeleteRoleAttachmentsAsync(conn, itemId, role, userId, newFilePath);
         else if (role is "cad" or "drawing")
             await DeleteSameNameAttachmentsAsync(conn, itemId, role, fileName, newFilePath, userId);
+    }
+
+    // The 3D view's mesh goes out gzipped: its quantized integers shrink by about half again, and
+    // the browser unpacks it before the viewer sees a byte. Compressed on each download with the
+    // fastest level -- a few MB take milliseconds -- rather than kept as a second file that every
+    // way of deleting an attachment would have to remember. A browser that has the current copy
+    // gets a 304 first, as Results.File gives every other attachment.
+    private static bool AcceptsGzip(HttpRequest request) =>
+        request.Headers.AcceptEncoding.ToString().Contains("gzip", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<IResult> SendGzippedAsync(HttpContext ctx, string path, string fileName)
+    {
+        var modified = File.GetLastWriteTimeUtc(path);
+        var lastModified = new DateTimeOffset(modified.Ticks - modified.Ticks % TimeSpan.TicksPerSecond, TimeSpan.Zero);
+        if (ctx.Request.GetTypedHeaders().IfModifiedSince is DateTimeOffset since && lastModified <= since)
+            return Results.StatusCode(StatusCodes.Status304NotModified);
+
+        var response = ctx.Response;
+        response.ContentType = "model/gltf-binary";
+        response.Headers.ContentEncoding = "gzip";
+        response.Headers.Vary = "Accept-Encoding";
+        response.GetTypedHeaders().LastModified = lastModified;
+        response.Headers.ContentDisposition = new System.Net.Mime.ContentDisposition { FileName = fileName }.ToString();
+        await using (var gzip = new System.IO.Compression.GZipStream(response.Body, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        await using (var source = File.OpenRead(path))
+            await source.CopyToAsync(gzip);
+        return Results.Empty;
     }
 
     private static bool IsGlb(string fileName) =>

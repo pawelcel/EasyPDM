@@ -6,6 +6,7 @@ import type { Item } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { useLanguage } from "@/i18n/use-language"
 import { previewKindOf } from "@/lib/file-preview"
+import { useModelViewerEnabled } from "@/lib/model-viewer-setting"
 
 import { PdfPreview } from "@/features/preview/pdf-preview"
 
@@ -112,7 +113,10 @@ function usePreviewSources(item: Item, refreshSignal: number): PreviewSources {
 // zamiast całkiem znikać, żeby użytkownik od razu widział, gdzie i co dodać.
 function ItemPreviewBox({ item, refreshSignal = 0 }: { item: Item; refreshSignal?: number }) {
   const { t } = useLanguage()
-  const { pdf, image, mesh } = usePreviewSources(item, refreshSignal)
+  const sources = usePreviewSources(item, refreshSignal)
+  const { pdf, image } = sources
+  // Switched off in Settings -> Appearance on a weak computer: the picture only, no 3D.
+  const mesh = useModelViewerEnabled() ? sources.mesh : null
   const [mode, setMode] = useState<"2d" | "3d">("3d")
   const [turning, setTurning] = useState(false)
 

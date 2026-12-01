@@ -455,6 +455,10 @@ const pl = {
   "appearance.description": "Wybierz jasny lub ciemny motyw interfejsu. Zmiana obowiązuje od razu i zapamiętywana jest w tej przeglądarce.",
   "appearance.light": "Jasny",
   "appearance.dark": "Ciemny",
+  "appearance.modelViewer": "Podgląd 3D",
+  "appearance.modelViewerDescription": "Obracany model 3D w panelu elementu potrzebuje karty graficznej i pamięci. Na słabszym komputerze możesz go wyłączyć — zostaje sam zrzut modelu. Zapamiętywane w tej przeglądarce.",
+  "appearance.modelViewerOn": "Włączony",
+  "appearance.modelViewerOff": "Tylko zrzut",
 
   "myProjects.title": "Moje projekty",
   "myProjects.description": "Projekty, do których masz dostęp.",
@@ -1496,6 +1500,10 @@ const en: Record<TranslationKey, string> = {
   "appearance.description": "Choose a light or dark interface theme. The change applies immediately and is remembered in this browser.",
   "appearance.light": "Light",
   "appearance.dark": "Dark",
+  "appearance.modelViewer": "3D view",
+  "appearance.modelViewerDescription": "Turning a model in 3D in the item panel needs the graphics card and some memory. On a weaker computer you can switch it off and keep just the picture of the model. Remembered in this browser.",
+  "appearance.modelViewerOn": "On",
+  "appearance.modelViewerOff": "Picture only",
 
   "myProjects.title": "My projects",
   "myProjects.description": "Projects you have access to.",
@@ -2534,6 +2542,10 @@ const de: Record<TranslationKey, string> = {
   "appearance.description": "Wählen Sie ein helles oder dunkles Design der Benutzeroberfläche. Die Änderung wird sofort wirksam und in diesem Browser gespeichert.",
   "appearance.light": "Hell",
   "appearance.dark": "Dunkel",
+  "appearance.modelViewer": "3D-Ansicht",
+  "appearance.modelViewerDescription": "Das Drehen eines Modells in 3D im Elementbereich braucht die Grafikkarte und etwas Speicher. Auf einem schwächeren Rechner können Sie es ausschalten; das Bild des Modells bleibt. Wird in diesem Browser gespeichert.",
+  "appearance.modelViewerOn": "Ein",
+  "appearance.modelViewerOff": "Nur Bild",
 
   "myProjects.title": "Meine Projekte",
   "myProjects.description": "Projekte, auf die Sie Zugriff haben.",

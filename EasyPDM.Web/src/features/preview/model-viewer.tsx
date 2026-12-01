@@ -4,7 +4,10 @@ import {
   Box3,
   Color,
   DirectionalLight,
+  EdgesGeometry,
   HemisphereLight,
+  LineBasicMaterial,
+  LineSegments,
   type Material,
   type Mesh,
   type Object3D,
@@ -28,6 +31,36 @@ import { useLanguage } from "@/i18n/use-language"
 // This module is loaded only when someone asks for the 3D view (React.lazy in item-preview-box),
 // so three.js is not part of the app's main bundle. It renders on demand -- when the camera moves
 // or the box is resized -- not in a loop, so an idle preview costs nothing.
+// The model's edges, drawn as lines over its faces, as in the CAD program: where two faces meet at
+// more than EDGE_ANGLE degrees. Computed here, once per opened view, from the mesh -- linear in its
+// triangles -- and skipped above EDGE_TRIANGLE_LIMIT, where the lines would cost more than they show.
+const EDGE_ANGLE = 25
+const EDGE_TRIANGLE_LIMIT = 1_500_000
+
+function addEdges(model: Object3D) {
+  const meshes: Mesh[] = []
+  let triangles = 0
+  model.traverse((object) => {
+    const mesh = object as Mesh
+    if (!mesh.isMesh) return
+    meshes.push(mesh)
+    const geometry = mesh.geometry
+    triangles += (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3
+  })
+  if (triangles > EDGE_TRIANGLE_LIMIT) return
+  const lineMaterial = new LineBasicMaterial({ color: 0x2b2f36 })
+  for (const mesh of meshes) {
+    // Faces drawn slightly behind their own edges, so the lines do not flicker through them.
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    for (const m of materials) {
+      m.polygonOffset = true
+      m.polygonOffsetFactor = 1
+      m.polygonOffsetUnits = 1
+    }
+    mesh.add(new LineSegments(new EdgesGeometry(mesh.geometry, EDGE_ANGLE), lineMaterial))
+  }
+}
+
 function ModelViewer({ url }: { url: string }) {
   const { t } = useLanguage()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -81,6 +114,7 @@ function ModelViewer({ url }: { url: string }) {
       (gltf) => {
         if (disposed) return
         model = gltf.scene
+        addEdges(model)
         scene.add(model)
         // Fit the camera to the model: an iso-like view from the front right, far enough for its
         // bounding sphere to fill the box, and near/far planes set from its size, so a 2 mm part
@@ -110,7 +144,7 @@ function ModelViewer({ url }: { url: string }) {
       resize.disconnect()
       controls.dispose()
       model?.traverse((object) => {
-        const mesh = object as Mesh
+        const mesh = object as Mesh & LineSegments
         mesh.geometry?.dispose()
         const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []
         materials.forEach((m: Material) => m.dispose())
