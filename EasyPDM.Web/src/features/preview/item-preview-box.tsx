@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { Image, Rotate3d } from "lucide-react"
 
 import { api } from "@/api/client"
 import type { Item } from "@/api/types"
@@ -8,9 +9,19 @@ import { previewKindOf } from "@/lib/file-preview"
 
 import { PdfPreview } from "@/features/preview/pdf-preview"
 
+// three.js and the viewer load only when someone asks to turn a model, not with the app.
+const ModelViewer = lazy(() => import("@/features/preview/model-viewer"))
+
 interface PreviewSource {
   fileName: string
   url: string
+  fileSize?: number | null
+}
+
+interface PreviewSources {
+  pdf: PreviewSource | null
+  image: PreviewSource | null
+  mesh: PreviewSource | null
 }
 
 // Złożenie/Część nie mają własnego pliku (mają go dopiero załączniki) — Plik ma dokładnie
@@ -25,10 +36,15 @@ interface PreviewSource {
 // WebAssembly i liczenie krawędzi dla każdej bryły były płacone przy KAŻDYM otwarciu
 // elementu, u każdego użytkownika, po to, żeby dostać nieruchomy obraz. Sam STEP wgrywa się
 // bez zmian (rola "step") — jest do pobrania, po prostu nie służy już do wyświetlania.
-function usePreviewSources(item: Item, refreshSignal: number): { pdf: PreviewSource | null; image: PreviewSource | null } {
-  const [attachmentSources, setAttachmentSources] = useState<{ pdf: PreviewSource | null; image: PreviewSource | null }>({
+//
+// Obok zrzutu może leżeć lekka siatka GLB (rola "mesh"), też zrobiona przez dodatek CAD przy
+// wysyłce: wtedy zrzut dostaje przycisk "Obracaj w 3D" z rozmiarem pliku, a model ładuje się
+// dopiero na to kliknięcie -- nie przy każdym otwarciu elementu.
+function usePreviewSources(item: Item, refreshSignal: number): PreviewSources {
+  const [attachmentSources, setAttachmentSources] = useState<PreviewSources>({
     pdf: null,
     image: null,
+    mesh: null,
   })
   // Do wykrycia PRAWDZIWEJ zmiany elementu (w odróżnieniu od samego odświeżenia
   // refreshSignal na TYM SAMYM elemencie) — zob. reset stanu niżej.
@@ -41,7 +57,7 @@ function usePreviewSources(item: Item, refreshSignal: number): { pdf: PreviewSou
     // załącznika na TYM SAMYM elemencie — tam podgląd ma zostać widoczny do czasu
     // odświeżenia, bez zbędnego mignięcia).
     if (prevItemIdRef.current !== item.id) {
-      setAttachmentSources({ pdf: null, image: null })
+      setAttachmentSources({ pdf: null, image: null, mesh: null })
       prevItemIdRef.current = item.id
     }
     if (item.itemType !== "part" && item.itemType !== "assembly") return
@@ -50,12 +66,20 @@ function usePreviewSources(item: Item, refreshSignal: number): { pdf: PreviewSou
       if (cancelled) return
       const pdfAttachment = attachments.find((a) => a.role === "pdf")
       const imageAttachment = attachments.find((a) => a.role === "image")
+      const meshAttachment = attachments.find((a) => a.role === "mesh")
       setAttachmentSources({
         pdf: pdfAttachment
           ? { fileName: pdfAttachment.fileName, url: api.attachmentDownloadUrl(pdfAttachment.id, pdfAttachment.version) }
           : null,
         image: imageAttachment
           ? { fileName: imageAttachment.fileName, url: api.attachmentDownloadUrl(imageAttachment.id, imageAttachment.version) }
+          : null,
+        mesh: meshAttachment
+          ? {
+              fileName: meshAttachment.fileName,
+              url: api.attachmentDownloadUrl(meshAttachment.id, meshAttachment.version),
+              fileSize: meshAttachment.fileSize,
+            }
           : null,
       })
     }).catch(() => {
@@ -76,7 +100,7 @@ function usePreviewSources(item: Item, refreshSignal: number): { pdf: PreviewSou
     // Element typu Plik niesie JEDEN plik — podgląd ma więc tylko wtedy, gdy to PDF.
     // Wgrany ręcznie STEP nie ma zrzutu (robi go makro przy wysyłce z CAD-a), a renderowania
     // w przeglądarce już nie ma.
-    return { pdf: kind === "pdf" ? source : null, image: null }
+    return { pdf: kind === "pdf" ? source : null, image: null, mesh: null }
   }
 
   return attachmentSources
@@ -88,21 +112,31 @@ function usePreviewSources(item: Item, refreshSignal: number): { pdf: PreviewSou
 // zamiast całkiem znikać, żeby użytkownik od razu widział, gdzie i co dodać.
 function ItemPreviewBox({ item, refreshSignal = 0 }: { item: Item; refreshSignal?: number }) {
   const { t } = useLanguage()
-  const { pdf, image } = usePreviewSources(item, refreshSignal)
+  const { pdf, image, mesh } = usePreviewSources(item, refreshSignal)
   const [mode, setMode] = useState<"2d" | "3d">("3d")
+  const [turning, setTurning] = useState(false)
 
-  useEffect(() => setMode("3d"), [item.id])
+  useEffect(() => {
+    setMode("3d")
+    setTurning(false)
+  }, [item.id])
 
   const isAttachmentDriven = item.itemType === "part" || item.itemType === "assembly"
   if (!isAttachmentDriven && !pdf && !image) return null
 
   const active = mode === "2d" ? pdf : image
   const missingHint = mode === "2d" ? t("preview.missingPdfHint") : t("preview.missingImageHint")
+  const meshMb = ((mesh?.fileSize ?? 0) / 1048576).toFixed(1)
+  const showViewer = mode === "3d" && turning && mesh !== null
 
   return (
     <div className="flex w-[32rem] shrink-0 flex-col gap-1.5">
-      <div className="h-[22rem] overflow-hidden rounded-xl bg-muted/30 ring-1 ring-foreground/10">
-        {active ? (
+      <div className="relative h-[22rem] overflow-hidden rounded-xl bg-muted/30 ring-1 ring-foreground/10">
+        {showViewer ? (
+          <Suspense fallback={null}>
+            <ModelViewer url={mesh.url} />
+          </Suspense>
+        ) : active ? (
           mode === "2d" ? (
             <PdfPreview url={active.url} />
           ) : (
@@ -114,6 +148,17 @@ function ItemPreviewBox({ item, refreshSignal = 0 }: { item: Item; refreshSignal
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
             {missingHint}
           </div>
+        )}
+        {mode === "3d" && mesh && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="absolute right-2 bottom-2"
+            onClick={() => setTurning((v) => !v)}
+          >
+            {turning ? <Image /> : <Rotate3d />}
+            {turning ? t("preview.backToPicture") : t("preview.rotate", { mb: meshMb })}
+          </Button>
         )}
       </div>
       {isAttachmentDriven && (

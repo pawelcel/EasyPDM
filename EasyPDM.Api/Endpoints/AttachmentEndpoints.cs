@@ -73,8 +73,12 @@ static class AttachmentEndpoints
 
             var role = form["role"].ToString();
             if (role == "") role = null;
-            if (role is not null && role is not ("pdf" or "step" or "cad" or "drawing" or "image"))
-                return Results.BadRequest("Field 'role' must be 'pdf', 'step', 'cad', 'drawing', 'image' or empty.");
+            if (role is not null && role is not ("pdf" or "step" or "cad" or "drawing" or "image" or "mesh"))
+                return Results.BadRequest("Field 'role' must be 'pdf', 'step', 'cad', 'drawing', 'image', 'mesh' or empty.");
+
+            // The 3D view reads GLB only; any other mesh format would be stored and never shown.
+            if (role == "mesh" && !IsGlb(file.FileName))
+                return Results.BadRequest("A 'mesh' attachment must be a .glb file.");
 
             // Which EasyPDM sheet a drawing PDF was exported from (sent by the CAD macros); the
             // release stamp needs it to find the APPROVED BY field (DrawingStamp.cs). Anything
@@ -167,8 +171,8 @@ static class AttachmentEndpoints
         // "podpiąć" jako załącznik dowolny plik z dysku serwera.
         app.MapPost("/api/items/{itemId:guid}/attachments/register", async (Guid itemId, RegisterAttachmentRequest body, HttpContext ctx) =>
         {
-            if (body.Role is not null && body.Role is not ("pdf" or "step" or "cad" or "drawing" or "image"))
-                return Results.BadRequest("Field 'role' must be 'pdf', 'step', 'cad', 'drawing', 'image' or empty.");
+            if (body.Role is not null && body.Role is not ("pdf" or "step" or "cad" or "drawing" or "image" or "mesh"))
+                return Results.BadRequest("Field 'role' must be 'pdf', 'step', 'cad', 'drawing', 'image', 'mesh' or empty.");
 
             var info = await ItemEndpoints.GetItemTypeAndStatus(connectionString, itemId);
             if (info is null)
@@ -205,6 +209,9 @@ static class AttachmentEndpoints
 
             if (!File.Exists(fullPath))
                 return Results.NotFound("No file exists at the given path.");
+
+            if (body.Role == "mesh" && !IsGlb(fullPath))
+                return Results.BadRequest("A 'mesh' attachment must be a .glb file.");
 
             var attachmentId = Guid.NewGuid();
             var fileName = Path.GetFileName(fullPath);
@@ -343,8 +350,13 @@ static class AttachmentEndpoints
             // powstaje razem ze STEP-em przy wysyłce z CAD-a i bez niego nie ma czego
             // przedstawiać. Usuwany razem, inaczej zostawałby w bazie i w magazynie obrazek,
             // którego nic już nie wyświetla ani nie da się z niczym powiązać.
+            // The same goes for the mesh of the 3D view ("mesh"): made from the same model at the
+            // same upload, and nothing to show without it.
             if (role == "step")
+            {
                 await DeleteRoleAttachmentsAsync(conn, itemId, "image", userId);
+                await DeleteRoleAttachmentsAsync(conn, itemId, "mesh", userId);
+            }
 
             return Results.Ok();
         });
@@ -374,11 +386,15 @@ static class AttachmentEndpoints
         // "image" dochodzi do jednoslotowych: zrzut przedstawia BIEŻĄCĄ postać modelu, więc
         // kolejna wysyłka ma go zastąpić, a nie odkładać obok (inaczej każdy upload zostawiałby
         // nieosiągalny plik na dysku -- RoleSlot i podgląd biorą pierwszy znaleziony).
-        if (role is "pdf" or "step" or "image")
+        // "mesh" likewise: the GLB of the 3D view depicts the current model.
+        if (role is "pdf" or "step" or "image" or "mesh")
             await DeleteRoleAttachmentsAsync(conn, itemId, role, userId, newFilePath);
         else if (role is "cad" or "drawing")
             await DeleteSameNameAttachmentsAsync(conn, itemId, role, fileName, newFilePath, userId);
     }
+
+    private static bool IsGlb(string fileName) =>
+        string.Equals(Path.GetExtension(fileName), ".glb", StringComparison.OrdinalIgnoreCase);
 
     private static async Task DeleteSameNameAttachmentsAsync(
         NpgsqlConnection conn, Guid itemId, string role, string fileName, string newFilePath, Guid userId)

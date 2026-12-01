@@ -503,7 +503,9 @@ CREATE TABLE item_attachments (
     --   drawing — plik rysunku technicznego SolidWorks (.SLDDRW) wgrany przez makro OBOK
     --     własnego pliku "cad" Części/Złożenia, którego dotyczy. Tak jak "cad" -- WIELE na
     --     element dozwolone, jeden na rewizję, ta sama konwencja nazwy pliku.
-    preview_role    TEXT CHECK (preview_role IN ('pdf', 'step', 'cad', 'drawing', 'image')),
+    --   image — PNG picture of the model taken by the CAD add-on (migration 057).
+    --   mesh — light GLB of the model for the 3D view, made by the CAD add-on (migration 087).
+    preview_role    TEXT CHECK (preview_role IN ('pdf', 'step', 'cad', 'drawing', 'image', 'mesh')),
     -- Numer rewizji elementu (items.revision_number) obowiązujący w chwili wgrania TEGO
     -- konkretnego załącznika -- NULL dla załączników sprzed tej kolumny i dla ról innych niż
     -- "cad"/"drawing" (dla nich to pole jest bez znaczenia, bo "pdf"/"step" mają zawsze tylko

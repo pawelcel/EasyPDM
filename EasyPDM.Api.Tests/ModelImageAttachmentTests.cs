@@ -142,4 +142,43 @@ public class ModelImageAttachmentTests
         Assert.Equal(HttpStatusCode.BadRequest,
             (await client.PostAsync($"/api/items/{itemId}/attachments", form)).StatusCode);
     }
+
+    // The light GLB of the 3D view ("mesh") belongs with the STEP exactly as the picture does:
+    // made from the same model at the same upload, one at a time, and gone with the STEP.
+    [Fact]
+    public async Task A_mesh_replaces_the_previous_one_and_goes_with_the_STEP()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync(AdminUsername, AdminPassword);
+        var projectId = await client.CreateProjectAsync($"Mesh {Guid.NewGuid()}");
+        var itemId = await CreatePartAsync(client, projectId);
+
+        var stepId = await AttachAsync(client, itemId, "step", "model.step");
+        await AttachAsync(client, itemId, "mesh", "model-1.glb");
+        await AttachAsync(client, itemId, "mesh", "model-2.glb");
+        Assert.Single(await AttachmentsAsync(client, itemId), a => a.Role == "mesh");
+
+        (await client.DeleteAsync($"/api/attachments/{stepId}")).EnsureSuccessStatusCode();
+        Assert.DoesNotContain(await AttachmentsAsync(client, itemId), a => a.Role == "mesh");
+    }
+
+    // The viewer reads GLB only; a mesh in another format would be stored and never shown.
+    [Fact]
+    public async Task A_mesh_that_is_not_a_GLB_is_refused()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync(AdminUsername, AdminPassword);
+        var projectId = await client.CreateProjectAsync($"Mesh {Guid.NewGuid()}");
+        var itemId = await CreatePartAsync(client, projectId);
+
+        using var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(Encoding.UTF8.GetBytes("solid x")), "file", "model.stl" },
+            { new StringContent("mesh"), "role" },
+        };
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsync($"/api/items/{itemId}/attachments", form)).StatusCode);
+    }
 }

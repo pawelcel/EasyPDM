@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState } from "react"
+import {
+  AmbientLight,
+  Box3,
+  Color,
+  DirectionalLight,
+  HemisphereLight,
+  type Material,
+  type Mesh,
+  type Object3D,
+  PerspectiveCamera,
+  Scene,
+  Sphere,
+  Vector3,
+  WebGLRenderer,
+} from "three"
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js"
+
+import { useLanguage } from "@/i18n/use-language"
+
+// The model in 3D, turned with the mouse: a GLB the CAD add-on made at upload (attachment role
+// "mesh"). The browser never reads the STEP -- tessellating it here is what made the old preview
+// cost megabytes of OpenCascade and seconds per item (TECHNICAL.md); the mesh arrives already as
+// triangles, quantized and meshopt-compressed when the add-on did that.
+//
+// This module is loaded only when someone asks for the 3D view (React.lazy in item-preview-box),
+// so three.js is not part of the app's main bundle. It renders on demand -- when the camera moves
+// or the box is resized -- not in a loop, so an idle preview costs nothing.
+function ModelViewer({ url }: { url: string }) {
+  const { t } = useLanguage()
+  const hostRef = useRef<HTMLDivElement>(null)
+  const [loaded, setLoaded] = useState(0)
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading")
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+
+    const renderer = new WebGLRenderer({ antialias: true, alpha: true })
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.setSize(host.clientWidth, host.clientHeight)
+    host.appendChild(renderer.domElement)
+
+    const scene = new Scene()
+    scene.add(new HemisphereLight(new Color(0xffffff), new Color(0x5a5f69), 0.9))
+    scene.add(new AmbientLight(0xffffff, 0.15))
+    const key = new DirectionalLight(0xffffff, 2.2)
+    scene.add(key)
+
+    const camera = new PerspectiveCamera(35, host.clientWidth / Math.max(host.clientHeight, 1), 0.1, 1e7)
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = false
+
+    const render = () => {
+      // The light comes from over the viewer's shoulder, a little above and to the left, so the
+      // side facing them is lit and neighbouring faces still differ in shade.
+      key.position.copy(camera.position).add(camera.up.clone().multiplyScalar(camera.position.distanceTo(controls.target) * 0.5))
+      renderer.render(scene, camera)
+    }
+    controls.addEventListener("change", render)
+
+    const resize = new ResizeObserver(() => {
+      const w = host.clientWidth
+      const h = host.clientHeight
+      if (w === 0 || h === 0) return
+      renderer.setSize(w, h)
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+      render()
+    })
+    resize.observe(host)
+
+    let model: Object3D | null = null
+    let disposed = false
+    const loader = new GLTFLoader()
+    loader.setMeshoptDecoder(MeshoptDecoder)
+    loader.load(
+      url,
+      (gltf) => {
+        if (disposed) return
+        model = gltf.scene
+        scene.add(model)
+        // Fit the camera to the model: an iso-like view from the front right, far enough for its
+        // bounding sphere to fill the box, and near/far planes set from its size, so a 2 mm part
+        // and a 20 m frame both show sharp and whole.
+        const sphere = new Box3().setFromObject(model).getBoundingSphere(new Sphere())
+        const radius = Math.max(sphere.radius, 1e-3)
+        const distance = radius / Math.sin((camera.fov * Math.PI) / 360)
+        camera.position.copy(sphere.center).add(new Vector3(1, 0.8, 1.2).normalize().multiplyScalar(distance))
+        camera.near = distance / 100
+        camera.far = distance * 100
+        camera.updateProjectionMatrix()
+        controls.target.copy(sphere.center)
+        controls.update()
+        setState("ready")
+        render()
+      },
+      (event) => {
+        if (!disposed) setLoaded(event.loaded)
+      },
+      () => {
+        if (!disposed) setState("error")
+      }
+    )
+
+    return () => {
+      disposed = true
+      resize.disconnect()
+      controls.dispose()
+      model?.traverse((object) => {
+        const mesh = object as Mesh
+        mesh.geometry?.dispose()
+        const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []
+        materials.forEach((m: Material) => m.dispose())
+      })
+      renderer.dispose()
+      renderer.domElement.remove()
+    }
+  }, [url])
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={hostRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
+      {state !== "ready" && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+          {state === "error" ? t("preview.meshError") : t("preview.meshLoading", { mb: (loaded / 1048576).toFixed(1) })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default ModelViewer
