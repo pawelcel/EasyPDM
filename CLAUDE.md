@@ -77,13 +77,12 @@ two"    # -> <p>one<br>two</p>  (breaks)
 
 ## Releasing
 
-Versions are dates since December 2026 (after 0.10.1): `YY.M` for a month's first release
-(`26.12`), and a later one in the same month adds the day (`26.12.15`). The add-ons follow the
-same scheme from the same month; SolidCraft's needs three numbers because of Cargo, so its first
-one in a month is `YY.M.0`. The Windows installer's downgrade check compares numerically and
-treats a missing part as 0, so `0.10.1` < `26.12` < `26.12.15`.
+Versions are dates since December 2026 (after 0.10.1): always `YY.M.D`, the day of the release
+included even for the month's first one (`26.12.1`), so the tag says when it was made. The
+add-ons follow the same scheme. The Windows installer's downgrade check compares numerically,
+part by part, so `0.10.1` < `26.12.1` < `26.12.15`.
 
-Pushing a `vX.Y` / `vX.Y.Z` tag builds the installers and opens a **draft** release; publishing
+Pushing a `vYY.M.D` tag builds the installers and opens a **draft** release; publishing
 it stays manual on purpose. Before tagging, the version must match in both places or the
 workflow refuses the build:
 
