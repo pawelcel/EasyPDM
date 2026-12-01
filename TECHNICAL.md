@@ -606,7 +606,7 @@ the STEP (each face tessellated on its own, so faces shade smooth and edges stay
   a SolidCraft GLB of 111 kB is stored as 57 kB and travels as 37 kB.
 - **The viewer** (`model-viewer.tsx`) is a lazily imported three.js chunk of about 170 kB
   gzipped, loaded only when "Turn in 3D" is clicked; the button shows the file's size first. It
-  renders when the camera moves, not in a loop, decodes Draco-compressed GLBs with the decoder in `public/draco` (fetched only for such a file), and draws feature edges (over 25°) up to 1.5 M
+  renders when the camera moves, not in a loop, decodes Draco-compressed GLBs with the decoder three.js ships, bundled next to the viewer and fetched only for such a file, and draws feature edges (over 25°) up to 1.5 M
   triangles. Settings → Appearance can switch it off per browser for weak computers.
 
 ### Asking the browser for a form without opening a tab

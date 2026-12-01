@@ -507,7 +507,7 @@ więc ściany są gładkie, a krawędzie ostre).
   z SolidCraft o wadze 111 kB zajmuje na dysku 57 kB i przesyła się jako 37 kB.
 - **Przeglądarka** (`model-viewer.tsx`) to doładowywany kawałek three.js, ok. 170 kB po gzip,
   ładowany dopiero po kliknięciu „Obracaj w 3D”; przycisk najpierw pokazuje rozmiar pliku. Renderuje
-  przy ruchu kamery, nie w pętli, dekoduje GLB skompresowane Draco dekoderem z `public/draco` (pobieranym tylko dla takiego pliku), i rysuje krawędzie (powyżej 25°) do 1,5 mln trójkątów. Ustawienia
+  przy ruchu kamery, nie w pętli, dekoduje GLB skompresowane Draco dekoderem dołączonym do three.js, pobieranym tylko dla takiego pliku, i rysuje krawędzie (powyżej 25°) do 1,5 mln trójkątów. Ustawienia
   → Wygląd pozwalają ją wyłączyć w danej przeglądarce na słabszych komputerach.
 
 ### Prośba o formularz bez otwierania karty
