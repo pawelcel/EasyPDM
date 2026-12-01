@@ -76,6 +76,7 @@ Auf YouTube, auf Englisch — [die ganze Playlist](https://www.youtube.com/playl
 7. [PDM → Zeichnung — das Schriftfeld füllt sich selbst](https://youtu.be/ZJiMQNJRsB0)
 8. [Stückliste und Dokumentation — die Stückliste, die niemand abtippt](https://youtu.be/mJW8TSQ7EpU)
 9. [Kunde — für wen Sie konstruieren](https://youtu.be/hkTmkpIT-MA)
+10. [Kundenfreigabe und Meine Arbeit — wer freigegeben hat, wer was macht](https://youtu.be/cAq8tcFrdJ8)
 
 ## Mehr erfahren
 

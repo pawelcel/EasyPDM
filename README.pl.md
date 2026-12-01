@@ -72,6 +72,7 @@ Na YouTube, po angielsku — [cała playlista](https://www.youtube.com/playlist?
 7. [PDM → rysunek — tabelka wypełnia się sama](https://youtu.be/ZJiMQNJRsB0)
 8. [BOM i dokumentacja — zestawienie, którego nikt nie przepisuje](https://youtu.be/mJW8TSQ7EpU)
 9. [Klient — dla kogo projektujesz](https://youtu.be/hkTmkpIT-MA)
+10. [Weryfikacja u klienta i Moje informacje — kto zatwierdził, kto co robi](https://youtu.be/cAq8tcFrdJ8)
 
 ## Więcej informacji
 
