@@ -6,6 +6,7 @@ All notable changes to EasyPDM are documented in this file.
 
 ### Added
 - **The 3D view from an STL.** A CAD program that saves STL but not glTF can send it as the item's 3D model: the server turns it into the light file the viewer reads, with round faces shading round and sharp edges kept sharp. The SolidWorks add-in uses this from its next release. On a server with a list of allowed file types, add `.stl` to it.
+- **Draco-compressed 3D models.** The 3D view also reads models compressed with Draco, as SolidWorks' Extended Reality export can write them for large assemblies; the decoder (about 250 kB) is fetched only when a model needs it.
 
 ## [26.12.1]
 

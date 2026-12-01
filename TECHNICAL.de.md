@@ -564,7 +564,7 @@ scharfe Kanten).
   mit 37 kB übertragen.
 - **Der Betrachter** (`model-viewer.tsx`) ist ein nachgeladener three.js-Teil von etwa 170 kB
   gzip, der erst beim Klick auf „In 3D drehen“ lädt; die Schaltfläche zeigt vorher die Dateigröße.
-  Er rendert bei Kamerabewegung, nicht in einer Schleife, und zeichnet Kanten (über 25°) bis
+  Er rendert bei Kamerabewegung, nicht in einer Schleife, dekodiert Draco-komprimierte GLBs mit dem Decoder in `public/draco` (nur für eine solche Datei geladen), und zeichnet Kanten (über 25°) bis
   1,5 Mio. Dreiecke. Unter Einstellungen → Erscheinungsbild lässt er sich pro Browser für
   schwächere Rechner abschalten.
 

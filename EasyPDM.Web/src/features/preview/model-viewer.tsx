@@ -17,6 +17,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three"
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js"
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js"
@@ -26,7 +27,9 @@ import { useLanguage } from "@/i18n/use-language"
 // The model in 3D, turned with the mouse: a GLB the CAD add-on made at upload (attachment role
 // "mesh"). The browser never reads the STEP -- tessellating it here is what made the old preview
 // cost megabytes of OpenCascade and seconds per item (TECHNICAL.md); the mesh arrives already as
-// triangles, quantized and meshopt-compressed when the add-on did that.
+// triangles, quantized and meshopt-compressed when the add-on did that. A Draco-compressed GLB
+// (SolidWorks' Extended Reality export can write one) is decoded by the Draco decoder in
+// public/draco -- about 250 kB, fetched only when a model actually uses it.
 //
 // This module is loaded only when someone asks for the 3D view (React.lazy in item-preview-box),
 // so three.js is not part of the app's main bundle. It renders on demand -- when the camera moves
@@ -109,6 +112,8 @@ function ModelViewer({ url }: { url: string }) {
     let disposed = false
     const loader = new GLTFLoader()
     loader.setMeshoptDecoder(MeshoptDecoder)
+    const draco = new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`).setDecoderConfig({ type: "wasm" })
+    loader.setDRACOLoader(draco)
     loader.load(
       url,
       (gltf) => {
@@ -143,6 +148,7 @@ function ModelViewer({ url }: { url: string }) {
       disposed = true
       resize.disconnect()
       controls.dispose()
+      draco.dispose()
       model?.traverse((object) => {
         const mesh = object as Mesh & LineSegments
         mesh.geometry?.dispose()
