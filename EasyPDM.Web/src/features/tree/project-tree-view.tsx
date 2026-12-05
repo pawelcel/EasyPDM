@@ -29,6 +29,7 @@ import { ItemTree } from "@/features/tree/item-tree"
 import { useProjectTree } from "@/features/tree/use-project-tree"
 import { useResizableWidth } from "@/hooks/use-resizable-width"
 import { useLanguage } from "@/i18n/use-language"
+import { useRecycleBinDays } from "@/lib/use-recycle-bin-days"
 
 // parentId: string (zwykłe dziecko) | null (prawdziwy korzeń projektu, bez rodzica) |
 // undefined (przeszliśmy tu przyciskiem "Przejdź" na zagłębionym wpisie BOM-u — prawdziwy
@@ -59,6 +60,7 @@ function ProjectTreeView({
   onOpenItemConsumed?: () => void
 }) {
   const { t } = useLanguage()
+  const binDays = useRecycleBinDays(isAdmin)
   const tree = useProjectTree(project.id)
   const { clientVerifications, refetchClientVerifications } = useClientVerifications(project.id)
   // Element, dla którego otwarte jest okno weryfikacji klienta (null = zamknięte).
@@ -625,9 +627,13 @@ function ProjectTreeView({
       {confirmingDelete && selectedItem && (
         <ConfirmDialog
           open
-          title={t("item.deleteCompletely")}
-          description={t("item.deleteConfirmDescription", { name: selectedItem.fileName })}
-          confirmLabel={t("item.deleteCompletely")}
+          title={binDays ? t("item.moveToBin") : t("item.deleteCompletely")}
+          description={
+            binDays
+              ? t("item.deleteToBinDescription", { name: selectedItem.fileName, days: binDays })
+              : t("item.deleteConfirmDescription", { name: selectedItem.fileName })
+          }
+          confirmLabel={binDays ? t("item.moveToBin") : t("item.deleteCompletely")}
           variant="destructive"
           onConfirm={confirmDeleteCompletely}
           onCancel={() => setConfirmingDelete(false)}
@@ -657,8 +663,12 @@ function ProjectTreeView({
         <ConfirmDialog
           open
           title={t("bulk.deleteButton")}
-          description={t("bulk.deleteConfirmDescription", { count: selectedIds.size })}
-          confirmLabel={t("bulk.deleteButton")}
+          description={
+            binDays
+              ? t("bulk.deleteToBinDescription", { count: selectedIds.size, days: binDays })
+              : t("bulk.deleteConfirmDescription", { count: selectedIds.size })
+          }
+          confirmLabel={binDays ? t("item.moveToBin") : t("bulk.deleteButton")}
           variant="destructive"
           onConfirm={confirmBulkDelete}
           onCancel={() => setConfirmingBulkDelete(false)}

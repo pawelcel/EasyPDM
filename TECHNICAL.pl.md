@@ -138,7 +138,7 @@ zostają, tracąc jedynie tę jedną relację. Część/Złożenie to samodzieln
 (własny numer, rewizje, historia, właściciel, załączniki) i może wejść w skład dowolnego
 innego złożenia także później, więc nigdy nie jest kasowane jako efekt uboczny usunięcia
 złożenia, w którym akurat było użyte. Wewnątrz usuwanego poddrzewa Folderów przeżywa
-dodatkowo wszystko, co ma rodzica także poza nim (zob. `survivors` w `ItemEndpoints.cs`).
+dodatkowo wszystko, co ma rodzica także poza nim (zob. `survivors` w `RecycleBin.cs`).
 
 Całkowite usunięcie kasuje też **pliki elementu z magazynu**, nie tylko jego wiersze.
 `ON DELETE CASCADE` czyści bazę, ale dysku nie rusza, więc endpoint zbiera wszystkie ścieżki
@@ -148,6 +148,36 @@ klienta — te leżą we własnej tabeli, kluczowanej weryfikacją, a nie elemen
 dlatego zostały najpierw przeoczone i zostawały na dysku, bez żadnego wiersza, po którym dałoby
 się je odnaleźć. Usunięcie Projektu robi to samo z `project_attachments`, już po zatwierdzeniu
 transakcji, żeby nieudane usunięcie nie zabrało plików projektu, który nadal istnieje.
+
+**Kosz** (migracja 089, `RecycleBin.cs`). Przy włączonym koszu „Usuń całkowicie” już nie
+kasuje: ten sam zestaw elementów trafia do kosza jako jedno usunięcie (wiersz
+`recycle_bin_batches`; elementy noszą jego id w `deleted_batch`, razem z
+`deleted_at`/`deleted_by`), a administrator przywraca go dokładnie albo usuwa na dobre w
+Ustawieniach → Kosz. Po `system_state.recycle_bin_days` (domyślnie 30)
+`RecycleBinPurgeService` usuwa go na dobre — sprawdza przy starcie i co godzinę; to
+ostateczne usunięcie jest tym opisanym wyżej, razem z plikami. 0 dni wyłącza kosz i
+usuwanie kasuje od razu, jak dawniej; to, co już jest w koszu, zostaje wtedy, dopóki
+administrator go nie opróżni albo nie przywróci.
+
+Tabela nazywa się `items_all`, a `items` to widok elementów spoza kosza — automatycznie
+aktualizowalny, więc każde istniejące zapytanie dalej czyta i pisze `items`
+(INSERT/UPDATE/DELETE/RETURNING/FOR UPDATE przechodzą do tabeli z jej wartościami
+domyślnymi) i po prostu przestaje widzieć elementy w koszu. Powiązania struktury elementów
+w koszu przenoszone są z `item_relations` do `recycle_bin_relations`, więc drzewa, BOM-y,
+„gdzie użyty” i korzenie zachowują się jak po prawdziwym usunięciu, bez filtra
+gdziekolwiek; cała reszta (załączniki, historia, tagi, osoby, pliki) zostaje na miejscu i
+dlatego przywrócenie jest dokładne. Przywrócenie odkłada każde powiązanie tam, gdzie oba
+końce znów istnieją, na kolejną wolną pozycję, jeśli dawna została w międzyczasie zajęta;
+powiązanie z elementem wciąż w koszu z innego usunięcia przechodzi do tamtego usunięcia i
+wraca razem z nim. `items_all` świadomie czytają tylko trzy miejsca: cofanie numeracji
+(element w koszu nadal ma swój numer — błąd zdublowanych numerów we wcześniejszym PR z
+koszem), przenoszenie magazynu (`StoragePaths.FileTables`, żeby pliki elementów w koszu
+przenosiły się też — jego drugi błąd) i czyszczenie bazy.
+
+Migracja zmieniająca kolumny elementów musi wykonać `ALTER TABLE items_all` i utworzyć
+widok na nowo: `SELECT *` w widoku rozwija się raz, przy tworzeniu. Baza utworzona z
+`db/schema.sql` odtwarza migracje po 046, więc 055 i 056 zmieniają tę z
+`items`/`items_all`, która jest tabelą.
 
 Część/Złożenie da się też **zduplikować** (kopia dostaje nowy numer, świeży status i
 właściciela) — z poziomu drzewka kopia ląduje zaraz pod oryginałem.
@@ -702,7 +732,9 @@ zmian.
 | PATCH | `/api/items/{id}/name` \| `/visibility` \| `/status` \| `/project` | zmiana nazwy / widoczności w drzewku / statusu / przeniesienie do innego projektu. Złożenie przechodzące na `sprawdzany`/`wydany` dostaje odmowę, dopóki jego BEZPOŚREDNIE komponenty są w tyle; `promoteChildren: true` przestawia je razem ze złożeniem w jednej transakcji |
 | GET | `/api/items/{id}/status-precheck?target=` | co stoi na przeszkodzie tej zmianie statusu: podzłożenia do osobnego załatwienia, komponenty, których nie wolno tknąć (anulowane / zablokowane przez kogoś / w projekcie bez dostępu) i komponenty, które da się pociągnąć. Tylko odczyt — `PATCH /status` sprawdza tę samą regułę niezależnie |
 | POST | `/api/items/{id}/lock` \| `/release` | zablokowanie (przejęcie na własność) / zwolnienie elementu |
-| DELETE | `/api/items/{id}` | usunięcie całkowite (rekurencja tylko przez Foldery — komponenty Złożenia nigdy nie są kasowane razem z nim) — **tylko administrator** |
+| DELETE | `/api/items/{id}` | usunięcie całkowite (rekurencja tylko przez Foldery — komponenty Złożenia nigdy nie są kasowane razem z nim): do kosza, gdy jest włączony (`recycleBin: true` w odpowiedzi), inaczej na dobre — **tylko administrator** |
+| GET, POST `/{id}/restore`, DELETE `[/{id}]` | `/api/recycle-bin` | usunięcia w koszu (najnowsze pierwsze, z `expiresAt`), przywrócenie jednego, usunięcie jednego albo wszystkich na dobre — **tylko administrator** |
+| PATCH | `/api/settings/recycle-bin` | dni w koszu, 0–3650 (0 = wyłączony) — **tylko administrator** |
 | GET | `/api/projects/{projectId}/relations` | relacje rodzic-dziecko (struktura/BOM) danego projektu |
 | GET | `/api/items/{id}/children` \| `/descendants` | bezpośrednie dzieci elementu / element z całym poddrzewem, każdy raz, rodzic przed dziećmi (to, co pobiera Download; zasila listę transferu od początku) |
 | POST | `/api/items/cad-versions` | czy lokalne kopie komponentów u klienta CAD to bieżący plik CAD: dla każdego `current` / `older` / `unknown` / `none`, po znaczniku wersji zapisanym w pliku (`contentVersion`) albo, bez niego, po SHA-256 (`fileHash`), z rewizją, autorem i datą bieżącego pliku |

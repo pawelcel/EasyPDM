@@ -9,9 +9,10 @@ public static class StoragePaths
     // Wszystkie tabele trzymające ścieżkę pliku w magazynie. Każda ma id UUID i file_path TEXT.
     // Lista jest jedna dla przenoszenia i przywracania -- wcześniej przenoszenie miało własną,
     // bez załączników projektu i weryfikacji klienta, przez co te pliki po przeniesieniu
-    // magazynu przestawały się pobierać.
+    // magazynu przestawały się pobierać. items_all, nie widok items: pliki elementów w koszu
+    // przenoszą się razem z resztą, inaczej po przywróceniu z kosza by się nie pobierały.
     public static readonly string[] FileTables =
-        ["items", "item_attachments", "client_nodes", "project_attachments", "item_client_verification_attachments"];
+        ["items_all", "item_attachments", "client_nodes", "project_attachments", "item_client_verification_attachments"];
 
     // Nowe położenie pliku zapisanego pod storedPath, gdy magazyn jest teraz w newRoot.
     //

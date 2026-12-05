@@ -29,6 +29,7 @@ import { ProjectRow } from "@/features/projects/project-row"
 import { useResizableWidth } from "@/hooks/use-resizable-width"
 import { ITEMS_LIMIT } from "@/features/items/use-items"
 import { useLanguage } from "@/i18n/use-language"
+import { useRecycleBinDays } from "@/lib/use-recycle-bin-days"
 
 type Selection = { kind: "item"; id: string } | { kind: "project"; id: string }
 
@@ -75,6 +76,7 @@ function ItemList({
   onPendingSelectedItemIdConsumed?: () => void
 }) {
   const { t } = useLanguage()
+  const binDays = useRecycleBinDays(isAdmin)
   const [recordType, setRecordType] = useState<RecordType>("all")
   const [partKind, setPartKind] = useState<KindFilter>("all")
   const [manufacturer, setManufacturer] = useState("")
@@ -545,9 +547,13 @@ function ItemList({
       {deletingItem && (
         <ConfirmDialog
           open
-          title={t("item.deleteCompletely")}
-          description={t("item.deleteConfirmDescription", { name: deletingItem.fileName })}
-          confirmLabel={t("item.deleteCompletely")}
+          title={binDays ? t("item.moveToBin") : t("item.deleteCompletely")}
+          description={
+            binDays
+              ? t("item.deleteToBinDescription", { name: deletingItem.fileName, days: binDays })
+              : t("item.deleteConfirmDescription", { name: deletingItem.fileName })
+          }
+          confirmLabel={binDays ? t("item.moveToBin") : t("item.deleteCompletely")}
           variant="destructive"
           onConfirm={confirmDeleteCompletely}
           onCancel={() => setConfirmingDeleteId(null)}

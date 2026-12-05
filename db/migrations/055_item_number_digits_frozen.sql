@@ -12,10 +12,15 @@ BEGIN;
 -- NULL = bez dopełniania, czyli dotychczasowy wygląd wszystkich elementów utworzonych
 -- wcześniej. Nie przeliczamy ich wstecz z tego samego powodu, dla którego nie przeliczamy
 -- prefiksu: ich pliki już istnieją.
-ALTER TABLE items
-    ADD COLUMN IF NOT EXISTS item_number_digits INTEGER;
-
-COMMENT ON COLUMN items.item_number_digits IS
-    'Minimalna liczba cyfr numeru, zamrożona przy tworzeniu elementu wg system_state.item_number_digits. NULL = bez dopełniania.';
+-- Since migration 089 the table is items_all and `items` a view of it. A database created from
+-- db/schema.sql (which already has this column) runs this migration again, so it alters whichever
+-- of the two is the table.
+DO $$
+DECLARE t TEXT := CASE WHEN to_regclass('items_all') IS NOT NULL THEN 'items_all' ELSE 'items' END;
+BEGIN
+    EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS item_number_digits INTEGER', t);
+    EXECUTE format('COMMENT ON COLUMN %I.item_number_digits IS %L', t,
+        'Minimalna liczba cyfr numeru, zamrożona przy tworzeniu elementu wg system_state.item_number_digits. NULL = bez dopełniania.');
+END $$;
 
 COMMIT;

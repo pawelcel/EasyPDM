@@ -36,6 +36,25 @@ internal static class TestClientHelpers
         return body.GetProperty("id").GetGuid();
     }
 
+    // The recycle bin entry (one deletion) whose deleted item is `itemId`, or null.
+    public static async Task<Guid?> RecycleBinEntryAsync(this HttpClient adminClient, Guid itemId)
+    {
+        var body = await adminClient.GetFromJsonAsync<JsonElement>("/api/recycle-bin");
+        foreach (var entry in body.GetProperty("entries").EnumerateArray())
+            if (entry.GetProperty("itemId").GetGuid() == itemId)
+                return entry.GetProperty("id").GetGuid();
+        return null;
+    }
+
+    // Deletes the item for good: into the recycle bin, then out of it.
+    public static async Task DeleteForGoodAsync(this HttpClient adminClient, Guid itemId)
+    {
+        (await adminClient.DeleteAsync($"/api/items/{itemId}")).EnsureSuccessStatusCode();
+        var entry = await adminClient.RecycleBinEntryAsync(itemId);
+        if (entry is not null)
+            (await adminClient.DeleteAsync($"/api/recycle-bin/{entry}")).EnsureSuccessStatusCode();
+    }
+
     public static async Task<Guid> CreateUserAsync(this HttpClient adminClient, string username, string password, string role = "user")
     {
         var response = await adminClient.PostAsJsonAsync("/api/users", new

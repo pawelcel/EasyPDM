@@ -49,6 +49,15 @@ The suite covers the server only. A commit that touches nothing but the Inventor
 without it. Anything under `EasyPDM.Api/`, `db/` or the tests
 themselves cannot — and neither can a frontend change, whose bundle the server serves.
 
+## `items` is a view
+
+Since migration 089 (recycle bin) the item table is `items_all`, and `items` is a view of the
+items outside the bin. Queries keep using `items`; a migration that changes item columns must
+`ALTER TABLE items_all` and then re-create the view (`CREATE OR REPLACE VIEW items AS SELECT *
+FROM items_all WHERE deleted_at IS NULL;`), because a view's `SELECT *` is fixed when it is
+created. Code that must also see binned items — numbering, storage moves, final deletes — names
+`items_all` on purpose; see `RecycleBin.cs`.
+
 ## Commit messages in English
 
 Switched from Polish; applies to everything from here on. Explain *why* the change is

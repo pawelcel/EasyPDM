@@ -13,6 +13,7 @@ interface SettingsOption {
 const SETTINGS_OPTIONS: SettingsOption[] = [
   { id: "users", labelKey: "settings.users", adminOnly: true },
   { id: "storage", labelKey: "settings.storage", adminOnly: true },
+  { id: "recycleBin", labelKey: "settings.recycleBin", adminOnly: true },
   { id: "logs", labelKey: "settings.logs", adminOnly: true },
   { id: "naming", labelKey: "settings.naming", adminOnly: true },
   { id: "tags", labelKey: "settings.tags", adminOnly: true },

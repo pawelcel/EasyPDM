@@ -220,12 +220,15 @@ app.MapLogEndpoints(logRoot);
 app.MapNotificationEndpoints(connectionString);
 app.MapTransferProgressEndpoints(transferProgressStore, connectionString);
 app.MapCadRequestEndpoints(cadRequestStore);
+app.MapRecycleBinEndpoints(connectionString);
 
 // Bez rejestracji w DI (patrz komentarz w ScheduledBackupService.cs) — uruchamiane ręcznie,
 // z tokenem powiązanym z zamykaniem aplikacji, żeby pętla zatrzymała się razem z serwerem.
 _ = new ScheduledBackupService(connectionString, storage, backupRoot, app.Logger)
     .RunAsync(app.Lifetime.ApplicationStopping);
 _ = new DiskSpaceMonitorService(connectionString, storage, app.Logger)
+    .RunAsync(app.Lifetime.ApplicationStopping);
+_ = new RecycleBinPurgeService(connectionString, app.Logger)
     .RunAsync(app.Lifetime.ApplicationStopping);
 
 app.Run();

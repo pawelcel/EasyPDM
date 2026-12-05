@@ -176,7 +176,7 @@ leaves every component in place, losing only that one relation. A Part/Assembly 
 first-class catalog entry (its own number, revisions, history, owner, attachments) and may
 join any other assembly later, so it is never deleted as a side effect of deleting an
 assembly it happened to be used in. Within a deleted Folder subtree, anything that also
-has a parent outside it survives as well (see `survivors` in `ItemEndpoints.cs`).
+has a parent outside it survives as well (see `survivors` in `RecycleBin.cs`).
 
 Deleting completely also removes the item's **files from storage**, not just its rows.
 `ON DELETE CASCADE` clears the database but never touches the disk, so the endpoint collects
@@ -187,6 +187,36 @@ than by item, which is exactly why they were missed at first and left behind wit
 remaining to find them by. Deleting a Project does the same for `project_attachments`, after
 the transaction commits, so a failed delete cannot take the files of a project that still
 exists.
+
+**The recycle bin** (migration 089, `RecycleBin.cs`). With it on, "Delete completely" no
+longer deletes: the same set of items goes into the bin as one deletion (a
+`recycle_bin_batches` row; the items carry its id in `deleted_batch`, with
+`deleted_at`/`deleted_by`), and an administrator restores it exactly, or deletes it for
+good, under Settings → Recycle bin. After `system_state.recycle_bin_days` (30 by default)
+`RecycleBinPurgeService` deletes it for good, checking at start and every hour; that final
+delete is the one described above, files included. 0 days switches the bin off and
+deleting removes at once, as before; what is already in the bin then stays until an
+administrator empties or restores it.
+
+The table is called `items_all` and `items` is a view of the items outside the bin —
+automatically updatable, so every existing query keeps reading and writing `items`
+(INSERT/UPDATE/DELETE/RETURNING/FOR UPDATE go through to the table with its defaults) and
+simply stops seeing binned items. The structure links of binned items are moved from
+`item_relations` to `recycle_bin_relations`, so trees, BOMs, "where used" and roots behave
+as after a real delete without a filter anywhere; everything else (attachments, history,
+tags, assignees, files) stays in place, which is what makes restoring exact. Restore puts
+each link back where both ends exist again, at the next free position if its old one was
+taken meanwhile; a link to an item still in the bin from another deletion is handed over
+to that deletion, so it comes back with it. Only three things deliberately read
+`items_all`: the number-sequence rewind (a binned item still owns its number — the
+duplicate-number bug of the earlier recycle-bin pull request), moving the file storage
+(`StoragePaths.FileTables`, so a binned item's files move too — its other bug) and
+clearing the database.
+
+A migration that changes the item columns must `ALTER TABLE items_all` and re-create the
+view: `SELECT *` in a view is expanded once, when it is created. A database made from
+`db/schema.sql` replays migrations after 046, so 055 and 056 alter whichever of
+`items`/`items_all` is the table.
 
 A Part/Assembly can also be **duplicated** (the copy
 gets a new number, a fresh status and owner) — from the tree, the copy lands right
@@ -986,7 +1016,9 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | PATCH | `/api/items/{id}/name` \| `/visibility` \| `/status` \| `/project` | rename / change tree visibility / change status / move to another project. An Assembly moving to `sprawdzany`/`wydany` is refused while its DIRECT BOM children are behind; `promoteChildren: true` moves them and the assembly in one transaction |
 | GET | `/api/items/{id}/status-precheck?target=` | what blocks that status change: sub-assemblies to handle separately, components that cannot be touched (cancelled / owner-locked / inaccessible project), and components that could be moved along. Read-only — `PATCH /status` enforces the same rule independently |
 | POST | `/api/items/{id}/lock` \| `/release` | lock (take ownership) / release an item |
-| DELETE | `/api/items/{id}` | complete deletion (recurses through Folders only — an Assembly's components are never deleted with it) — **administrator only** |
+| DELETE | `/api/items/{id}` | complete deletion (recurses through Folders only — an Assembly's components are never deleted with it): into the recycle bin while it is on (`recycleBin: true` in the reply), for good otherwise — **administrator only** |
+| GET, POST `/{id}/restore`, DELETE `[/{id}]` | `/api/recycle-bin` | the bin's deletions (newest first, with `expiresAt`), restore one, delete one or all for good — **administrator only** |
+| PATCH | `/api/settings/recycle-bin` | days in the bin, 0–3650 (0 = off) — **administrator only** |
 | GET | `/api/projects/{projectId}/relations` | parent-child relations (structure/BOM) of a given project |
 | GET | `/api/items/{id}/children` \| `/descendants` | an item's direct children / the item and its whole subtree, each item once, parent first (what Download fetches; feeds the transfer list up front) |
 | POST | `/api/items/cad-versions` | whether a CAD client's local copies of components are the current CAD file: per component `current` / `older` / `unknown` / `none`, by the version stamp written into the file (`contentVersion`) or, without one, its SHA-256 (`fileHash`), with the current file's revision, uploader and date |

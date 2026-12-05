@@ -11,11 +11,16 @@ BEGIN;
 -- item_number_prefix i item_number_digits: plik na dysku nosi tę nazwę i nikt jej wstecz
 -- nie przepisze. NULL = nazwa wchodzi (dotychczasowe zachowanie wszystkich istniejących
 -- elementów).
-ALTER TABLE items
-    ADD COLUMN IF NOT EXISTS item_number_with_name BOOLEAN;
-
-COMMENT ON COLUMN items.item_number_with_name IS
-    'Czy nazwa elementu wchodzi w skład nazwy rekordu, zamrożone przy tworzeniu wg system_state.item_number_with_name. NULL = wchodzi.';
+-- Since migration 089 the table is items_all and `items` a view of it. A database created from
+-- db/schema.sql (which already has this column) runs this migration again, so it alters whichever
+-- of the two is the table.
+DO $$
+DECLARE t TEXT := CASE WHEN to_regclass('items_all') IS NOT NULL THEN 'items_all' ELSE 'items' END;
+BEGIN
+    EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS item_number_with_name BOOLEAN', t);
+    EXECUTE format('COMMENT ON COLUMN %I.item_number_with_name IS %L', t,
+        'Czy nazwa elementu wchodzi w skład nazwy rekordu, zamrożone przy tworzeniu wg system_state.item_number_with_name. NULL = wchodzi.');
+END $$;
 
 -- Ustawienie globalne: co dostaną elementy tworzone od teraz. Domyślnie true, czyli bez
 -- zmiany zachowania po aktualizacji.

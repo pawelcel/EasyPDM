@@ -35,9 +35,10 @@ static class TagEndpoints
             await conn.OpenAsync();
 
             const string sql = """
-                SELECT t.name, COUNT(it.item_id)::int
+                SELECT t.name, COUNT(i.id)::int
                 FROM tags t
                 LEFT JOIN item_tags it ON it.tag_id = t.id
+                LEFT JOIN items i ON i.id = it.item_id  -- items in the recycle bin do not count
                 GROUP BY t.id, t.name
                 ORDER BY lower(t.name), t.name;
                 """;

@@ -79,7 +79,9 @@ GRANT SELECT, INSERT, DELETE ON project_users TO CURRENT_USER;
 -- ============================================================
 -- Elementy (pliki CAD i powiązane dokumenty)
 -- ============================================================
-CREATE TABLE items (
+-- Tabela nazywa się items_all, a `items` to widok elementów SPOZA kosza (migracja 089) --
+-- cały kod czyta i pisze `items`; items_all nazywa tylko to, co musi widzieć kosz.
+CREATE TABLE items_all (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id          UUID REFERENCES projects(id) ON DELETE CASCADE, -- NULL = element bez projektu, widoczny tylko przez "Cała baza"
     item_type           TEXT NOT NULL DEFAULT 'file'
@@ -103,15 +105,45 @@ CREATE TABLE items (
     root_position       INTEGER NOT NULL DEFAULT 1,  -- kolejność wśród korzeni tego samego projektu (przeciąganie w drzewku)
     owner_id            UUID REFERENCES users(id) ON DELETE SET NULL,  -- właściciel part/assembly — patrz owner_locked
     owner_locked        BOOLEAN NOT NULL DEFAULT false,  -- gdy true, tylko owner_id może edytować (nawet admin nie omija)
-    created_by          UUID REFERENCES users(id) ON DELETE SET NULL  -- kto utworzył element (niezmienne, w odróżnieniu od owner_id)
+    created_by          UUID REFERENCES users(id) ON DELETE SET NULL,  -- kto utworzył element (niezmienne, w odróżnieniu od owner_id)
+    -- Kosz (migracja 089): kiedy, kto i w którym usunięciu element trafił do kosza; NULL = nie w koszu.
+    deleted_at          TIMESTAMPTZ,
+    deleted_by          UUID REFERENCES users(id) ON DELETE SET NULL,
+    deleted_batch       UUID
 );
 
 CREATE SEQUENCE item_number_seq START 1;
 GRANT USAGE, SELECT ON SEQUENCE item_number_seq TO CURRENT_USER;
 
-CREATE INDEX idx_items_properties ON items USING GIN (properties);
-CREATE INDEX idx_items_file_type ON items (file_type);
-CREATE INDEX idx_items_project ON items (project_id);
+CREATE INDEX idx_items_properties ON items_all USING GIN (properties);
+CREATE INDEX idx_items_file_type ON items_all (file_type);
+CREATE INDEX idx_items_project ON items_all (project_id);
+CREATE INDEX idx_items_all_deleted_batch ON items_all (deleted_batch) WHERE deleted_batch IS NOT NULL;
+
+-- Widok elementów spoza kosza. Automatycznie aktualizowalny: INSERT/UPDATE/DELETE/RETURNING
+-- przechodzą do items_all z jej wartościami domyślnymi. Migracja zmieniająca kolumny musi
+-- zmienić items_all i utworzyć widok na nowo (`SELECT *` rozwija się raz, przy tworzeniu).
+CREATE VIEW items AS SELECT * FROM items_all WHERE deleted_at IS NULL;
+
+-- Jedno usunięcie do kosza: co usunięto (root_item_id) i kiedy; elementy, które poszły razem
+-- z nim, mają ten sam id w items_all.deleted_batch.
+CREATE TABLE recycle_bin_batches (
+    id            UUID PRIMARY KEY,
+    root_item_id  UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
+    deleted_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_by    UUID REFERENCES users(id) ON DELETE SET NULL
+);
+
+-- Powiązania struktury zabrane z item_relations przy usunięciu do kosza, do odtworzenia.
+-- Bez kluczy obcych: drugi koniec mógł w międzyczasie zniknąć na dobre.
+CREATE TABLE recycle_bin_relations (
+    batch_id   UUID NOT NULL REFERENCES recycle_bin_batches(id) ON DELETE CASCADE,
+    parent_id  UUID NOT NULL,
+    child_id   UUID NOT NULL,
+    quantity   NUMERIC,
+    position   INTEGER NOT NULL,
+    PRIMARY KEY (batch_id, parent_id, child_id)
+);
 
 -- ============================================================
 -- Tagi
@@ -381,7 +413,7 @@ CREATE UNIQUE INDEX uq_project_team_role ON project_team (project_id, user_id, r
 CREATE INDEX idx_project_team_user ON project_team (user_id);
 
 CREATE TABLE item_assignees (
-    item_id   UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id   UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     user_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     is_lead   BOOLEAN NOT NULL DEFAULT false,
     added_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -394,7 +426,7 @@ CREATE INDEX idx_item_assignees_user ON item_assignees (user_id);
 -- (migration 086).
 CREATE TABLE item_progress (
     id              BIGSERIAL PRIMARY KEY,
-    item_id         UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id         UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     user_id         UUID REFERENCES users(id) ON DELETE SET NULL,
     note            TEXT NOT NULL,
     percent         INTEGER NOT NULL CHECK (percent BETWEEN 0 AND 100),
@@ -438,7 +470,7 @@ CREATE TABLE notifications (
     -- Cele nawigacji "przejdź do" -- ON DELETE SET NULL (nie CASCADE), żeby sama
     -- wiadomość i jej treść (data) przetrwały nawet po skasowaniu elementu/projektu;
     -- front po prostu nie pokazuje przycisku "przejdź", gdy pole jest NULL.
-    item_id    UUID REFERENCES items(id) ON DELETE SET NULL,
+    item_id    UUID REFERENCES items_all(id) ON DELETE SET NULL,
     project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
     read_at    TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -457,7 +489,7 @@ CREATE TABLE notification_preferences (
 GRANT SELECT, INSERT, UPDATE, DELETE ON notification_preferences TO CURRENT_USER;
 
 CREATE TABLE item_tags (
-    item_id UUID REFERENCES items(id) ON DELETE CASCADE,
+    item_id UUID REFERENCES items_all(id) ON DELETE CASCADE,
     tag_id  INT REFERENCES tags(id) ON DELETE CASCADE,
     PRIMARY KEY (item_id, tag_id)
 );
@@ -466,8 +498,8 @@ CREATE TABLE item_tags (
 -- Relacje między elementami (BOM/złożenia — pod przyszłą Fazę 3)
 -- ============================================================
 CREATE TABLE item_relations (
-    parent_id UUID REFERENCES items(id) ON DELETE CASCADE,
-    child_id  UUID REFERENCES items(id) ON DELETE CASCADE,
+    parent_id UUID REFERENCES items_all(id) ON DELETE CASCADE,
+    child_id  UUID REFERENCES items_all(id) ON DELETE CASCADE,
     quantity  NUMERIC DEFAULT 1,
     position  INTEGER NOT NULL DEFAULT 1,  -- L.p. w BOM rodzica — ręcznie edytowalne/przeciągalne w UI
     PRIMARY KEY (parent_id, child_id),
@@ -484,7 +516,7 @@ CREATE TABLE item_relations (
 -- ============================================================
 CREATE TABLE item_attachments (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    item_id      UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id      UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     file_name    TEXT NOT NULL,
     file_path    TEXT NOT NULL UNIQUE,
     file_hash    TEXT,
@@ -525,7 +557,7 @@ CREATE INDEX idx_item_attachments_item ON item_attachments (item_id);
 -- for files without one, by file_hash.
 CREATE TABLE item_cad_versions (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    item_id          UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id          UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     attachment_id    UUID,
     file_name        TEXT NOT NULL,
     content_version  TEXT,
@@ -542,7 +574,7 @@ CREATE INDEX idx_item_cad_versions_item ON item_cad_versions (item_id);
 -- Wydany -> W pracy, zarówno w aplikacji webowej, jak i przez makro FreeCAD.
 -- ============================================================
 CREATE TABLE item_revision_comments (
-    item_id         UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id         UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     revision_number INTEGER NOT NULL,
     comment         TEXT NOT NULL,
     created_at      TIMESTAMPTZ DEFAULT now(),
@@ -556,7 +588,7 @@ CREATE TABLE item_revision_comments (
 -- ============================================================
 CREATE TABLE item_status_history (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    item_id     UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id     UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     from_status TEXT,
     to_status   TEXT NOT NULL,
     changed_by  UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -570,7 +602,7 @@ GRANT SELECT, INSERT ON item_status_history TO CURRENT_USER;
 -- z item_attachments, więc samo to nie wystarczy do zachowania śladu kto/kiedy go usunął.
 CREATE TABLE item_attachment_history (
     id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    item_id   UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id   UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     file_name TEXT NOT NULL,
     action    TEXT NOT NULL CHECK (action IN ('added', 'removed')),
     user_id   UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -584,7 +616,7 @@ GRANT SELECT, INSERT ON item_attachment_history TO CURRENT_USER;
 -- albo zwolnił element.
 CREATE TABLE item_owner_history (
     id      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    item_id UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     action  TEXT NOT NULL CHECK (action IN ('locked', 'released')),
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
     at      TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -596,7 +628,7 @@ GRANT SELECT, INSERT ON item_owner_history TO CURRENT_USER;
 -- Kto zmienił nazwę, właściwości i tagi elementu (migracja 077).
 CREATE TABLE item_change_history (
     id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    item_id   UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id   UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     change    TEXT NOT NULL CHECK (change IN ('name', 'property_set', 'property_removed', 'tag_added', 'tag_removed')),
     prop_key  TEXT,
     old_value TEXT,
@@ -645,7 +677,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON project_attachments TO CURRENT_USER;
 -- zaznaczonego wyniku), a nie brak danych.
 CREATE TABLE item_client_verifications (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    item_id         UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id         UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     project_id      UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     result          TEXT CHECK (result IN ('zweryfikowany', 'do_poprawy')),
     comment         TEXT,
@@ -727,7 +759,9 @@ CREATE TABLE system_state (
     -- Czy katalogi (Materiały, Obróbki, Producenci, Klienci) zmienia tylko administrator.
     catalogs_admin_only    BOOLEAN NOT NULL DEFAULT false,
     -- Ile minut autor może jeszcze usunąć swój ostatni wpis postępu (migracja 086).
-    progress_delete_minutes INTEGER NOT NULL DEFAULT 15 CHECK (progress_delete_minutes BETWEEN 0 AND 10080)
+    progress_delete_minutes INTEGER NOT NULL DEFAULT 15 CHECK (progress_delete_minutes BETWEEN 0 AND 10080),
+    -- Ile dni usunięte elementy czekają w koszu (migracja 089); 0 = kosz wyłączony, usuwa od razu.
+    recycle_bin_days        INTEGER NOT NULL DEFAULT 30 CHECK (recycle_bin_days BETWEEN 0 AND 3650)
 );
 GRANT SELECT, INSERT, UPDATE ON system_state TO CURRENT_USER;
 
@@ -752,7 +786,7 @@ ALTER TABLE item_progress ADD COLUMN milestone_id INTEGER REFERENCES milestones(
 
 -- A milestone that does not apply to one assembly: left out of its progress, skipped in My work.
 CREATE TABLE item_milestone_skips (
-    item_id       UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    item_id       UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     milestone_id  INTEGER NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
     skipped_by    UUID REFERENCES users(id) ON DELETE SET NULL,
     skipped_at    TIMESTAMPTZ NOT NULL DEFAULT now(),

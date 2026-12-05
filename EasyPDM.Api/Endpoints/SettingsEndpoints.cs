@@ -118,7 +118,7 @@ static class SettingsEndpoints
                 // DELETE FROM projects poniżej (nie odwołują się do żadnego wiersza
                 // projects) — bez tego czyszczenie zostawiałoby osierocone Części/Złożenia
                 // z numerami, z którymi kolidowałby restart sekwencji numeracji niżej.
-                await using (var cmd = new NpgsqlCommand("DELETE FROM items WHERE project_id IS NULL;", conn))
+                await using (var cmd = new NpgsqlCommand("DELETE FROM items_all WHERE project_id IS NULL;", conn))
                     await cmd.ExecuteNonQueryAsync();
 
                 // DELETE FROM projects kaskadowo kasuje items (project_id ON DELETE
@@ -717,7 +717,8 @@ static class SettingsEndpoints
                 "SELECT last_value + CASE WHEN is_called THEN 1 ELSE 0 END FROM item_number_seq;", conn);
             var nextNumber = (long)(await seqCmd.ExecuteScalarAsync())!;
 
-            await using var maxCmd = new NpgsqlCommand("SELECT MAX(item_number) FROM items;", conn);
+            // Razem z elementami w koszu -- ich numery są zajęte, dopóki kosz ich nie usunie.
+            await using var maxCmd = new NpgsqlCommand("SELECT MAX(item_number) FROM items_all;", conn);
             var maxResult = await maxCmd.ExecuteScalarAsync();
             int? maxAssignedNumber = maxResult is null or DBNull ? null : (int)maxResult;
 
@@ -745,6 +746,8 @@ static class SettingsEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
 
+            // items_all, nie widok items: element w koszu nadal ma swój numer i może wrócić, więc
+            // cofnięcie numeracji pod niego dałoby po przywróceniu duplikat (migracja 089).
             // LOCK TABLE items w tej samej transakcji co sprawdzenie i cofnięcie sekwencji --
             // bez tego dwa oddzielne round-tripy (SELECT COUNT, potem ALTER SEQUENCE) miały
             // okno na wyścig: równoległe tworzenie nowego elementu (nextval() + INSERT INTO
@@ -755,11 +758,11 @@ static class SettingsEndpoints
             // tej (krótkiej, tylko-admin) transakcji zamiast wchodzić w kolizję.
             await using var tx = await conn.BeginTransactionAsync();
 
-            await using (var lockCmd = new NpgsqlCommand("LOCK TABLE items IN EXCLUSIVE MODE;", conn, tx))
+            await using (var lockCmd = new NpgsqlCommand("LOCK TABLE items_all IN EXCLUSIVE MODE;", conn, tx))
                 await lockCmd.ExecuteNonQueryAsync();
 
             await using (var countCmd = new NpgsqlCommand(
-                "SELECT COUNT(*) FROM items WHERE item_number >= @nextNumber;", conn, tx))
+                "SELECT COUNT(*) FROM items_all WHERE item_number >= @nextNumber;", conn, tx))
             {
                 countCmd.Parameters.AddWithValue("nextNumber", body.NextNumber);
                 var count = (long)(await countCmd.ExecuteScalarAsync())!;

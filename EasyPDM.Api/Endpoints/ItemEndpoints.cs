@@ -1580,114 +1580,26 @@ static class ItemEndpoints
                     return Results.NotFound();
             }
 
-            // "descendants" = wszystko osiągalne z @id, ale schodzimy w dół WYŁĄCZNIE przez
-            // FOLDERY. To rozróżnienie wynika wprost z modelu struktury: Folder to kontener,
-            // który swoją zawartość POSIADA (usunięcie folderu bez zawartości zostawiałoby ją
-            // bez żadnego miejsca w strukturze), natomiast Złożenie swoich komponentów tylko
-            // UŻYWA -- relacja BOM mówi "wchodzi w skład", nie "należy do". Część/Złożenie to
-            // samodzielny byt katalogowy: ma własny numer z globalnej sekwencji, rewizje,
-            // historię, właściciela i załączniki, i może wejść w skład dowolnego innego
-            // złożenia (także dopiero w przyszłości). Kasowanie go tylko dlatego, że akurat
-            // ktoś usunął jedno ze złożeń, w których był użyty, kasowało dane, których admin
-            // nigdy nie chciał ruszyć (zgłoszone w praktyce: usunięcie Szuflady zabierało ze
-            // sobą Płyty). Usunięcie Złożenia kasuje więc TYLKO je samo -- jego komponenty
-            // zostają, tracąc jedynie tę jedną relację (kaskada ON DELETE na item_relations),
-            // dokładnie tak jak przy "Usuń ze struktury".
-            //
-            // "survivors" chroni dodatkowo zawartość kasowanych FOLDERÓW: element ma zostać
-            // skasowany TYLKO jeśli WSZYSCY jego rodzice też zostaną skasowani (żaden rodzic
-            // nie "przeżywa") -- to wymaga fixpointu, bo przeżycie jest zaraźliwe w dół:
-            // jeśli rodzic X przeżywa, to każde jego dziecko w tym poddrzewie też przeżywa
-            // (relacja (X, dziecko) zostaje, bo X nie jest kasowany). Liczone jako rosnący
-            // fixpoint: baza -- element ma rodzica SPOZA descendants (współdzielenie z
-            // zupełnie inną gałęzią) -- krok rekurencyjny -- dziecko elementu, który już
-            // wiadomo, że przeżywa, też przeżywa. @id sam nigdy nie trafia do survivors
-            // (jest kasowany bezwarunkowo, to jawny cel operacji).
-            const string selectSql = """
-                WITH RECURSIVE descendants AS (
-                    SELECT @id::uuid AS item_id
-                    UNION
-                    SELECT ir.child_id FROM item_relations ir
-                    JOIN descendants d ON ir.parent_id = d.item_id
-                    JOIN items parent ON parent.id = ir.parent_id
-                    WHERE parent.item_type = 'folder'
-                ),
-                survivors AS (
-                    SELECT ir.child_id AS item_id
-                    FROM item_relations ir
-                    WHERE ir.child_id IN (SELECT item_id FROM descendants WHERE item_id <> @id)
-                      AND ir.parent_id NOT IN (SELECT item_id FROM descendants)
-                    UNION
-                    SELECT ir.child_id
-                    FROM item_relations ir
-                    JOIN survivors s ON ir.parent_id = s.item_id
-                    WHERE ir.child_id IN (SELECT item_id FROM descendants WHERE item_id <> @id)
-                )
-                SELECT i.id, i.file_path FROM items i
-                JOIN descendants d ON d.item_id = i.id
-                WHERE d.item_id = @id OR d.item_id NOT IN (SELECT item_id FROM survivors);
-                """;
-
-            var idsToDelete = new List<Guid>();
-            var filePaths = new List<string>();
-            await using (var selectCmd = new NpgsqlCommand(selectSql, conn))
+            // What goes with the item (a folder's contents, but nothing that survives elsewhere
+            // in the structure) is decided in RecycleBin.DeletionSetAsync. With the recycle bin
+            // on (Settings -> Recycle bin, migration 089) the whole set goes into the bin as one
+            // deletion, to be restored or to expire; with it off (0 days) it is deleted for good
+            // at once, files included, as before the bin existed.
+            var idsToDelete = await RecycleBin.DeletionSetAsync(conn, id);
+            var days = await RecycleBin.GetDaysAsync(conn);
+            if (days <= 0)
             {
-                selectCmd.Parameters.AddWithValue("id", id);
-                await using var reader = await selectCmd.ExecuteReaderAsync();
-                while (await reader.ReadAsync())
-                {
-                    idsToDelete.Add(reader.GetGuid(0));
-                    if (!reader.IsDBNull(1))
-                        filePaths.Add(reader.GetString(1));
-                }
+                var deleted = await RecycleBin.PurgeAsync(conn, idsToDelete);
+                return Results.Ok(new { deletedCount = deleted, recycleBin = false });
             }
 
-            // Część/Złożenie trzymają swój plik CAD (i podgląd STEP/PDF) w item_attachments,
-            // NIE w items.file_path (to pole jest tylko dla Plików) -- bez tego te pliki
-            // zostawałyby sierotami na dysku na zawsze: ON DELETE CASCADE kasuje wiersze
-            // item_attachments razem z items, ale samych plików fizycznie nie rusza.
-            // Zapytanie MUSI polecieć przed DELETE FROM items (kaskada skasuje wiersze).
-            await using (var attachmentsCmd = new NpgsqlCommand(
-                "SELECT file_path FROM item_attachments WHERE item_id = ANY(@ids);", conn))
+            var userId = (httpContext.Items["CurrentUser"] as CurrentUser)?.Id;
+            await using (var tx = await conn.BeginTransactionAsync())
             {
-                attachmentsCmd.Parameters.AddWithValue("ids", idsToDelete.ToArray());
-                await using var reader = await attachmentsCmd.ExecuteReaderAsync();
-                while (await reader.ReadAsync())
-                    filePaths.Add(reader.GetString(0));
+                await RecycleBin.MoveToBinAsync(conn, tx, id, idsToDelete, userId);
+                await tx.CommitAsync();
             }
-
-            // Weryfikacja klienta ma WLASNA tabele zalacznikow (item_client_verification_attachments,
-            // podpieta pod item_client_verifications, nie pod items) i wlasne pliki w magazynie.
-            // W bazie znikaja kaskada, ale pliki -- tak samo jak wyzej -- trzeba skasowac jawnie,
-            // inaczej zostawaly na dysku na zawsze: zaden ekran ich juz nie pokazuje, a wiersza,
-            // po ktorym mozna by je odnalezc, tez juz nie ma. Zapytanie MUSI polecic przed
-            // DELETE FROM items.
-            await using (var verificationFilesCmd = new NpgsqlCommand(
-                """
-                SELECT a.file_path
-                FROM item_client_verification_attachments a
-                JOIN item_client_verifications v ON v.id = a.verification_id
-                WHERE v.item_id = ANY(@ids);
-                """, conn))
-            {
-                verificationFilesCmd.Parameters.AddWithValue("ids", idsToDelete.ToArray());
-                await using var reader = await verificationFilesCmd.ExecuteReaderAsync();
-                while (await reader.ReadAsync())
-                    filePaths.Add(reader.GetString(0));
-            }
-
-            await using (var deleteCmd = new NpgsqlCommand("DELETE FROM items WHERE id = ANY(@ids);", conn))
-            {
-                deleteCmd.Parameters.AddWithValue("ids", idsToDelete.ToArray());
-                await deleteCmd.ExecuteNonQueryAsync();
-            }
-
-            foreach (var path in filePaths)
-            {
-                try { File.Delete(path); } catch (IOException) { /* magazyn i tak jest sierocy — nie blokujemy usunięcia rekordu */ }
-            }
-
-            return Results.Ok(new { deletedCount = idsToDelete.Count });
+            return Results.Ok(new { deletedCount = idsToDelete.Count, recycleBin = true, recycleBinDays = days });
         });
     }
 

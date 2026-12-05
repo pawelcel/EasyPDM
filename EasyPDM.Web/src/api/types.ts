@@ -616,6 +616,25 @@ export interface MilestoneSettings {
   milestones: Milestone[]
 }
 
+// Settings -> Recycle bin (RecycleBinEndpoints.cs): one entry per deletion -- the item that was
+// deleted, and how many went with it (a folder's contents). expiresAt is null while the bin is off.
+export interface RecycleBinEntry {
+  id: string
+  deletedAt: string
+  expiresAt: string | null
+  deletedBy: string | null
+  itemId: string
+  itemType: string
+  label: string
+  projectName: string | null
+  itemCount: number
+}
+
+export interface RecycleBin {
+  days: number
+  entries: RecycleBinEntry[]
+}
+
 // An assembly's progress as the server computes it (MyWorkEndpoints.cs): per milestone, the
 // overall mean over those that apply, the current one, and whether everything is done.
 export interface AssemblyProgressState {

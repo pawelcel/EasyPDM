@@ -67,9 +67,13 @@ public class ItemDeleteFilesTests
 
         Assert.Equal(before + 6, StoredFileCount(factory));
 
+        // In the recycle bin the files stay, so the item can come back whole...
         (await client.DeleteAsync($"/api/items/{itemId}")).EnsureSuccessStatusCode();
+        Assert.Equal(before + 6, StoredFileCount(factory));
 
-        // Zero sierot: magazyn wraca do stanu sprzed wgrywania.
+        // ...and deleting it for good leaves no orphans: the storage is back to where it was.
+        var entry = await client.RecycleBinEntryAsync(itemId);
+        (await client.DeleteAsync($"/api/recycle-bin/{entry}")).EnsureSuccessStatusCode();
         Assert.Equal(before, StoredFileCount(factory));
     }
 
@@ -141,7 +145,7 @@ public class ItemDeleteFilesTests
 
         Assert.Equal(before + 1, StoredFileCount(factory));
 
-        (await client.DeleteAsync($"/api/items/{itemId}")).EnsureSuccessStatusCode();
+        await client.DeleteForGoodAsync(itemId);
 
         Assert.Equal(before, StoredFileCount(factory));
     }

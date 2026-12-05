@@ -12,6 +12,7 @@ import type {
   ProjectTeam,
   AssemblyAssignees,
   MilestoneSettings,
+  RecycleBin,
   MyWork,
   ClientNode,
   ClientVerification,
@@ -286,10 +287,29 @@ export const api = {
       handleResponse<void>(r)
     ),
 
+  // With the recycle bin on, the item (and what goes with it) lands in the bin; recycleBin says which.
   deleteItem: (itemId: string) =>
     fetch(`${BASE}/items/${itemId}`, { method: "DELETE" }).then((r) =>
-      handleResponse<{ deletedCount: number }>(r)
+      handleResponse<{ deletedCount: number; recycleBin: boolean; recycleBinDays?: number }>(r)
     ),
+
+  getRecycleBin: () => fetch(`${BASE}/recycle-bin`).then((r) => handleResponse<RecycleBin>(r)),
+
+  restoreRecycleBinEntry: (entryId: string) =>
+    fetch(`${BASE}/recycle-bin/${entryId}/restore`, { method: "POST" }).then((r) => handleResponse<void>(r)),
+
+  deleteRecycleBinEntry: (entryId: string) =>
+    fetch(`${BASE}/recycle-bin/${entryId}`, { method: "DELETE" }).then((r) => handleResponse<{ deletedCount: number }>(r)),
+
+  emptyRecycleBin: () =>
+    fetch(`${BASE}/recycle-bin`, { method: "DELETE" }).then((r) => handleResponse<{ deletedCount: number }>(r)),
+
+  setRecycleBinDays: (days: number) =>
+    fetch(`${BASE}/settings/recycle-bin`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ days }),
+    }).then((r) => handleResponse<{ days: number }>(r)),
 
   duplicateItem: (
     itemId: string,

@@ -155,7 +155,7 @@ Baugruppe ist ein eigenständiger Katalogeintrag (eigene Nummer, Revisionen, His
 Eigentümer, Anhänge) und kann später jeder anderen Baugruppe beitreten, wird also nie als
 Nebeneffekt gelöscht. Innerhalb eines gelöschten Ordner-Teilbaums überlebt zusätzlich
 alles, was auch einen Elternteil außerhalb davon hat (siehe `survivors` in
-`ItemEndpoints.cs`).
+`RecycleBin.cs`).
 
 Das vollständige Löschen entfernt auch die **Dateien des Elements aus dem Speicher**, nicht nur
 seine Zeilen. `ON DELETE CASCADE` räumt die Datenbank auf, rührt die Festplatte aber nie an,
@@ -166,6 +166,40 @@ nach Prüfung und nicht nach Element verschlüsselt ist, und wurden genau deshal
 und blieben ohne jede Zeile zurück, über die man sie hätte finden können. Das Löschen eines
 Projekts tut dasselbe mit `project_attachments`, und zwar nach dem Commit der Transaktion, damit
 ein fehlgeschlagenes Löschen nicht die Dateien eines weiterhin bestehenden Projekts mitnimmt.
+
+**Der Papierkorb** (Migration 089, `RecycleBin.cs`). Ist er eingeschaltet, löscht
+„Vollständig löschen" nicht mehr: dieselbe Menge von Elementen kommt als eine Löschung in
+den Papierkorb (eine Zeile in `recycle_bin_batches`; die Elemente tragen deren ID in
+`deleted_batch`, dazu `deleted_at`/`deleted_by`), und ein Administrator stellt sie unter
+Einstellungen → Papierkorb genau wieder her oder löscht sie endgültig. Nach
+`system_state.recycle_bin_days` (standardmäßig 30) löscht `RecycleBinPurgeService` sie
+endgültig — geprüft beim Start und stündlich; dieses endgültige Löschen ist das oben
+beschriebene, samt Dateien. 0 Tage schaltet den Papierkorb aus, Löschen entfernt sofort
+wie zuvor; was schon im Papierkorb liegt, bleibt dann, bis ein Administrator ihn leert
+oder es wiederherstellt.
+
+Die Tabelle heißt `items_all`, und `items` ist eine Sicht auf die Elemente außerhalb des
+Papierkorbs — automatisch aktualisierbar, sodass jede bestehende Abfrage weiter `items`
+liest und schreibt (INSERT/UPDATE/DELETE/RETURNING/FOR UPDATE gehen mit den Standardwerten
+der Tabelle durch) und Elemente im Papierkorb einfach nicht mehr sieht. Die
+Strukturbeziehungen von Elementen im Papierkorb werden von `item_relations` nach
+`recycle_bin_relations` verschoben, sodass Bäume, Stücklisten, „Verwendet in" und
+Stammelemente sich wie nach einem echten Löschen verhalten, ohne irgendwo zu filtern;
+alles andere (Anhänge, Verlauf, Tags, Bearbeiter, Dateien) bleibt an seinem Platz, darum
+ist die Wiederherstellung exakt. Sie setzt jede Beziehung dort zurück, wo beide Enden
+wieder existieren, auf die nächste freie Position, falls die alte inzwischen vergeben ist;
+eine Beziehung zu einem Element, das aus einer anderen Löschung noch im Papierkorb liegt,
+geht an diese Löschung über und kommt mit ihr zurück. Nur drei Stellen lesen bewusst
+`items_all`: das Zurücksetzen der Nummernfolge (ein Element im Papierkorb besitzt seine
+Nummer weiter — der Fehler doppelter Nummern im früheren Pull Request mit Papierkorb), das
+Verschieben des Dateispeichers (`StoragePaths.FileTables`, damit auch die Dateien von
+Elementen im Papierkorb mitwandern — sein zweiter Fehler) und das Leeren der Datenbank.
+
+Eine Migration, die die Spalten der Elemente ändert, muss `ALTER TABLE items_all`
+ausführen und die Sicht neu anlegen: `SELECT *` in einer Sicht wird einmal, beim Anlegen,
+aufgelöst. Eine aus `db/schema.sql` erstellte Datenbank spielt die Migrationen nach 046
+erneut ein, darum ändern 055 und 056 jeweils die von `items`/`items_all`, die die Tabelle
+ist.
 
 Ein Teil/eine Baugruppe kann auch **dupliziert** werden (die Kopie
 erhält eine neue Nummer, einen frischen Status und Eigentümer) — im Baum landet die Kopie
@@ -767,7 +801,9 @@ Meldung des Servers unverändert.
 | PATCH | `/api/items/{id}/name` \| `/visibility` \| `/status` \| `/project` | Umbenennen / Sichtbarkeit im Baum ändern / Status ändern / in anderes Projekt verschieben. Eine Baugruppe, die auf `sprawdzany`/`wydany` wechselt, wird abgelehnt, solange ihre DIREKTEN Stücklistenkomponenten zurückliegen; `promoteChildren: true` setzt sie zusammen mit der Baugruppe in einer Transaktion |
 | GET | `/api/items/{id}/status-precheck?target=` | was diese Statusänderung blockiert: separat zu behandelnde Unterbaugruppen, nicht anrührbare Komponenten (storniert / von jemand anderem gesperrt / Projekt ohne Zugriff) und Komponenten, die mitgezogen werden könnten. Nur lesend — `PATCH /status` prüft dieselbe Regel unabhängig |
 | POST | `/api/items/{id}/lock` \| `/release` | Sperren (Eigentum übernehmen) / Freigeben eines Elements |
-| DELETE | `/api/items/{id}` | vollständige Löschung (Rekursion nur über Ordner — Komponenten einer Baugruppe werden nie mitgelöscht) — **nur Administrator** |
+| DELETE | `/api/items/{id}` | vollständige Löschung (Rekursion nur über Ordner — Komponenten einer Baugruppe werden nie mitgelöscht): in den Papierkorb, solange er eingeschaltet ist (`recycleBin: true` in der Antwort), sonst endgültig — **nur Administrator** |
+| GET, POST `/{id}/restore`, DELETE `[/{id}]` | `/api/recycle-bin` | die Löschungen im Papierkorb (neueste zuerst, mit `expiresAt`), eine wiederherstellen, eine oder alle endgültig löschen — **nur Administrator** |
+| PATCH | `/api/settings/recycle-bin` | Tage im Papierkorb, 0–3650 (0 = aus) — **nur Administrator** |
 | GET | `/api/projects/{projectId}/relations` | Eltern-Kind-Beziehungen (Struktur/Stückliste) eines Projekts |
 | GET | `/api/items/{id}/children` \| `/descendants` | direkte Kinder eines Elements / das Element mit seinem ganzen Teilbaum, jedes einmal, Eltern zuerst (was Download holt; füllt die Transferliste von Anfang an) |
 | POST | `/api/items/cad-versions` | ob die lokalen Kopien von Komponenten bei einem CAD-Client die aktuelle CAD-Datei sind: je Komponente `current` / `older` / `unknown` / `none`, nach dem in die Datei geschriebenen Versionsstempel (`contentVersion`) oder ohne ihn nach SHA-256 (`fileHash`), mit Revision, Hochlader und Datum der aktuellen Datei |

@@ -40,6 +40,7 @@ import { StorageSettingsView } from "@/features/settings/storage-settings-view"
 import { SupportSettingsView } from "@/features/settings/support-settings-view"
 import { TagsSettingsView } from "@/features/settings/tags-settings-view"
 import { MilestonesSettingsView } from "@/features/settings/milestones-settings-view"
+import { RecycleBinSettingsView } from "@/features/settings/recycle-bin-settings-view"
 import { TagFilterSelect } from "@/features/tags/tag-filter-select"
 import { useTags } from "@/features/tags/use-tags"
 import { ProjectTreeView } from "@/features/tree/project-tree-view"
@@ -149,6 +150,7 @@ function App() {
         settingsSection === "naming" ||
         settingsSection === "tags" ||
         settingsSection === "milestones" ||
+        settingsSection === "recycleBin" ||
         settingsSection === "company")
     ) {
       setSettingsSection("appearance")
@@ -392,6 +394,10 @@ function App() {
           {view === "settings" &&
             settingsSection === "milestones" &&
             (isAdmin ? <MilestonesSettingsView /> : <Hint>{t("settings.noPermission")}</Hint>)}
+
+          {view === "settings" &&
+            settingsSection === "recycleBin" &&
+            (isAdmin ? <RecycleBinSettingsView /> : <Hint>{t("settings.noPermission")}</Hint>)}
 
           {view === "settings" &&
             settingsSection === "tags" &&
