@@ -4,9 +4,19 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.6]
+
+**In short:** a recycle bin — a deleted item, or a whole folder, can be brought back exactly for 30 days — and the 3D view now also takes STL and Draco-compressed models, for CAD programs that do not write a plain glTF.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images; the database is updated on start. The recycle bin is on after the update, with 30 days: deleted items keep their files on disk until the bin lets them go, so space is freed later than before. Set 0 days under Settings → Recycle bin to have deleting remove at once, as before.
+
+![Settings → Recycle bin: how long items wait, and what is in the bin](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/settings-recycle-bin.png)
+
+![Deleting asks to move the item to the recycle bin](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/using-delete-to-bin.png)
+
 ### Added
+- **A recycle bin.** "Delete completely" now puts the item — and a folder's contents with it — into a recycle bin, from which an administrator restores it exactly, with its files, history and place in the structure, under Settings → Recycle bin. After 30 days (set there; 0 switches the bin off) the server deletes it for good. Only administrators see the bin, restore from it or change how long it keeps items.
 - **The 3D view from an STL.** A CAD program that saves STL but not glTF can send it as the item's 3D model: the server turns it into the light file the viewer reads, with round faces shading round and sharp edges kept sharp. The SolidWorks add-in uses this from its next release. On a server with a list of allowed file types, add `.stl` to it.
-- **A recycle bin.** "Delete completely" now puts the item — and a folder's contents with it — into a recycle bin, from which an administrator restores it exactly, with its files, history and place in the structure, under Settings → Recycle bin. After 30 days (set there; 0 switches the bin off) the server deletes it for good.
 - **Draco-compressed 3D models.** The 3D view also reads models compressed with Draco, as SolidWorks' Extended Reality export can write them for large assemblies; the decoder (about 250 kB) is fetched only when a model needs it.
 
 ## [26.12.1]
