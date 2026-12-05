@@ -214,5 +214,16 @@ public class RecycleBinTests
         await user.LoginAsync(name, "haslo123");
         Assert.Equal(HttpStatusCode.Forbidden, (await user.GetAsync("/api/recycle-bin")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await user.DeleteAsync("/api/recycle-bin")).StatusCode);
+
+        // Restoring and changing the days are the administrator's too.
+        var projectId = await admin.CreateProjectAsync($"Kosz uprawnienia {Guid.NewGuid()}");
+        var part = await admin.CreateNodeAsync(projectId, "Czesc", "part");
+        (await admin.DeleteAsync($"/api/items/{part}")).EnsureSuccessStatusCode();
+        var entry = (await admin.RecycleBinEntryAsync(part))!.Value;
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.PostAsync($"/api/recycle-bin/{entry}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.DeleteAsync($"/api/recycle-bin/{entry}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.PatchAsJsonAsync("/api/settings/recycle-bin", new { days = 1 })).StatusCode);
+        Assert.Equal(30, (await admin.GetFromJsonAsync<JsonElement>("/api/recycle-bin")).GetProperty("days").GetInt32());
+        Assert.NotNull(await admin.RecycleBinEntryAsync(part));
     }
 }
