@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 
 // An assembly's milestones and the progress entries written in My work, with the lead's reviews,
 // shown read-only: they are written, reviewed and deleted only in My work. With nobody assigned
-// yet it says so, since only someone assigned reports progress. reloadKey changes when the
+// yet it says so with milestones on, and is left out with them off. reloadKey changes when the
 // people on the assembly do.
 function AssemblyMilestonesCard({ itemId, reloadKey }: { itemId: string; reloadKey: number }) {
   const { t, language } = useLanguage()
@@ -23,6 +23,9 @@ function AssemblyMilestonesCard({ itemId, reloadKey }: { itemId: string; reloadK
 
   if (!data) return null
   const withMilestones = data.milestonesEnabled && data.milestones.length > 0
+  // Without milestones the card is only "Progress", which nobody can report while nobody is
+  // assigned: it stays out then instead of warning. With milestones it stays, with the warning.
+  if (!withMilestones && !data.assigned) return null
   const names = new Map(data.milestones.map((m) => [m.id, m.name]))
   const states = new Map(data.progress.milestones.map((m) => [m.id, m]))
   const p = data.progress
