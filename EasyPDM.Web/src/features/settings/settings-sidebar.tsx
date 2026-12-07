@@ -17,6 +17,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   { id: "logs", labelKey: "settings.logs", adminOnly: true },
   { id: "naming", labelKey: "settings.naming", adminOnly: true },
   { id: "tags", labelKey: "settings.tags", adminOnly: true },
+  { id: "bom", labelKey: "settings.bom", adminOnly: true },
   { id: "milestones", labelKey: "settings.milestones", adminOnly: true },
   { id: "company", labelKey: "settings.company", adminOnly: true },
   { id: "notifications", labelKey: "settings.notifications" },

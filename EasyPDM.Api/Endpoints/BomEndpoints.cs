@@ -10,6 +10,35 @@ static class BomEndpoints
 {
     public static void MapBomEndpoints(this WebApplication app, string connectionString)
     {
+        // GET /api/settings/bom -> { columns: [{ key, visible }] } -- everyone (the BOM table reads it)
+        app.MapGet("/api/settings/bom", async () =>
+        {
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            return Results.Ok(await BomSettingsAsync(conn));
+        });
+
+        // PATCH /api/settings/bom   body: { hidden: ["norm", ...] } -- administrator
+        app.MapPatch("/api/settings/bom", async (HttpContext ctx, BomSettingsRequest body) =>
+        {
+            if (!AuthEndpoints.IsAdmin(ctx))
+                return Results.Text("Administrator rights required.", statusCode: StatusCodes.Status403Forbidden);
+            var hidden = (body.Hidden ?? []).Distinct().ToArray();
+            if (hidden.Any(h => OptionalColumns.All(c => c.Key != h)))
+                return Results.BadRequest("Unknown BOM column.");
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            await using (var cmd = new NpgsqlCommand("""
+                INSERT INTO system_state (id, bom_hidden_columns) VALUES (true, @hidden)
+                ON CONFLICT (id) DO UPDATE SET bom_hidden_columns = @hidden;
+                """, conn))
+            {
+                cmd.Parameters.AddWithValue("hidden", hidden);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            return Results.Ok(await BomSettingsAsync(conn));
+        });
+
         // GET /api/items/{id}/bom — zagłębione (depth >= 2) wpisy BOM-u tego elementu,
         // do dołączenia na ekranie pod bezpośrednimi dziećmi (te dziś obsługuje
         // tree.childrenOf po stronie frontendu — nie duplikujemy ich tutaj).
@@ -152,7 +181,8 @@ static class BomEndpoints
 
         var (languageId, _) = await DocumentationLanguageAsync(conn, id);
         var csv = new StringBuilder();
-        csv.Append(await CsvHeaderLineAsync(conn, languageId, aggregated: false));
+        var hidden = await HiddenColumnsAsync(conn);
+        csv.Append(await CsvHeaderLineAsync(conn, languageId, aggregated: false, hidden));
         foreach (var row in rows)
         {
             var props = JsonDocument.Parse(row.PropertiesJson).RootElement;
@@ -165,13 +195,7 @@ static class BomEndpoints
                 CsvField(string.Join('.', row.Path)),
                 CsvField(name),
                 CsvField(row.Quantity.ToString(CultureInfo.InvariantCulture)),
-                CsvField(PropertyOrEmpty(props, "material")),
-                CsvField(PropertyOrEmpty(props, "norm")),
-                CsvField(PropertyOrEmpty(props, "manufacturer")),
-                CsvField(PropertyOrEmpty(props, "orderNumber")),
-                CsvField(PropertyOrEmpty(props, "orderNumber2")),
-                CsvField(ProcessesOrEmpty(props, languageId)),
-            }));
+            }.Concat(OptionalFields(props, languageId, hidden))));
             csv.Append("\r\n");
         }
 
@@ -201,7 +225,8 @@ static class BomEndpoints
 
         var (languageId, _) = await DocumentationLanguageAsync(conn, id);
         var csv = new StringBuilder();
-        csv.Append(await CsvHeaderLineAsync(conn, languageId, aggregated: true));
+        var hidden = await HiddenColumnsAsync(conn);
+        csv.Append(await CsvHeaderLineAsync(conn, languageId, aggregated: true, hidden));
         foreach (var row in aggregated)
         {
             var props = JsonDocument.Parse(row.PropertiesJson).RootElement;
@@ -213,13 +238,7 @@ static class BomEndpoints
             {
                 CsvField(name),
                 CsvField(row.TotalQuantity.ToString(CultureInfo.InvariantCulture)),
-                CsvField(PropertyOrEmpty(props, "material")),
-                CsvField(PropertyOrEmpty(props, "norm")),
-                CsvField(PropertyOrEmpty(props, "manufacturer")),
-                CsvField(PropertyOrEmpty(props, "orderNumber")),
-                CsvField(PropertyOrEmpty(props, "orderNumber2")),
-                CsvField(ProcessesOrEmpty(props, languageId)),
-            }));
+            }.Concat(OptionalFields(props, languageId, hidden))));
             csv.Append("\r\n");
         }
 
@@ -280,14 +299,44 @@ static class BomEndpoints
 
     // Nagłówki kolumn CSV w języku projektu, z podpisów w dokumentach (Ustawienia -> Język,
     // zob. DocumentLabels). Kolejność i liczba kolumn są te same w każdym języku.
-    private static async Task<string> CsvHeaderLineAsync(NpgsqlConnection conn, int? languageId, bool aggregated)
+    private static async Task<string> CsvHeaderLineAsync(NpgsqlConnection conn, int? languageId, bool aggregated, HashSet<string> hidden)
     {
         var l = await DocumentLabels.ResolveAsync(conn, languageId);
         // Pełny BOM: L.p., Nazwa, Ilość, ...; zsumowany: Nazwa, Ilość łącznie, ... (bez L.p.).
         string[] first = aggregated ? [l["csv.name"], l["csv.totalQuantity"]] : [l["csv.no"], l["csv.name"], l["csv.quantity"]];
-        string[] rest = [l["csv.material"], l["csv.standard"], l["csv.manufacturer"], l["csv.orderNumber1"], l["csv.orderNumber2"], l["csv.processes"]];
+        var rest = OptionalColumns.Where(c => !hidden.Contains(c.Key)).Select(c => l[c.Label]);
         return string.Join(";", first.Concat(rest).Select(CsvField)) + "\r\n";
     }
+
+    // The columns Settings -> BOM can switch off (migration 093), in their CSV order, with the
+    // document label of each heading. The rest -- position, name, quantity -- are always there.
+    internal static readonly (string Key, string Label)[] OptionalColumns =
+    [
+        ("material", "csv.material"),
+        ("norm", "csv.standard"),
+        ("manufacturer", "csv.manufacturer"),
+        ("productType", "csv.productType"),
+        ("productSubtype", "csv.productSubtype"),
+        ("orderNumber", "csv.orderNumber1"),
+        ("orderNumber2", "csv.orderNumber2"),
+        ("processes", "csv.processes"),
+    ];
+
+    private static async Task<object> BomSettingsAsync(NpgsqlConnection conn)
+    {
+        var hidden = await HiddenColumnsAsync(conn);
+        return new { columns = OptionalColumns.Select(c => new { key = c.Key, visible = !hidden.Contains(c.Key) }) };
+    }
+
+    internal static async Task<HashSet<string>> HiddenColumnsAsync(NpgsqlConnection conn)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT bom_hidden_columns FROM system_state WHERE id = true;", conn);
+        return await cmd.ExecuteScalarAsync() is string[] hidden ? hidden.ToHashSet() : [];
+    }
+
+    private static IEnumerable<string> OptionalFields(JsonElement props, int? languageId, HashSet<string> hidden) =>
+        OptionalColumns.Where(c => !hidden.Contains(c.Key))
+            .Select(c => CsvField(c.Key == "processes" ? ProcessesOrEmpty(props, languageId) : PropertyOrEmpty(props, c.Key)));
 
     // Nazwa i opis obróbki: z kopii tłumaczeń zapisanej w elemencie (texts), w podanym języku;
     // bez tłumaczenia na ten język albo przy starszym wpisie bez kopii -- name/description.
@@ -398,3 +447,5 @@ static class BomEndpoints
         int? ItemNumber, string? ItemNumberPrefix, string FileName, int? RevisionNumber, string PropertiesJson,
         int? ItemNumberDigits, bool? ItemNumberWithName);
 }
+
+record BomSettingsRequest(string[]? Hidden);

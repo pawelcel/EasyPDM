@@ -761,7 +761,9 @@ CREATE TABLE system_state (
     -- Ile minut autor może jeszcze usunąć swój ostatni wpis postępu (migracja 086).
     progress_delete_minutes INTEGER NOT NULL DEFAULT 15 CHECK (progress_delete_minutes BETWEEN 0 AND 10080),
     -- Ile dni usunięte elementy czekają w koszu (migracja 089); 0 = kosz wyłączony, usuwa od razu.
-    recycle_bin_days        INTEGER NOT NULL DEFAULT 30 CHECK (recycle_bin_days BETWEEN 0 AND 3650)
+    recycle_bin_days        INTEGER NOT NULL DEFAULT 30 CHECK (recycle_bin_days BETWEEN 0 AND 3650),
+    -- Kolumny BOM wyłączone w Ustawieniach -> BOM (migracja 093); nowe kolumny są domyślnie widoczne.
+    bom_hidden_columns      TEXT[] NOT NULL DEFAULT '{}'
 );
 GRANT SELECT, INSERT, UPDATE ON system_state TO CURRENT_USER;
 

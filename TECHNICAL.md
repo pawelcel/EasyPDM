@@ -341,7 +341,7 @@ and has no owner — it cannot be locked. In the tree this is shown by a lock ic
 (locked by you), yellow (by someone else), open (released).
 
 An Assembly's BOM shows: position (editable by typing an integer — must be unique within
-that BOM — or by dragging the row), Name, Quantity, Material, Processes, Norm, Manufacturer, Order
+that BOM — or by dragging the row), Name, Quantity, Material, Processes, Norm, Manufacturer, Series/Type, Subtype, Order
 number 1/2 (missing fields shown as "-"), together with nested items (parts of nested
 assemblies, position in the form `2.1`). CSV export in two variants: full (every
 occurrence listed separately) and aggregated (the same component used several times in
@@ -1065,6 +1065,7 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | PUT/PATCH/GET/DELETE | `/api/progress` | the transfer list: a CAD program declares its files / marks them off / the browser polls / the person closes the list |
 | POST/GET | `/api/progress/finish` \| `/cancel` \| `/cancelled` | the run ended (leaves the report in notifications) / the person asks to stop / the CAD program asks whether to stop (flat `1`/`0`) |
 | GET | `/api/config` | file storage location (used by the SolidWorks and Inventor macros) |
+| GET/PATCH | `/api/settings/bom` | the optional BOM columns and whether each is shown (`PATCH { hidden: [...] }`: administrator; migration 093 keeps the list of hidden ones, so a column added later shows up). Position, name, revision and quantity are always there; the item panel's BOM and both CSV exports follow it |
 | GET/POST | `/api/settings/storage`, `/storage/move`, `/backup`, `/restore` | storage location/stats, moving it, backup (pg_dump + files in a ZIP), restore from backup — **administrator only** |
 | POST | `/api/settings/storage/clear-database` | Settings → File storage → Danger zone: clears the chosen categories (projects and items, materials, processes, manufacturers, clients, company); accounts and server settings stay — **administrator only** |
 | GET/PUT | `/api/settings/upload-rules` | per-extension upload size limits — **administrator only** |

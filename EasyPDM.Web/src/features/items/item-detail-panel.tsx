@@ -55,6 +55,7 @@ import { AssemblyMilestonesCard } from "@/features/items/assembly-milestones-car
 import { DocumentationLanguageProvider } from "@/features/project-languages/documentation-language"
 import { useDocumentationLanguageId } from "@/features/project-languages/use-documentation-language-id"
 import { useLanguage } from "@/i18n/use-language"
+import { useHiddenBomColumns } from "@/lib/use-bom-columns"
 import { useOptimisticOrder } from "@/lib/optimistic-order"
 import { previewKindOf } from "@/lib/file-preview"
 
@@ -228,6 +229,7 @@ function ItemDetailPanel({
   // każdej takiej akcji faktycznie doczytał świeże dane zamiast czekać na ponowne zaznaczenie.
   const [historyRefreshSignal, setHistoryRefreshSignal] = useState(0)
   const [assigneesVersion, setAssigneesVersion] = useState(0)
+  const hiddenColumns = useHiddenBomColumns()
   const [previewingMainFile, setPreviewingMainFile] = useState(false)
   const [previewingFileId, setPreviewingFileId] = useState<string | null>(null)
   async function refreshAfterAction() {
@@ -565,12 +567,14 @@ function ItemDetailPanel({
                     <TableHead>{t("common.name")}</TableHead>
                     <TableHead>{t("item.colRevision")}</TableHead>
                     <TableHead className="text-right">{t("common.quantity")}</TableHead>
-                    <TableHead>{t("common.material")}</TableHead>
-                    <TableHead>{t("part.processes")}</TableHead>
-                    <TableHead>{t("part.norm")}</TableHead>
-                    <TableHead>{t("common.manufacturer")}</TableHead>
-                    <TableHead>{t("item.colOrderNumber1")}</TableHead>
-                    <TableHead>{t("item.colOrderNumber2")}</TableHead>
+                    {!hiddenColumns.has("material") && <TableHead>{t("common.material")}</TableHead>}
+                    {!hiddenColumns.has("processes") && <TableHead>{t("part.processes")}</TableHead>}
+                    {!hiddenColumns.has("norm") && <TableHead>{t("part.norm")}</TableHead>}
+                    {!hiddenColumns.has("manufacturer") && <TableHead>{t("common.manufacturer")}</TableHead>}
+                    {!hiddenColumns.has("productType") && <TableHead>{t("part.productType")}</TableHead>}
+                    {!hiddenColumns.has("productSubtype") && <TableHead>{t("part.productSubtype")}</TableHead>}
+                    {!hiddenColumns.has("orderNumber") && <TableHead>{t("item.colOrderNumber1")}</TableHead>}
+                    {!hiddenColumns.has("orderNumber2") && <TableHead>{t("item.colOrderNumber2")}</TableHead>}
                     <TableHead className="w-8" />
                   </TableRow>
                 </TableHeader>
@@ -587,6 +591,7 @@ function ItemDetailPanel({
                         onSelectChild={onSelectChild}
                         onItemsRefetch={onItemsRefetch}
                         setBomError={setBomError}
+                        hiddenColumns={hiddenColumns}
                         // Struktura wydanego (albo sprawdzanego/anulowanego) złożenia jest zamrożona
                         // razem z jego właściwościami — zmienia się po powrocie do "W pracy".
                         disabled={!ownerEditable || isLocked(item)}
@@ -741,9 +746,11 @@ function SortableBomRow({
   onSelectChild,
   onItemsRefetch,
   setBomError,
+  hiddenColumns,
   disabled = false,
 }: {
   parentId: string
+  hiddenColumns: Set<string>
   child: Item
   quantity: number
   position: number
@@ -803,12 +810,14 @@ function SortableBomRow({
             disabled={disabled}
           />
         </TableCell>
-        <TableCell>{bomPropertyOrDash(child.properties, "material")}</TableCell>
-        <TableCell>{bomProcessesOrDash(child.properties, languageId)}</TableCell>
-        <TableCell>{bomPropertyOrDash(child.properties, "norm")}</TableCell>
-        <TableCell>{bomPropertyOrDash(child.properties, "manufacturer")}</TableCell>
-        <TableCell>{bomPropertyOrDash(child.properties, "orderNumber")}</TableCell>
-        <TableCell>{bomPropertyOrDash(child.properties, "orderNumber2")}</TableCell>
+        {!hiddenColumns.has("material") && <TableCell>{bomPropertyOrDash(child.properties, "material")}</TableCell>}
+        {!hiddenColumns.has("processes") && <TableCell>{bomProcessesOrDash(child.properties, languageId)}</TableCell>}
+        {!hiddenColumns.has("norm") && <TableCell>{bomPropertyOrDash(child.properties, "norm")}</TableCell>}
+        {!hiddenColumns.has("manufacturer") && <TableCell>{bomPropertyOrDash(child.properties, "manufacturer")}</TableCell>}
+        {!hiddenColumns.has("productType") && <TableCell>{bomPropertyOrDash(child.properties, "productType")}</TableCell>}
+        {!hiddenColumns.has("productSubtype") && <TableCell>{bomPropertyOrDash(child.properties, "productSubtype")}</TableCell>}
+        {!hiddenColumns.has("orderNumber") && <TableCell>{bomPropertyOrDash(child.properties, "orderNumber")}</TableCell>}
+        {!hiddenColumns.has("orderNumber2") && <TableCell>{bomPropertyOrDash(child.properties, "orderNumber2")}</TableCell>}
         <TableCell>
           {onSelectChild && (
             <Button
@@ -843,12 +852,14 @@ function SortableBomRow({
           </TableCell>
           <TableCell>{entry.revisionLabel ?? "—"}</TableCell>
           <TableCell className="text-right">{entry.quantity}</TableCell>
-          <TableCell>{bomPropertyOrDash(entry.properties, "material")}</TableCell>
-          <TableCell>{bomProcessesOrDash(entry.properties, languageId)}</TableCell>
-          <TableCell>{bomPropertyOrDash(entry.properties, "norm")}</TableCell>
-          <TableCell>{bomPropertyOrDash(entry.properties, "manufacturer")}</TableCell>
-          <TableCell>{bomPropertyOrDash(entry.properties, "orderNumber")}</TableCell>
-          <TableCell>{bomPropertyOrDash(entry.properties, "orderNumber2")}</TableCell>
+          {!hiddenColumns.has("material") && <TableCell>{bomPropertyOrDash(entry.properties, "material")}</TableCell>}
+          {!hiddenColumns.has("processes") && <TableCell>{bomProcessesOrDash(entry.properties, languageId)}</TableCell>}
+          {!hiddenColumns.has("norm") && <TableCell>{bomPropertyOrDash(entry.properties, "norm")}</TableCell>}
+          {!hiddenColumns.has("manufacturer") && <TableCell>{bomPropertyOrDash(entry.properties, "manufacturer")}</TableCell>}
+          {!hiddenColumns.has("productType") && <TableCell>{bomPropertyOrDash(entry.properties, "productType")}</TableCell>}
+          {!hiddenColumns.has("productSubtype") && <TableCell>{bomPropertyOrDash(entry.properties, "productSubtype")}</TableCell>}
+          {!hiddenColumns.has("orderNumber") && <TableCell>{bomPropertyOrDash(entry.properties, "orderNumber")}</TableCell>}
+          {!hiddenColumns.has("orderNumber2") && <TableCell>{bomPropertyOrDash(entry.properties, "orderNumber2")}</TableCell>}
           <TableCell>
             {onSelectChild && (
               // parentId=undefined (nie null!): prawdziwy bezpośredni rodzic tego zagłębionego

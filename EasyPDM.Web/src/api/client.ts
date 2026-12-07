@@ -16,6 +16,7 @@ import type {
   ProjectMilestoneProgress,
   ProjectMilestones,
   RecycleBin,
+  BomSettings,
   MyWork,
   ClientNode,
   ClientVerification,
@@ -295,6 +296,15 @@ export const api = {
     fetch(`${BASE}/items/${itemId}`, { method: "DELETE" }).then((r) =>
       handleResponse<{ deletedCount: number; recycleBin: boolean; recycleBinDays?: number }>(r)
     ),
+
+  getBomSettings: () => fetch(`${BASE}/settings/bom`).then((r) => handleResponse<BomSettings>(r)),
+
+  setBomHiddenColumns: (hidden: string[]) =>
+    fetch(`${BASE}/settings/bom`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hidden }),
+    }).then((r) => handleResponse<BomSettings>(r)),
 
   getRecycleBin: () => fetch(`${BASE}/recycle-bin`).then((r) => handleResponse<RecycleBin>(r)),
 

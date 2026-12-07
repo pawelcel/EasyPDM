@@ -304,7 +304,7 @@ ikona kłódki: zielona (zablokowane przez Ciebie), żółta (przez kogoś inneg
 
 BOM złożenia pokazuje: L.p. (edytowalne wpisaniem liczby całkowitej — musi być unikalna
 w tym BOM-ie — albo przeciągnięciem wiersza), Nazwa, Ilość, Materiał, Obróbka, Norma, Producent,
-Numer zamówieniowy 1/2 (brakujące pola jako „-”), razem z zagłębionymi elementami (części
+Seria/Typ, Podtyp, Numer zamówieniowy 1/2 (brakujące pola jako „-”), razem z zagłębionymi elementami (części
 zagnieżdżonych złożeń, L.p. w formie `2.1`). Eksport do CSV w dwóch wariantach: pełny
 (każde wystąpienie osobno) i zsumowany (ten sam komponent użyty kilka razy w różnych
 miejscach — jeden wiersz z łączną, rozwiniętą przez cały łańcuch ilością).
@@ -781,6 +781,7 @@ zmian.
 | PUT/PATCH/GET/DELETE | `/api/progress` | lista transferu: program CAD zgłasza swoje pliki / odhacza je / przeglądarka odpytuje / użytkownik zamyka listę |
 | POST/GET | `/api/progress/finish` \| `/cancel` \| `/cancelled` | bieg się skończył (raport trafia do powiadomień) / użytkownik prosi o przerwanie / program CAD pyta, czy przerwać (płaskie `1`/`0`) |
 | GET | `/api/config` | lokalizacja magazynu plików (używana przez makra SolidWorks i Inventor) |
+| GET/PATCH | `/api/settings/bom` | opcjonalne kolumny BOM i czy każda jest widoczna (`PATCH { hidden: [...] }`: administrator; migracja 093 trzyma listę ukrytych, więc kolumna dodana później jest widoczna). L.p., nazwa, rewizja i ilość są zawsze; stosują się do tego BOM w panelu elementu i oba eksporty CSV |
 | GET/POST | `/api/settings/storage`, `/storage/move`, `/backup`, `/restore` | lokalizacja/statystyki magazynu, przeniesienie, backup (pg_dump + pliki w ZIP), przywrócenie z backupu — **tylko administrator** |
 | POST | `/api/settings/storage/clear-database` | Ustawienia → Magazyn plików → Strefa niebezpieczna: czyści wybrane kategorie (projekty i elementy, materiały, obróbki, producentów, klientów, dane firmy); konta i ustawienia serwera zostają — **tylko administrator** |
 | GET/PUT | `/api/settings/upload-rules` | limity rozmiaru uploadu per rozszerzenie — **tylko administrator** |

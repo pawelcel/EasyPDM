@@ -30,6 +30,8 @@ public class BomEndpointsTests
                 rodzaj = "Zakupowa",
                 material = "Stal nierdzewna",
                 manufacturer = "ACME",
+                productType = "Łożyska kulkowe",
+                productSubtype = "Zwykłe",
                 orderNumber = "ORD-1",
                 orderNumber2 = "ORD-2",
             },
@@ -133,7 +135,7 @@ public class BomEndpointsTests
         var text = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
         var lines = text.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         // Projekt testowy ma domyślny język dokumentacji (English), więc nagłówki są angielskie.
-        Assert.Equal("No.;Name;Quantity;Material;Standard;Manufacturer;Order number 1;Order number 2;Processes", lines[0]);
+        Assert.Equal("No.;Name;Quantity;Material;Standard;Manufacturer;Series/Type;Subtype;Order number 1;Order number 2;Processes", lines[0]);
 
         // zlozenie2 to L.p. "1" (pierwsze dziecko zlozenie1), czesc2 pod nim to "1.1".
         // Obróbki stoją w ostatniej kolumnie, po przecinku.
@@ -189,8 +191,8 @@ public class BomEndpointsTests
             var bytes = await client.GetByteArrayAsync($"/api/items/{zlozenie1}/{path}");
             return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3).Split("\r\n")[0];
         }
-        Assert.Equal("L.p.;Nazwa;Ilość;Materiał;Norma;Producent;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka", await HeaderAsync("bom/csv"));
-        Assert.Equal("Nazwa;Ilość łącznie;Materiał;Norma;Producent;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka", await HeaderAsync("bom/aggregated-csv"));
+        Assert.Equal("L.p.;Nazwa;Ilość;Materiał;Norma;Producent;Seria/Typ;Podtyp;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka", await HeaderAsync("bom/csv"));
+        Assert.Equal("Nazwa;Ilość łącznie;Materiał;Norma;Producent;Seria/Typ;Podtyp;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka", await HeaderAsync("bom/aggregated-csv"));
     }
 
     [Fact]
@@ -217,5 +219,46 @@ public class BomEndpointsTests
         Assert.Equal("Stal nierdzewna", fields[2]);
         Assert.Equal("", fields[3]);
         Assert.Equal("ACME", fields[4]);
+        // Series/type and subtype follow the manufacturer, then the order numbers.
+        Assert.Equal("Łożyska kulkowe", fields[5]);
+        Assert.Equal("Zwykłe", fields[6]);
+        Assert.Equal("ORD-1", fields[7]);
+    }
+
+    // Settings -> BOM switches optional columns off: they leave the CSV header and every row.
+    [Fact]
+    public async Task Columns_switched_off_in_settings_leave_the_csv()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync(AdminUsername, AdminPassword);
+        var (_, zlozenie1, _, _) = await BuildNestedAssemblyAsync(client);
+
+        var name = "bc" + Guid.NewGuid().ToString("N")[..8];
+        await client.CreateUserAsync(name, "haslo123");
+        using var user = factory.CreateClient();
+        await user.LoginAsync(name, "haslo123");
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "norm" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "name" } })).StatusCode);
+        Assert.Equal(8, (await user.GetFromJsonAsync<JsonElement>("/api/settings/bom")).GetProperty("columns").GetArrayLength());
+
+        try
+        {
+            (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "norm", "productSubtype", "processes" } })).EnsureSuccessStatusCode();
+            var columns = (await user.GetFromJsonAsync<JsonElement>("/api/settings/bom")).GetProperty("columns").EnumerateArray().ToList();
+            Assert.False(columns.Single(c => c.GetProperty("key").GetString() == "norm").GetProperty("visible").GetBoolean());
+
+            var text = Encoding.UTF8.GetString((await client.GetByteArrayAsync($"/api/items/{zlozenie1}/bom/aggregated-csv"))[3..]);
+            var lines = text.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal("Name;Total quantity;Material;Manufacturer;Series/Type;Order number 1;Order number 2", lines[0]);
+            Assert.Equal(["6", "Stal nierdzewna", "ACME", "Łożyska kulkowe", "ORD-1", "ORD-2"],
+                Assert.Single(lines, l => l.Contains("Czesc2")).Split(';')[1..]);
+            var full = Encoding.UTF8.GetString((await client.GetByteArrayAsync($"/api/items/{zlozenie1}/bom/csv"))[3..]);
+            Assert.StartsWith("No.;Name;Quantity;Material;Manufacturer;Series/Type;Order number 1;Order number 2\r\n", full);
+        }
+        finally
+        {
+            (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = Array.Empty<string>() })).EnsureSuccessStatusCode();
+        }
     }
 }

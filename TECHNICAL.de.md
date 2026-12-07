@@ -339,7 +339,7 @@ gelb (von jemand anderem), offen (freigegeben).
 
 Die Stückliste einer Baugruppe zeigt: Position (editierbar durch Eingabe einer
 Ganzzahl — muss innerhalb dieser Stückliste eindeutig sein — oder durch Ziehen der
-Zeile), Name, Menge, Material, Bearbeitung, Norm, Hersteller, Bestellnummer 1/2 (fehlende Felder als
+Zeile), Name, Menge, Material, Bearbeitung, Norm, Hersteller, Serie/Typ, Untertyp, Bestellnummer 1/2 (fehlende Felder als
 „-"), zusammen mit verschachtelten Elementen (Teile verschachtelter Baugruppen, Position in
 der Form `2.1`). CSV-Export in zwei Varianten: vollständig (jedes Vorkommen einzeln
 aufgeführt) und zusammengefasst (dieselbe Komponente mehrfach an verschiedenen Stellen
@@ -850,6 +850,7 @@ Meldung des Servers unverändert.
 | PUT/PATCH/GET/DELETE | `/api/progress` | die Transferliste: ein CAD-Programm meldet seine Dateien / hakt sie ab / der Browser fragt ab / die Person schließt die Liste |
 | POST/GET | `/api/progress/finish` \| `/cancel` \| `/cancelled` | der Lauf ist beendet (Bericht in den Benachrichtigungen) / die Person bittet um Abbruch / das CAD-Programm fragt, ob es abbrechen soll (flaches `1`/`0`) |
 | GET | `/api/config` | Speicherort für Dateien (verwendet von den Makros für SolidWorks und Inventor) |
+| GET/PATCH | `/api/settings/bom` | die optionalen Stücklistenspalten und ob jede angezeigt wird (`PATCH { hidden: [...] }`: Administrator; Migration 093 speichert die Liste der ausgeblendeten, eine später hinzugefügte Spalte erscheint also). Position, Name, Revision und Menge sind immer dabei; die Stückliste im Elementpanel und beide CSV-Exporte folgen dem |
 | GET/POST | `/api/settings/storage`, `/storage/move`, `/backup`, `/restore` | Speicherort/-statistiken, Verschieben, Sicherung (pg_dump + Dateien in einem ZIP), Wiederherstellung aus einer Sicherung — **nur Administrator** |
 | POST | `/api/settings/storage/clear-database` | Einstellungen → Dateispeicher → Gefahrenzone: leert die gewählten Kategorien (Projekte und Elemente, Materialien, Bearbeitungen, Hersteller, Kunden, Firmendaten); Konten und Servereinstellungen bleiben — **nur Administrator** |
 | GET/PUT | `/api/settings/upload-rules` | Größenlimits für Uploads je Dateierweiterung — **nur Administrator** |

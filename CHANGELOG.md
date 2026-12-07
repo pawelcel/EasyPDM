@@ -6,7 +6,7 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [26.12.8]
 
-**In short:** milestones per project — the ones from Settings that a project keeps, its own in between, due dates and a switch to turn them off for one project — with the project's progress at a glance and an assembly's milestones in its panel.
+**In short:** milestones per project — the ones from Settings that a project keeps, its own in between, due dates and a switch to turn them off for one project — with the project's progress at a glance and an assembly's milestones in its panel; and the BOM gets the series/type and subtype of bought parts, with a choice of which columns it shows.
 
 Update as usual: run the new installer over the old one, or pull the new Docker images; the database is updated on start. Every project starts with the milestones from Settings, all on and in their order, so nothing changes until a project's lead or an administrator edits its list.
 
@@ -19,6 +19,8 @@ Update as usual: run the new installer over the old one, or pull the new Docker 
 - **Milestones on or off per project.** A switch at the top of the project's milestones turns them off for one project: its assemblies then report one percentage in My work and the project's progress summary is hidden, while other projects keep their milestones. They apply only when on both there and in Settings.
 - **Milestones in the assembly's panel.** An assembly shows its milestones and the progress entries written in My work, with the lead's reviews, read-only — they are still written and reviewed only in My work. With nobody assigned, it says the project's lead should assign a responsible person.
 - **The project's progress at a glance.** Below the milestones, every milestone across the project — mean progress, how many assemblies have it done and accepted, and whether it is overdue — then every assembly with its milestones, a sub-assembly below the assembly it is used in.
+- **Series/type and subtype in the BOM.** Next to the manufacturer, the BOM in the item panel and both CSV exports show a bought part's series/type and subtype, as chosen from the manufacturer's catalogue; their CSV headings can be renamed under Settings → Language like the others.
+- **Choose the BOM's columns.** Settings → BOM lists the optional columns — material, processes, standard, manufacturer, series/type, subtype, order numbers — and an administrator ticks which the BOM shows, in the item panel and in both CSV exports. All are on after the update.
 
 ## [26.12.7]
 

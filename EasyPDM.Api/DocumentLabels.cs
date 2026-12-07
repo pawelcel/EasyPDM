@@ -17,6 +17,8 @@ static class DocumentLabels
         ("csv.material", "Materiał", "Material", "Material"),
         ("csv.standard", "Norma", "Standard", "Norm"),
         ("csv.manufacturer", "Producent", "Manufacturer", "Hersteller"),
+        ("csv.productType", "Seria/Typ", "Series/Type", "Serie/Typ"),
+        ("csv.productSubtype", "Podtyp", "Subtype", "Untertyp"),
         ("csv.orderNumber1", "Numer zamówieniowy 1", "Order number 1", "Bestellnummer 1"),
         ("csv.orderNumber2", "Numer zamówieniowy 2", "Order number 2", "Bestellnummer 2"),
         ("csv.processes", "Obróbka", "Processes", "Bearbeitung"),

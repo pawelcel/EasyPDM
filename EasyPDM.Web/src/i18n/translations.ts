@@ -6,6 +6,10 @@
 // Wartości mogą zawierać placeholdery w postaci {nazwa} — podstawiane przez t(key, params)
 // (patrz use-language.ts). Używane tam, gdzie tekst zawiera dynamiczną wartość (liczbę, nazwę…).
 const pl = {
+  "settings.bom": "BOM",
+  "bomSettings.title": "BOM",
+  "bomSettings.columns": "Kolumny",
+  "bomSettings.hint": "Które kolumny pokazuje BOM — w panelu złożenia i w obu eksportach CSV (także w paczce dokumentacji). L.p., nazwa, rewizja i ilość są zawsze.",
   "projectMilestones.offInProject": "Kamienie milowe są wyłączone w tym projekcie — złożenia raportują jeden procent postępu. Lista i terminy czekają na ponowne włączenie.",
   "projectMilestones.switchOn": "Włączone w tym projekcie",
   "assemblyMilestones.title": "Kamienie milowe",
@@ -484,6 +488,8 @@ const pl = {
   "documentLabels.key.csv.material": "Kolumna: materiał",
   "documentLabels.key.csv.standard": "Kolumna: norma",
   "documentLabels.key.csv.manufacturer": "Kolumna: producent",
+  "documentLabels.key.csv.productType": "Kolumna: seria/typ",
+  "documentLabels.key.csv.productSubtype": "Kolumna: podtyp",
   "documentLabels.key.csv.orderNumber1": "Kolumna: numer zamówieniowy 1",
   "documentLabels.key.csv.orderNumber2": "Kolumna: numer zamówieniowy 2",
   "documentLabels.key.csv.processes": "Kolumna: obróbka",
@@ -1127,6 +1133,10 @@ const pl = {
 type TranslationKey = keyof typeof pl
 
 const en: Record<TranslationKey, string> = {
+  "settings.bom": "BOM",
+  "bomSettings.title": "BOM",
+  "bomSettings.columns": "Columns",
+  "bomSettings.hint": "Which columns the BOM shows — in the assembly's panel and in both CSV exports (the documentation ZIP too). Position, name, revision and quantity are always there.",
   "projectMilestones.offInProject": "Milestones are off in this project — assemblies report one percentage. The list and due dates wait for them to be switched back on.",
   "projectMilestones.switchOn": "On in this project",
   "assemblyMilestones.title": "Milestones",
@@ -1603,6 +1613,8 @@ const en: Record<TranslationKey, string> = {
   "documentLabels.key.csv.material": "Column: material",
   "documentLabels.key.csv.standard": "Column: standard",
   "documentLabels.key.csv.manufacturer": "Column: manufacturer",
+  "documentLabels.key.csv.productType": "Column: series/type",
+  "documentLabels.key.csv.productSubtype": "Column: subtype",
   "documentLabels.key.csv.orderNumber1": "Column: order number 1",
   "documentLabels.key.csv.orderNumber2": "Column: order number 2",
   "documentLabels.key.csv.processes": "Column: processes",
@@ -2243,6 +2255,10 @@ const en: Record<TranslationKey, string> = {
 }
 
 const de: Record<TranslationKey, string> = {
+  "settings.bom": "Stückliste",
+  "bomSettings.title": "Stückliste",
+  "bomSettings.columns": "Spalten",
+  "bomSettings.hint": "Welche Spalten die Stückliste zeigt — im Panel der Baugruppe und in beiden CSV-Exporten (auch im Dokumentations-ZIP). Position, Name, Revision und Menge sind immer dabei.",
   "projectMilestones.offInProject": "Meilensteine sind in diesem Projekt ausgeschaltet — Baugruppen melden einen Prozentwert. Liste und Termine warten darauf, dass sie wieder eingeschaltet werden.",
   "projectMilestones.switchOn": "In diesem Projekt eingeschaltet",
   "assemblyMilestones.title": "Meilensteine",
@@ -2719,6 +2735,8 @@ const de: Record<TranslationKey, string> = {
   "documentLabels.key.csv.material": "Spalte: Material",
   "documentLabels.key.csv.standard": "Spalte: Norm",
   "documentLabels.key.csv.manufacturer": "Spalte: Hersteller",
+  "documentLabels.key.csv.productType": "Spalte: Serie/Typ",
+  "documentLabels.key.csv.productSubtype": "Spalte: Untertyp",
   "documentLabels.key.csv.orderNumber1": "Spalte: Bestellnummer 1",
   "documentLabels.key.csv.orderNumber2": "Spalte: Bestellnummer 2",
   "documentLabels.key.csv.processes": "Spalte: Bearbeitung",

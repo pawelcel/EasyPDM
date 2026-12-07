@@ -618,6 +618,12 @@ export interface MilestoneSettings {
 
 // Settings -> Recycle bin (RecycleBinEndpoints.cs): one entry per deletion -- the item that was
 // deleted, and how many went with it (a folder's contents). expiresAt is null while the bin is off.
+// Settings -> BOM (BomEndpoints.cs): the optional BOM columns and whether each is shown, in the
+// item panel and in both CSV exports.
+export interface BomSettings {
+  columns: { key: string; visible: boolean }[]
+}
+
 export interface RecycleBinEntry {
   id: string
   deletedAt: string
