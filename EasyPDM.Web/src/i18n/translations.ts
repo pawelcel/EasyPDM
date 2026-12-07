@@ -6,6 +6,11 @@
 // Wartości mogą zawierać placeholdery w postaci {nazwa} — podstawiane przez t(key, params)
 // (patrz use-language.ts). Używane tam, gdzie tekst zawiera dynamiczną wartość (liczbę, nazwę…).
 const pl = {
+  "assemblyMilestones.title": "Kamienie milowe",
+  "assemblyMilestones.titleOff": "Postęp",
+  "assemblyMilestones.nobodyAssigned": "Nikt nie jest przydzielony do tego złożenia. Kierownik projektu powinien przydzielić osobę odpowiedzialną w karcie „Osoby pracujące nad złożeniem” powyżej — dopiero przydzielona osoba raportuje postęp w „Mojej pracy”.",
+  "assemblyMilestones.noEntries": "Nie ma jeszcze wpisów postępu.",
+  "assemblyMilestones.readOnly": "Postęp wpisuje się i ocenia w „Mojej pracy”; tutaj jest tylko do podglądu.",
   "projectMilestones.title": "Kamienie milowe projektu",
   "projectMilestones.hint": "Etapy z Ustawień, które obowiązują w tym projekcie, i jego własne etapy, w kolejności projektu — przeciągnij za uchwyt, żeby ją zmienić; własny etap może stanąć między etapami z Ustawień. Na tej liście złożenia projektu raportują postęp w „Mojej pracy”. Termin jest opcjonalny.",
   "projectMilestones.dragAria": "Przeciągnij etap za uchwyt",
@@ -1120,6 +1125,11 @@ const pl = {
 type TranslationKey = keyof typeof pl
 
 const en: Record<TranslationKey, string> = {
+  "assemblyMilestones.title": "Milestones",
+  "assemblyMilestones.titleOff": "Progress",
+  "assemblyMilestones.nobodyAssigned": "Nobody is assigned to this assembly. The project's lead should assign a responsible person in \"People working on this assembly\" above — only someone assigned reports progress in My work.",
+  "assemblyMilestones.noEntries": "No progress entries yet.",
+  "assemblyMilestones.readOnly": "Progress is written and reviewed in My work; here it is only shown.",
   "projectMilestones.title": "Project milestones",
   "projectMilestones.hint": "The milestones from Settings that apply in this project, and its own, in the project's order — drag by the handle to change it; an own milestone can go between those from Settings. The project's assemblies report progress on this list in My work. A due date is optional.",
   "projectMilestones.dragAria": "Drag a milestone by its handle",
@@ -2229,6 +2239,11 @@ const en: Record<TranslationKey, string> = {
 }
 
 const de: Record<TranslationKey, string> = {
+  "assemblyMilestones.title": "Meilensteine",
+  "assemblyMilestones.titleOff": "Fortschritt",
+  "assemblyMilestones.nobodyAssigned": "Dieser Baugruppe ist niemand zugewiesen. Der Projektleiter sollte oben unter „Personen, die an dieser Baugruppe arbeiten“ eine verantwortliche Person zuweisen — nur eine zugewiesene Person meldet den Fortschritt in „Meine Arbeit“.",
+  "assemblyMilestones.noEntries": "Noch keine Fortschrittseinträge.",
+  "assemblyMilestones.readOnly": "Der Fortschritt wird in „Meine Arbeit“ eingetragen und beurteilt; hier wird er nur angezeigt.",
   "projectMilestones.title": "Meilensteine des Projekts",
   "projectMilestones.hint": "Die Meilensteine aus den Einstellungen, die in diesem Projekt gelten, und seine eigenen, in der Reihenfolge des Projekts — zum Ändern am Griff ziehen; ein eigener Meilenstein kann zwischen denen aus den Einstellungen stehen. Auf dieser Liste melden die Baugruppen des Projekts in „Meine Arbeit“ ihren Fortschritt. Ein Termin ist optional.",
   "projectMilestones.dragAria": "Meilenstein am Griff ziehen",

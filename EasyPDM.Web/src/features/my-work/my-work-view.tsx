@@ -527,4 +527,4 @@ function EntryRow({
   )
 }
 
-export { MyWorkView }
+export { MilestoneStrip, MyWorkView }

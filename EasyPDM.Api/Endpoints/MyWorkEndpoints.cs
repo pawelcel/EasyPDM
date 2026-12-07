@@ -198,6 +198,98 @@ static class MyWorkEndpoints
             });
         });
 
+        // GET /api/items/{itemId}/progress -- the assembly's milestones and progress entries as My
+        // work has them, for the item panel to show read-only (they are written and reviewed only
+        // in My work): { assigned, milestonesEnabled, milestones: [{ id, name }], progress, entries }
+        // with the newest entry first. Everyone with access to the assembly's project sees it.
+        app.MapGet("/api/items/{itemId:guid}/progress", async (Guid itemId, HttpContext ctx) =>
+        {
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            Guid? projectId;
+            int? languageId;
+            await using (var find = new NpgsqlCommand("""
+                SELECT i.project_id, p.main_language_id
+                FROM items i LEFT JOIN projects p ON p.id = i.project_id
+                WHERE i.id = @itemId AND i.item_type = 'assembly';
+                """, conn))
+            {
+                find.Parameters.AddWithValue("itemId", itemId);
+                await using var reader = await find.ExecuteReaderAsync();
+                if (!await reader.ReadAsync()) return Results.NotFound();
+                projectId = reader.IsDBNull(0) ? null : reader.GetGuid(0);
+                languageId = reader.IsDBNull(1) ? null : reader.GetInt32(1);
+            }
+            if (projectId is Guid p && !await ItemEndpoints.HasProjectAccessAsync(conn, ctx, p))
+                return ItemEndpoints.ProjectAccessForbidden();
+
+            var enabled = await MilestoneEndpoints.EnabledAsync(conn);
+            var milestones = enabled ? await ProjectMilestones.ForProjectAsync(conn, projectId) : [];
+            int? defaultLanguageId;
+            await using (var cmd = new NpgsqlCommand("SELECT default_project_language_id();", conn))
+                defaultLanguageId = await cmd.ExecuteScalarAsync() as int?;
+
+            bool assigned;
+            await using (var cmd = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM item_assignees WHERE item_id = @itemId);", conn))
+            {
+                cmd.Parameters.AddWithValue("itemId", itemId);
+                assigned = (bool)(await cmd.ExecuteScalarAsync())!;
+            }
+
+            var entries = new List<Entry>();
+            await using (var cmd = new NpgsqlCommand($"""
+                SELECT e.id, e.item_id, e.user_id, COALESCE({UserName}, ''), e.note, e.percent, e.created_at,
+                       e.review_status, e.review_comment,
+                       (SELECT COALESCE(NULLIF(btrim(concat_ws(' ', r.first_name, r.last_name)), ''), r.display_name)
+                        FROM users r WHERE r.id = e.reviewed_by),
+                       e.reviewed_at, e.milestone_id
+                FROM item_progress e LEFT JOIN users u ON u.id = e.user_id
+                WHERE e.item_id = @itemId
+                ORDER BY e.created_at, e.id;
+                """, conn))
+            {
+                cmd.Parameters.AddWithValue("itemId", itemId);
+                await using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                    entries.Add(new Entry(reader.GetInt64(0), reader.IsDBNull(2) ? null : reader.GetGuid(2), reader.GetString(3),
+                        reader.GetString(4), reader.GetInt32(5), reader.GetFieldValue<DateTimeOffset>(6),
+                        reader.IsDBNull(7) ? null : reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetString(8),
+                        reader.IsDBNull(9) ? null : reader.GetString(9),
+                        reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
+                        reader.IsDBNull(11) ? null : reader.GetInt32(11)));
+            }
+            var skipped = new HashSet<int>();
+            await using (var cmd = new NpgsqlCommand("SELECT milestone_id FROM item_milestone_skips WHERE item_id = @itemId;", conn))
+            {
+                cmd.Parameters.AddWithValue("itemId", itemId);
+                await using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync()) skipped.Add(reader.GetInt32(0));
+            }
+
+            var state = ProgressCalc.Compute(
+                entries.Select(e => new ProgressCalc.Report(e.MilestoneId, e.Percent, e.ReviewStatus)).ToList(), skipped, milestones);
+            return Results.Ok(new
+            {
+                assigned,
+                milestonesEnabled = enabled,
+                milestones = milestones.Select(m => new { id = m.Id, name = MilestoneEndpoints.NameIn(m, languageId, defaultLanguageId) }),
+                progress = ProgressCalc.Json(state),
+                entries = Enumerable.Reverse(entries).Select(e => new
+                {
+                    id = e.Id,
+                    authorName = e.AuthorName,
+                    note = e.Note,
+                    percent = e.Percent,
+                    createdAt = e.CreatedAt,
+                    reviewStatus = e.ReviewStatus,
+                    reviewComment = e.ReviewComment,
+                    reviewerName = e.ReviewerName,
+                    reviewedAt = e.ReviewedAt,
+                    milestoneId = e.MilestoneId,
+                }),
+            });
+        });
+
         // POST /api/items/{itemId}/progress   body: { note, percent } -- by someone assigned to it
         app.MapPost("/api/items/{itemId:guid}/progress", async (Guid itemId, HttpContext ctx, ProgressRequest body) =>
         {

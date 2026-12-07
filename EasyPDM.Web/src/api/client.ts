@@ -12,6 +12,7 @@ import type {
   ProjectTeam,
   AssemblyAssignees,
   MilestoneSettings,
+  ItemProgress,
   ProjectMilestoneProgress,
   ProjectMilestones,
   RecycleBin,
@@ -793,6 +794,9 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ skipped }),
     }).then((r) => handleResponse<void>(r)),
+
+  getItemProgress: (itemId: string) =>
+    fetch(`${BASE}/items/${itemId}/progress`).then((r) => handleResponse<ItemProgress>(r)),
 
   getProjectMilestones: (projectId: string) =>
     fetch(`${BASE}/projects/${projectId}/milestones`).then((r) => handleResponse<ProjectMilestones>(r)),

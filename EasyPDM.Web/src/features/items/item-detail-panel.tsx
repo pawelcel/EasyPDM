@@ -51,6 +51,7 @@ import { StatusControl } from "@/features/items/status-control"
 import { ItemPreviewBox } from "@/features/preview/item-preview-box"
 import { PreviewDialog } from "@/features/preview/preview-dialog"
 import { AssemblyAssigneesCard } from "@/features/items/assembly-assignees-card"
+import { AssemblyMilestonesCard } from "@/features/items/assembly-milestones-card"
 import { DocumentationLanguageProvider } from "@/features/project-languages/documentation-language"
 import { useDocumentationLanguageId } from "@/features/project-languages/use-documentation-language-id"
 import { useLanguage } from "@/i18n/use-language"
@@ -226,6 +227,7 @@ function ItemDetailPanel({
   // Ten licznik przekazywany jest do ItemHistoryPanel jako dodatkowa zależność, żeby po
   // każdej takiej akcji faktycznie doczytał świeże dane zamiast czekać na ponowne zaznaczenie.
   const [historyRefreshSignal, setHistoryRefreshSignal] = useState(0)
+  const [assigneesVersion, setAssigneesVersion] = useState(0)
   const [previewingMainFile, setPreviewingMainFile] = useState(false)
   const [previewingFileId, setPreviewingFileId] = useState<string | null>(null)
   async function refreshAfterAction() {
@@ -609,7 +611,11 @@ function ItemDetailPanel({
         </div>
       )}
 
-      {item.itemType === "assembly" && item.projectId && <AssemblyAssigneesCard itemId={item.id} />}
+      {item.itemType === "assembly" && item.projectId && (
+        <AssemblyAssigneesCard itemId={item.id} onChanged={() => setAssigneesVersion((v) => v + 1)} />
+      )}
+
+      {item.itemType === "assembly" && item.projectId && <AssemblyMilestonesCard itemId={item.id} reloadKey={assigneesVersion} />}
 
     <div className={PANEL_CARD}>
       {item.itemType === "folder" && (

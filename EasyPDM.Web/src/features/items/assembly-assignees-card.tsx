@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils"
 // them, one of whom may lead the work (the star). A person may work on several assemblies. Only
 // the project's lead edits it (canEdit from the server), and each person assigned is notified;
 // everyone else sees it.
-function AssemblyAssigneesCard({ itemId }: { itemId: string }) {
+function AssemblyAssigneesCard({ itemId, onChanged }: { itemId: string; onChanged?: () => void }) {
   const { t } = useLanguage()
   const [data, setData] = useState<AssemblyAssignees | null>(null)
   const [error, setError] = useState("")
@@ -39,6 +39,7 @@ function AssemblyAssigneesCard({ itemId }: { itemId: string }) {
     try {
       await action()
       await reload()
+      onChanged?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }

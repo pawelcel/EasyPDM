@@ -683,6 +683,16 @@ export interface ProjectMilestoneProgress {
   assemblies: ProjectAssemblyProgress[]
 }
 
+// An assembly's milestones and My work entries for the item panel, read-only (MyWorkEndpoints.cs,
+// GET /api/items/{id}/progress); entries newest first.
+export interface ItemProgress {
+  assigned: boolean
+  milestonesEnabled: boolean
+  milestones: { id: number; name: string }[]
+  progress: AssemblyProgressState
+  entries: Omit<ProgressEntry, "authorId" | "canDelete">[]
+}
+
 export interface MyWorkAssembly {
   itemId: string
   label: string

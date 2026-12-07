@@ -146,4 +146,50 @@ public class ProjectMilestoneTests
         Assert.Equal(HttpStatusCode.NotFound,
             (await admin.PutAsJsonAsync($"/api/projects/{b}/milestones/{List(await ProjectMilestonesAsync(admin, a)).Last().GetProperty("id").GetInt32()}", new { name = "X" })).StatusCode);
     }
+
+    // The item panel shows an assembly's milestones and My work entries read-only, and says when
+    // nobody is assigned yet; someone outside the project sees nothing.
+    [Fact]
+    public async Task The_assembly_shows_its_progress_and_entries_read_only()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = factory.CreateClient();
+        await admin.LoginAsync("admin", "admin");
+        var adminId = (await admin.GetFromJsonAsync<JsonElement>("/api/auth/me")).GetProperty("id").GetGuid();
+        var projectId = await admin.CreateProjectAsync($"Postęp złożenia {Guid.NewGuid()}");
+        (await admin.PutAsJsonAsync($"/api/projects/{projectId}/lead-user", new { userId = adminId })).EnsureSuccessStatusCode();
+        var frame = await admin.CreateNodeAsync(projectId, "Rama", "assembly");
+
+        var empty = await admin.GetFromJsonAsync<JsonElement>($"/api/items/{frame}/progress");
+        Assert.False(empty.GetProperty("assigned").GetBoolean());
+        Assert.Equal(0, empty.GetProperty("entries").GetArrayLength());
+        Assert.Equal(4, empty.GetProperty("milestones").GetArrayLength());
+
+        var name = "ap" + Guid.NewGuid().ToString("N")[..8];
+        var ewa = await admin.CreateUserAsync(name, "haslo123");
+        await admin.GrantProjectAccessAsync(projectId, ewa);
+        (await admin.PostAsJsonAsync($"/api/projects/{projectId}/team", new { userId = ewa, role = "Konstrukcja" })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync($"/api/items/{frame}/assignees", new { userId = ewa })).EnsureSuccessStatusCode();
+        using var ewaClient = factory.CreateClient();
+        await ewaClient.LoginAsync(name, "haslo123");
+        var first = (await admin.GetFromJsonAsync<JsonElement>($"/api/items/{frame}/progress")).GetProperty("milestones")[0].GetProperty("id").GetInt32();
+        var r1 = await ewaClient.PostAsJsonAsync($"/api/items/{frame}/progress", new { note = "Ustalenia z klientem", percent = 50, milestoneId = first });
+        var e1 = (await r1.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
+        (await ewaClient.PostAsJsonAsync($"/api/items/{frame}/progress", new { note = "Zakończone", percent = 100, milestoneId = first })).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/api/progress/{e1}/review", new { status = "remarks", comment = "Brakuje wymiarów" })).EnsureSuccessStatusCode();
+
+        var shown = await admin.GetFromJsonAsync<JsonElement>($"/api/items/{frame}/progress");
+        Assert.True(shown.GetProperty("assigned").GetBoolean());
+        var entries = shown.GetProperty("entries").EnumerateArray().ToList();
+        Assert.Equal(["Zakończone", "Ustalenia z klientem"], entries.Select(e => e.GetProperty("note").GetString()));
+        Assert.Equal("Brakuje wymiarów", entries[1].GetProperty("reviewComment").GetString());
+        Assert.Equal(first, entries[0].GetProperty("milestoneId").GetInt32());
+        Assert.Equal(25, shown.GetProperty("progress").GetProperty("overallPercent").GetInt32());
+
+        var outsiderName = "ao" + Guid.NewGuid().ToString("N")[..8];
+        await admin.CreateUserAsync(outsiderName, "haslo123");
+        using var outsider = factory.CreateClient();
+        await outsider.LoginAsync(outsiderName, "haslo123");
+        Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync($"/api/items/{frame}/progress")).StatusCode);
+    }
 }
