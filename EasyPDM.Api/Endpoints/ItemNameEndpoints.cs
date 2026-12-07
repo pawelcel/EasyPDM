@@ -15,6 +15,53 @@ static class ItemNameEndpoints
 
     public static void MapItemNameEndpoints(this WebApplication app, string connectionString)
     {
+        // GET /api/items/{id}/name-texts/others -> { count, names: [...] }
+        // POST /api/items/{id}/name-texts/others -> { updated }
+        // Other items of the same project and kind with exactly the same name, which lack at least
+        // one of this item's name translations: the name dialog offers to give them the same, so
+        // translating one "Płyta" translates its fifteen namesakes too. Only what they lack is
+        // added -- a translation of their own is kept -- and only to items that could be edited
+        // by hand now: in progress and not locked by another owner. Each gets a history entry.
+        app.MapGet("/api/items/{id:guid}/name-texts/others", async (Guid id, HttpContext ctx) =>
+        {
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            var found = await NamesakesAsync(conn, ctx, id);
+            if (found.Refusal is { } refused) return refused;
+            return Results.Ok(new { count = found.Targets.Count });
+        });
+
+        app.MapPost("/api/items/{id:guid}/name-texts/others", async (Guid id, HttpContext ctx) =>
+        {
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            var found = await NamesakesAsync(conn, ctx, id);
+            if (found.Refusal is { } refused) return refused;
+            var user = (CurrentUser)ctx.Items["CurrentUser"]!;
+            await using var tx = await conn.BeginTransactionAsync();
+            foreach (var (targetId, oldTexts, newTexts) in found.Targets)
+            {
+                await using (var history = new NpgsqlCommand("""
+                    INSERT INTO item_change_history (item_id, change, prop_key, old_value, new_value, user_id)
+                    VALUES (@id, 'property_set', 'nameTexts', @old, @new, @user);
+                    """, conn, tx))
+                {
+                    history.Parameters.AddWithValue("id", targetId);
+                    history.Parameters.AddWithValue("old", (object?)oldTexts ?? DBNull.Value);
+                    history.Parameters.AddWithValue("new", newTexts);
+                    history.Parameters.AddWithValue("user", user.Id);
+                    await history.ExecuteNonQueryAsync();
+                }
+                await using var update = new NpgsqlCommand(
+                    "UPDATE items SET properties = jsonb_set(properties, '{nameTexts}', @texts::jsonb) WHERE id = @id;", conn, tx);
+                update.Parameters.AddWithValue("id", targetId);
+                update.Parameters.AddWithValue("texts", newTexts);
+                await update.ExecuteNonQueryAsync();
+            }
+            await tx.CommitAsync();
+            return Results.Ok(new { updated = found.Targets.Count });
+        });
+
         // GET /api/item-names?languageId=2&itemType=part&search=kost
         // -> [{ name, texts: [{ languageId, name }] }], alfabetycznie, bez powtórzeń nazwy,
         // najwyżej MaxSuggestions pozycji. search zawęża już w bazie do elementów, które mają
@@ -85,5 +132,70 @@ static class ItemNameEndpoints
                 });
             return Results.Ok(result);
         });
+    }
+
+    private sealed record Namesakes(IResult? Refusal, List<(Guid Id, string? OldTexts, string NewTexts)> Targets);
+
+    private static Dictionary<int, string> ReadTexts(string? json)
+    {
+        var texts = new Dictionary<int, string>();
+        if (string.IsNullOrEmpty(json)) return texts;
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return texts;
+        foreach (var t in doc.RootElement.EnumerateArray())
+            if (t.TryGetProperty("languageId", out var l) && l.TryGetInt32(out var lid)
+                && t.TryGetProperty("name", out var n) && n.GetString() is { Length: > 0 } name)
+                texts[lid] = name;
+        return texts;
+    }
+
+    // The namesakes of an item that lack some of its translations, with their translations
+    // before and after adding the missing ones.
+    private static async Task<Namesakes> NamesakesAsync(NpgsqlConnection conn, HttpContext ctx, Guid id)
+    {
+        Guid? projectId;
+        string? sourceJson;
+        await using (var cmd = new NpgsqlCommand(
+            "SELECT project_id, properties -> 'nameTexts' FROM items WHERE id = @id AND item_type IN ('part', 'assembly');", conn))
+        {
+            cmd.Parameters.AddWithValue("id", id);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync()) return new(Results.NotFound(), []);
+            projectId = reader.IsDBNull(0) ? null : reader.GetGuid(0);
+            sourceJson = reader.IsDBNull(1) ? null : reader.GetString(1);
+        }
+        if (!await ItemEndpoints.HasProjectAccessAsync(conn, ctx, projectId))
+            return new(ItemEndpoints.ProjectAccessForbidden(), []);
+        var source = ReadTexts(sourceJson);
+        var targets = new List<(Guid, string?, string)>();
+        if (source.Count == 0) return new(null, targets);
+
+        var me = ((CurrentUser)ctx.Items["CurrentUser"]!).Id;
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT i.id, i.properties -> 'nameTexts'
+            FROM items i JOIN items s ON s.id = @id
+            WHERE i.id <> s.id
+              AND i.project_id IS NOT DISTINCT FROM s.project_id
+              AND i.item_type = s.item_type
+              AND i.file_name = s.file_name
+              AND i.status = 'w_pracy'
+              AND NOT (i.owner_locked AND i.owner_id IS DISTINCT FROM @me);
+            """, conn))
+        {
+            cmd.Parameters.AddWithValue("id", id);
+            cmd.Parameters.AddWithValue("me", me);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var oldJson = reader.IsDBNull(1) ? null : reader.GetString(1);
+                var texts = ReadTexts(oldJson);
+                var missing = source.Where(kv => !texts.ContainsKey(kv.Key)).ToList();
+                if (missing.Count == 0) continue;
+                foreach (var (lang, name) in missing) texts[lang] = name;
+                var merged = JsonSerializer.Serialize(texts.OrderBy(kv => kv.Key).Select(kv => new { languageId = kv.Key, name = kv.Value }));
+                targets.Add((reader.GetGuid(0), oldJson, merged));
+            }
+        }
+        return new(null, targets);
     }
 }

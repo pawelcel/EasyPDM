@@ -306,6 +306,16 @@ export const api = {
       body: JSON.stringify({ hidden }),
     }).then((r) => handleResponse<BomSettings>(r)),
 
+  // Other items of the same project and kind named the same, which lack some of this item's name
+  // translations; POST gives them the missing ones.
+  getNamesakesWithoutTranslation: (itemId: string) =>
+    fetch(`${BASE}/items/${itemId}/name-texts/others`).then((r) => handleResponse<{ count: number }>(r)),
+
+  passNameTranslationsToNamesakes: (itemId: string) =>
+    fetch(`${BASE}/items/${itemId}/name-texts/others`, { method: "POST" }).then((r) =>
+      handleResponse<{ updated: number }>(r)
+    ),
+
   getRecycleBin: () => fetch(`${BASE}/recycle-bin`).then((r) => handleResponse<RecycleBin>(r)),
 
   restoreRecycleBinEntry: (entryId: string) =>

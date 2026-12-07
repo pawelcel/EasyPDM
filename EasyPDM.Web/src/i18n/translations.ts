@@ -6,6 +6,10 @@
 // Wartości mogą zawierać placeholdery w postaci {nazwa} — podstawiane przez t(key, params)
 // (patrz use-language.ts). Używane tam, gdzie tekst zawiera dynamiczną wartość (liczbę, nazwę…).
 const pl = {
+  "item.namesakesTitle": "Ta sama nazwa w innych elementach",
+  "item.namesakesDescription": "W tym projekcie są jeszcze inne elementy o nazwie „{name}” ({count}), które nie mają tych tłumaczeń. Dopisać im je? Ich własne tłumaczenia zostaną bez zmian; pominięte są elementy wydane i zablokowane przez właściciela.",
+  "item.namesakesConfirm": "Dopisz",
+  "item.namesakesSkip": "Nie teraz",
   "settings.bom": "BOM",
   "bomSettings.title": "BOM",
   "bomSettings.columns": "Kolumny",
@@ -1133,6 +1137,10 @@ const pl = {
 type TranslationKey = keyof typeof pl
 
 const en: Record<TranslationKey, string> = {
+  "item.namesakesTitle": "The same name in other items",
+  "item.namesakesDescription": "This project has other items named \"{name}\" ({count}) that lack these translations. Give them the same? Translations of their own stay as they are; released items and items locked by their owner are left out.",
+  "item.namesakesConfirm": "Add to them",
+  "item.namesakesSkip": "Not now",
   "settings.bom": "BOM",
   "bomSettings.title": "BOM",
   "bomSettings.columns": "Columns",
@@ -2255,6 +2263,10 @@ const en: Record<TranslationKey, string> = {
 }
 
 const de: Record<TranslationKey, string> = {
+  "item.namesakesTitle": "Derselbe Name bei anderen Elementen",
+  "item.namesakesDescription": "In diesem Projekt gibt es weitere Elemente namens „{name}“ ({count}), denen diese Übersetzungen fehlen. Sollen sie sie auch erhalten? Eigene Übersetzungen bleiben unverändert; freigegebene und vom Eigentümer gesperrte Elemente werden ausgelassen.",
+  "item.namesakesConfirm": "Hinzufügen",
+  "item.namesakesSkip": "Nicht jetzt",
   "settings.bom": "Stückliste",
   "bomSettings.title": "Stückliste",
   "bomSettings.columns": "Spalten",

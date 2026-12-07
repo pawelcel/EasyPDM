@@ -4,6 +4,9 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Name translations passed on to namesakes.** After translating an item's name, EasyPDM offers the same translations to the other items of the project with exactly that name that lack them — translate one "Płyta" and its namesakes get "Plate" in one click. Their own translations stay; released items and items locked by their owner are left out.
+
 ## [26.12.8]
 
 **In short:** milestones per project — the ones from Settings that a project keeps, its own in between, due dates and a switch to turn them off for one project — with the project's progress at a glance and an assembly's milestones in its panel; and the BOM gets the series/type and subtype of bought parts, with a choice of which columns it shows.

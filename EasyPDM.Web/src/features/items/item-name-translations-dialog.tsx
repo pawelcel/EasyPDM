@@ -4,6 +4,7 @@ import { Languages } from "lucide-react"
 import { api } from "@/api/client"
 import type { Item, ProjectLanguage } from "@/api/types"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   Dialog,
   DialogContent,
@@ -46,6 +47,10 @@ function ItemNameTranslationsDialog({
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
+  // After saving: how many namesakes (same project, kind and name) lack these translations.
+  const [namesakes, setNamesakes] = useState(0)
+  const [passing, setPassing] = useState(false)
+  const [passError, setPassError] = useState("")
 
   const saved = readNameTexts(item.properties.nameTexts)
   const fromSaved = () => Object.fromEntries(saved.map((x) => [x.languageId, x.name])) as Record<number, string>
@@ -65,6 +70,12 @@ function ItemNameTranslationsDialog({
       await api.updateProperties(item.id, { nameTexts })
       await onChanged()
       setOpen(false)
+      // Translating one "Płyta" offers the same to its namesakes that lack it.
+      if (nameTexts.length > 0) {
+        const { count } = await api.getNamesakesWithoutTranslation(item.id).catch(() => ({ count: 0 }))
+        setPassError("")
+        setNamesakes(count)
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : t("item.translationsSaveFailed"))
     } finally {
@@ -72,96 +83,124 @@ function ItemNameTranslationsDialog({
     }
   }
 
+  async function passOn() {
+    setPassing(true)
+    setPassError("")
+    try {
+      await api.passNameTranslationsToNamesakes(item.id)
+      setNamesakes(0)
+    } catch (err) {
+      setPassError(err instanceof Error ? err.message : t("item.translationsSaveFailed"))
+    } finally {
+      setPassing(false)
+    }
+  }
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (next) {
-          const initial = fromSaved()
-          setDraft(initial)
-          setSelectedId((others.find((l) => !initial[l.id]) ?? others[0])?.id ?? null)
-          setError("")
-        }
-      }}
-    >
-      <DialogTrigger
-        render={
-          <Button
-            size="icon"
-            variant="outline"
-            className="shrink-0"
-            aria-label={t("item.nameTranslations")}
-            title={t("item.nameTranslations")}
-          >
-            <Languages className="size-4 text-muted-foreground" />
-          </Button>
-        }
-      />
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("item.nameTranslationsTitle", { name: item.fileName })}</DialogTitle>
-        </DialogHeader>
-
-        {main && (
-          <section className="rounded-lg bg-muted/50 p-3">
-            <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
-              <span className="font-mono">{main.code}</span>
-              <span>{main.name}</span>
-              <span className="text-[12.5px] font-normal text-muted-foreground">{t("item.translationsMainNote")}</span>
-            </div>
-            <Input value={item.fileName} disabled aria-label={t("common.name")} />
-          </section>
-        )}
-
-        {others.length > 0 && selected ? (
-          <section className="flex flex-col gap-2">
-            <Label htmlFor={`item-${item.id}-translation-language`}>{t("process.translationsLanguage")}</Label>
-            <Select value={String(selected.id)} onValueChange={(v) => v && setSelectedId(Number(v))}>
-              <SelectTrigger id={`item-${item.id}-translation-language`} className="w-full">
-                <SelectValue>
-                  {(v: string) => {
-                    const lang = others.find((l) => String(l.id) === v)
-                    return lang ? <LanguageOption lang={lang} translated={hasText(lang.id)} /> : ""
-                  }}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {others.map((lang) => (
-                  <SelectItem key={lang.id} value={String(lang.id)}>
-                    <LanguageOption lang={lang} translated={hasText(lang.id)} />
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Label htmlFor={`item-${item.id}-translation-name`}>{t("common.name")}</Label>
-            <Input
-              key={selected.id}
-              id={`item-${item.id}-translation-name`}
-              value={draft[selected.id] ?? ""}
-              disabled={disabled}
-              onChange={(e) => setDraft((d) => ({ ...d, [selected.id]: e.target.value }))}
-            />
-          </section>
-        ) : (
-          <p className="text-sm text-muted-foreground">{t("process.translationsNoOtherLanguages")}</p>
-        )}
-
-        {disabled && <Hint>{t("item.translationsLockedHint")}</Hint>}
-        <FormError>{error}</FormError>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
-            {disabled ? t("common.close") : t("common.cancel")}
-          </Button>
-          {!disabled && (
-            <Button onClick={save} disabled={pending || others.length === 0}>
-              {t("common.save")}
+    <>
+      {namesakes > 0 && (
+        <ConfirmDialog
+          open
+          title={t("item.namesakesTitle")}
+          description={t("item.namesakesDescription", { name: item.fileName, count: namesakes })}
+          confirmLabel={t("item.namesakesConfirm")}
+          cancelLabel={t("item.namesakesSkip")}
+          pending={passing}
+          error={passError}
+          onConfirm={passOn}
+          onCancel={() => setNamesakes(0)}
+        />
+      )}
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          if (next) {
+            const initial = fromSaved()
+            setDraft(initial)
+            setSelectedId((others.find((l) => !initial[l.id]) ?? others[0])?.id ?? null)
+            setError("")
+          }
+        }}
+      >
+        <DialogTrigger
+          render={
+            <Button
+              size="icon"
+              variant="outline"
+              className="shrink-0"
+              aria-label={t("item.nameTranslations")}
+              title={t("item.nameTranslations")}
+            >
+              <Languages className="size-4 text-muted-foreground" />
             </Button>
+          }
+        />
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("item.nameTranslationsTitle", { name: item.fileName })}</DialogTitle>
+          </DialogHeader>
+
+          {main && (
+            <section className="rounded-lg bg-muted/50 p-3">
+              <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                <span className="font-mono">{main.code}</span>
+                <span>{main.name}</span>
+                <span className="text-[12.5px] font-normal text-muted-foreground">{t("item.translationsMainNote")}</span>
+              </div>
+              <Input value={item.fileName} disabled aria-label={t("common.name")} />
+            </section>
           )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+
+          {others.length > 0 && selected ? (
+            <section className="flex flex-col gap-2">
+              <Label htmlFor={`item-${item.id}-translation-language`}>{t("process.translationsLanguage")}</Label>
+              <Select value={String(selected.id)} onValueChange={(v) => v && setSelectedId(Number(v))}>
+                <SelectTrigger id={`item-${item.id}-translation-language`} className="w-full">
+                  <SelectValue>
+                    {(v: string) => {
+                      const lang = others.find((l) => String(l.id) === v)
+                      return lang ? <LanguageOption lang={lang} translated={hasText(lang.id)} /> : ""
+                    }}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {others.map((lang) => (
+                    <SelectItem key={lang.id} value={String(lang.id)}>
+                      <LanguageOption lang={lang} translated={hasText(lang.id)} />
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Label htmlFor={`item-${item.id}-translation-name`}>{t("common.name")}</Label>
+              <Input
+                key={selected.id}
+                id={`item-${item.id}-translation-name`}
+                value={draft[selected.id] ?? ""}
+                disabled={disabled}
+                onChange={(e) => setDraft((d) => ({ ...d, [selected.id]: e.target.value }))}
+              />
+            </section>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("process.translationsNoOtherLanguages")}</p>
+          )}
+
+          {disabled && <Hint>{t("item.translationsLockedHint")}</Hint>}
+          <FormError>{error}</FormError>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              {disabled ? t("common.close") : t("common.cancel")}
+            </Button>
+            {!disabled && (
+              <Button onClick={save} disabled={pending || others.length === 0}>
+                {t("common.save")}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
