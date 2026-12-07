@@ -8,7 +8,7 @@ using Npgsql;
 // the default language.
 static class MilestoneEndpoints
 {
-    private const int MaxNameLength = 100;
+    internal const int MaxNameLength = 100;
 
     public static void MapMilestoneEndpoints(this WebApplication app, string connectionString)
     {
@@ -48,7 +48,7 @@ static class MilestoneEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             int id;
             await using (var cmd = new NpgsqlCommand(
-                "INSERT INTO milestones (position) SELECT COALESCE(MAX(position), 0) + 1 FROM milestones RETURNING id;", conn, tx))
+                "INSERT INTO milestones (position) SELECT COALESCE(MAX(position), 0) + 1 FROM milestones WHERE project_id IS NULL RETURNING id;", conn, tx))
                 id = (int)(await cmd.ExecuteScalarAsync())!;
             await WriteNamesAsync(conn, tx, id, names);
             await tx.CommitAsync();
@@ -63,7 +63,7 @@ static class MilestoneEndpoints
             await conn.OpenAsync();
             if (await CleanTextsAsync(conn, body.Texts) is not { } names) return InvalidTexts(body.Texts);
             await using var tx = await conn.BeginTransactionAsync();
-            await using (var check = new NpgsqlCommand("SELECT 1 FROM milestones WHERE id = @id;", conn, tx))
+            await using (var check = new NpgsqlCommand("SELECT 1 FROM milestones WHERE id = @id AND project_id IS NULL;", conn, tx))
             {
                 check.Parameters.AddWithValue("id", id);
                 if (await check.ExecuteScalarAsync() is null) return Results.NotFound();
@@ -84,7 +84,7 @@ static class MilestoneEndpoints
             if (!AuthEndpoints.IsAdmin(ctx)) return AdminRequired();
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
-            await using (var cmd = new NpgsqlCommand("DELETE FROM milestones WHERE id = @id;", conn))
+            await using (var cmd = new NpgsqlCommand("DELETE FROM milestones WHERE id = @id AND project_id IS NULL;", conn))
             {
                 cmd.Parameters.AddWithValue("id", id);
                 if (await cmd.ExecuteNonQueryAsync() == 0) return Results.NotFound();
@@ -102,7 +102,7 @@ static class MilestoneEndpoints
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var existing = new HashSet<int>();
-            await using (var cmd = new NpgsqlCommand("SELECT id FROM milestones;", conn, tx))
+            await using (var cmd = new NpgsqlCommand("SELECT id FROM milestones WHERE project_id IS NULL;", conn, tx))
             await using (var reader = await cmd.ExecuteReaderAsync())
                 while (await reader.ReadAsync()) existing.Add(reader.GetInt32(0));
             if (ids.Length != existing.Count || !ids.ToHashSet().SetEquals(existing))
@@ -146,7 +146,7 @@ static class MilestoneEndpoints
             ? Results.BadRequest($"A milestone's name can be at most {MaxNameLength} characters long.")
             : Results.BadRequest("Give the milestone a name in the default documentation language.");
 
-    private static async Task WriteNamesAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int id, Dictionary<int, string> names)
+    internal static async Task WriteNamesAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int id, Dictionary<int, string> names)
     {
         foreach (var (language, name) in names)
         {
@@ -160,11 +160,11 @@ static class MilestoneEndpoints
     }
 
     // Positions 1..n without gaps, after a deletion.
-    private static async Task RenumberAsync(NpgsqlConnection conn, NpgsqlTransaction? tx)
+    internal static async Task RenumberAsync(NpgsqlConnection conn, NpgsqlTransaction? tx)
     {
         await using var cmd = new NpgsqlCommand("""
             UPDATE milestones m SET position = r.n
-            FROM (SELECT id, row_number() OVER (ORDER BY position, id) AS n FROM milestones) r
+            FROM (SELECT id, row_number() OVER (PARTITION BY project_id ORDER BY position, id) AS n FROM milestones) r
             WHERE r.id = m.id;
             """, conn, tx);
         await cmd.ExecuteNonQueryAsync();
@@ -184,6 +184,7 @@ static class MilestoneEndpoints
         return await cmd.ExecuteScalarAsync() is not bool on || on;
     }
 
+    // The company's milestones (Settings -> Milestones), without any project's own.
     public static async Task<List<Milestone>> ListAsync(NpgsqlConnection conn)
     {
         var list = new List<Milestone>();
@@ -191,6 +192,7 @@ static class MilestoneEndpoints
         await using var cmd = new NpgsqlCommand("""
             SELECT m.id, t.language_id, t.name
             FROM milestones m LEFT JOIN milestone_texts t ON t.milestone_id = m.id
+            WHERE m.project_id IS NULL
             ORDER BY m.position, m.id, t.language_id;
             """, conn);
         await using var reader = await cmd.ExecuteReaderAsync();

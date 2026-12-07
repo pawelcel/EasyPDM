@@ -771,7 +771,20 @@ GRANT SELECT, INSERT, UPDATE ON system_state TO CURRENT_USER;
 CREATE TABLE milestones (
     id          SERIAL PRIMARY KEY,
     position    INTEGER NOT NULL,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- NULL = etap firmy (Ustawienia -> Kamienie milowe); ustawiony = własny etap projektu (migracja 090).
+    project_id  UUID REFERENCES projects(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_milestones_project ON milestones (project_id);
+
+-- Etap w danym projekcie (migracja 090): wyłączony etap firmy albo termin dowolnego etapu listy
+-- projektu. Brak wiersza = włączony, bez terminu.
+CREATE TABLE project_milestones (
+    project_id    UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    milestone_id  INTEGER NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    disabled      BOOLEAN NOT NULL DEFAULT false,
+    due_date      DATE,
+    PRIMARY KEY (project_id, milestone_id)
 );
 
 CREATE TABLE milestone_texts (

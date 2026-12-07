@@ -12,6 +12,8 @@ import type {
   ProjectTeam,
   AssemblyAssignees,
   MilestoneSettings,
+  ProjectMilestoneProgress,
+  ProjectMilestones,
   RecycleBin,
   MyWork,
   ClientNode,
@@ -791,6 +793,42 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ skipped }),
     }).then((r) => handleResponse<void>(r)),
+
+  getProjectMilestones: (projectId: string) =>
+    fetch(`${BASE}/projects/${projectId}/milestones`).then((r) => handleResponse<ProjectMilestones>(r)),
+
+  addProjectMilestone: (projectId: string, name: string) =>
+    fetch(`${BASE}/projects/${projectId}/milestones`, json({ name })).then((r) => handleResponse<ProjectMilestones>(r)),
+
+  renameProjectMilestone: (projectId: string, milestoneId: number, name: string) =>
+    fetch(`${BASE}/projects/${projectId}/milestones/${milestoneId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).then((r) => handleResponse<ProjectMilestones>(r)),
+
+  deleteProjectMilestone: (projectId: string, milestoneId: number) =>
+    fetch(`${BASE}/projects/${projectId}/milestones/${milestoneId}`, { method: "DELETE" }).then((r) =>
+      handleResponse<ProjectMilestones>(r)
+    ),
+
+  // disabled: switch one of the company's milestones off/on here; dueDate: "YYYY-MM-DD", "" clears it.
+  updateProjectMilestone: (projectId: string, milestoneId: number, change: { disabled?: boolean; dueDate?: string }) =>
+    fetch(`${BASE}/projects/${projectId}/milestones/${milestoneId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(change),
+    }).then((r) => handleResponse<ProjectMilestones>(r)),
+
+  reorderProjectMilestones: (projectId: string, ids: number[]) =>
+    fetch(`${BASE}/projects/${projectId}/milestones/order`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    }).then((r) => handleResponse<ProjectMilestones>(r)),
+
+  getProjectMilestoneProgress: (projectId: string) =>
+    fetch(`${BASE}/projects/${projectId}/milestone-progress`).then((r) => handleResponse<ProjectMilestoneProgress>(r)),
 
   getMilestones: () => fetch(`${BASE}/settings/milestones`).then((r) => handleResponse<MilestoneSettings>(r)),
 

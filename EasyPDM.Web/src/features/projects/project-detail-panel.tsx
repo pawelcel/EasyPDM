@@ -25,6 +25,8 @@ import { ClientVerificationOverview } from "@/features/projects/client-verificat
 import { ProjectAttachmentsPanel } from "@/features/projects/project-attachments-panel"
 import { ContactInfoDialog } from "@/features/projects/contact-info-dialog"
 import { ProjectContactsField } from "@/features/projects/project-contacts-field"
+import { ProjectMilestonesCard } from "@/features/projects/project-milestones-card"
+import { ProjectProgressCard } from "@/features/projects/project-progress-card"
 import { ProjectTeamCard } from "@/features/projects/project-team-card"
 import { ProjectLanguagesField } from "@/features/projects/project-languages-field"
 import { useLanguage } from "@/i18n/use-language"
@@ -108,6 +110,7 @@ function ProjectDetailPanel({
   const name2s = clients.find((c) => c.id === form.clientId)?.name2s ?? []
   const [error, setError] = useState("")
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [milestonesVersion, setMilestonesVersion] = useState(0)
   const [deletingPending, setDeletingPending] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [leadContacts, setLeadContacts] = useState<ClientContact[]>([])
@@ -431,6 +434,10 @@ function ProjectDetailPanel({
       </div>
 
       <ProjectTeamCard projectId={project.id} isAdmin={isAdmin} />
+
+      <ProjectMilestonesCard projectId={project.id} onChanged={() => setMilestonesVersion((v) => v + 1)} />
+
+      <ProjectProgressCard projectId={project.id} reloadKey={milestonesVersion} onSelectItem={onSelectItem} />
 
       <ClientVerificationOverview summaries={clientVerifications} onSelectItem={onSelectItem} />
 

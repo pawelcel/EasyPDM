@@ -31,7 +31,6 @@ static class MyWorkEndpoints
             await conn.OpenAsync();
             var deleteMinutes = await DeleteMinutesAsync(conn);
             var milestonesOn = await MilestoneEndpoints.EnabledAsync(conn);
-            var milestones = milestonesOn ? await MilestoneEndpoints.ListAsync(conn) : [];
             int? defaultLanguageId;
             await using (var cmd = new NpgsqlCommand("SELECT default_project_language_id();", conn))
                 defaultLanguageId = await cmd.ExecuteScalarAsync() as int?;
@@ -54,6 +53,10 @@ static class MyWorkEndpoints
                     projects.Add((reader.GetGuid(0), reader.GetString(1), !reader.IsDBNull(2) && reader.GetBoolean(2), reader.GetInt32(3)));
             }
             var projectIds = projects.Select(p => p.Id).ToArray();
+            // Each project's own list of milestones (migration 090): the company's it keeps, then its own.
+            var projectMilestones = new Dictionary<Guid, List<MilestoneEndpoints.Milestone>>();
+            foreach (var p in projects)
+                projectMilestones[p.Id] = milestonesOn ? ProjectMilestones.Effective(await ProjectMilestones.AllAsync(conn, p.Id)) : [];
             var ledIds = projects.Where(p => p.IsLead).Select(p => p.Id).ToArray();
 
             // Assemblies to show: all with people on them in a project I lead, mine elsewhere.
@@ -163,35 +166,10 @@ static class MyWorkEndpoints
                     && entries[itemId].Where(x => x.AuthorId == me.Id).Last().Id == e.Id,
             };
 
-            object Progress(Guid itemId)
-            {
-                var list = entries.GetValueOrDefault(itemId) ?? [];
-                if (milestones.Count == 0)
-                {
-                    var last = list.LastOrDefault();
-                    return new
-                    {
-                        overallPercent = last?.Percent ?? 0,
-                        done = last is { Percent: 100, ReviewStatus: "accepted" },
-                        currentMilestoneId = (int?)null,
-                        milestones = Array.Empty<object>(),
-                    };
-                }
-                var skipped = skips.GetValueOrDefault(itemId) ?? [];
-                var states = milestones.Select(m =>
-                {
-                    var last = list.LastOrDefault(e => e.MilestoneId == m.Id);
-                    return (m.Id, Percent: last?.Percent ?? 0, Accepted: last?.ReviewStatus == "accepted", Skipped: skipped.Contains(m.Id));
-                }).ToList();
-                var applicable = states.Where(x => !x.Skipped).ToList();
-                return new
-                {
-                    overallPercent = applicable.Count == 0 ? 0 : (int)Math.Round(applicable.Average(x => (double)x.Percent)),
-                    done = applicable.Count > 0 && applicable.All(x => x.Percent == 100 && x.Accepted),
-                    currentMilestoneId = applicable.FirstOrDefault(x => x.Percent < 100) is { Id: > 0 } current ? current.Id : (int?)null,
-                    milestones = states.Select(x => (object)new { id = x.Id, percent = x.Percent, accepted = x.Accepted, skipped = x.Skipped }).ToArray(),
-                };
-            }
+            object Progress(Guid itemId, Guid projectId) => ProgressCalc.Json(ProgressCalc.Compute(
+                (entries.GetValueOrDefault(itemId) ?? []).Select(e => new ProgressCalc.Report(e.MilestoneId, e.Percent, e.ReviewStatus)).ToList(),
+                skips.GetValueOrDefault(itemId) ?? [],
+                projectMilestones[projectId]));
 
             return Results.Ok(new
             {
@@ -200,7 +178,7 @@ static class MyWorkEndpoints
                 {
                     projectId = p.Id,
                     // The milestones in order, named in this project's main language (empty when off).
-                    milestones = milestones.Select(m => new { id = m.Id, name = MilestoneEndpoints.NameIn(m, p.LanguageId, defaultLanguageId) }),
+                    milestones = projectMilestones[p.Id].Select(m => new { id = m.Id, name = MilestoneEndpoints.NameIn(m, p.LanguageId, defaultLanguageId) }),
                     projectName = p.Name,
                     isLead = p.IsLead,
                     assemblies = assemblies.Where(a => a.ProjectId == p.Id).Select(a => new
@@ -212,7 +190,7 @@ static class MyWorkEndpoints
                         revisionLabel = a.Revision is null ? null : RevisionLabeling.Label(a.Revision.Value),
                         canReport = mine.Contains(a.Id),
                         canSkip = mine.Contains(a.Id) || p.IsLead,
-                        progress = Progress(a.Id),
+                        progress = Progress(a.Id, a.ProjectId),
                         assignees = assignees.GetValueOrDefault(a.Id) ?? [],
                         entries = (entries.GetValueOrDefault(a.Id) ?? []).Select(e => EntryJson(e, a.Id)),
                     }),
@@ -241,13 +219,24 @@ static class MyWorkEndpoints
                 if (await check.ExecuteScalarAsync() is null)
                     return Results.Text("Only someone assigned to this assembly reports on it.", statusCode: StatusCodes.Status403Forbidden);
             }
-            // With milestones on, every report is about one of them (My work picks the current one).
+            // With milestones on, every report is about one of them (My work picks the current one):
+            // one of the milestones of the assembly's project (migration 090).
             int? milestoneId = null;
-            if (await MilestoneEndpoints.EnabledAsync(conn) && (await MilestoneEndpoints.ListAsync(conn)).Count > 0)
+            if (await MilestoneEndpoints.EnabledAsync(conn))
             {
-                if (body.MilestoneId is not int id || !(await MilestoneEndpoints.ListAsync(conn)).Any(m => m.Id == id))
-                    return Results.BadRequest("Choose the milestone the entry is about.");
-                milestoneId = id;
+                Guid? projectId;
+                await using (var find = new NpgsqlCommand("SELECT project_id FROM items WHERE id = @itemId;", conn))
+                {
+                    find.Parameters.AddWithValue("itemId", itemId);
+                    projectId = await find.ExecuteScalarAsync() as Guid?;
+                }
+                var applicable = await ProjectMilestones.ForProjectAsync(conn, projectId);
+                if (applicable.Count > 0)
+                {
+                    if (body.MilestoneId is not int id || !applicable.Any(m => m.Id == id))
+                        return Results.BadRequest("Choose the milestone the entry is about.");
+                    milestoneId = id;
+                }
             }
             await using var cmd = new NpgsqlCommand(
                 "INSERT INTO item_progress (item_id, user_id, note, percent, milestone_id) VALUES (@itemId, @me, @note, @percent, @milestone) RETURNING id;", conn);

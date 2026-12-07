@@ -190,6 +190,7 @@ app.MapProjectContactEndpoints(connectionString);
 app.MapProjectTeamEndpoints(connectionString);
 app.MapMyWorkEndpoints(connectionString);
 app.MapMilestoneEndpoints(connectionString);
+app.MapProjectMilestoneEndpoints(connectionString);
 app.MapProjectAccessEndpoints(connectionString);
 app.MapItemEndpoints(connectionString, storage, createTicketStore, drawingTicketStore, uploadPolicy);
 app.MapTagEndpoints(connectionString);

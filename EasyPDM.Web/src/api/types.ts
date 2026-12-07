@@ -644,6 +644,45 @@ export interface AssemblyProgressState {
   milestones: { id: number; percent: number; accepted: boolean; skipped: boolean }[]
 }
 
+// A project's milestones (ProjectMilestoneEndpoints.cs): the company's, which the project can
+// switch off, then its own; any of them with an optional due date (YYYY-MM-DD).
+export interface ProjectMilestone {
+  id: number
+  name: string
+  own: boolean
+  disabled: boolean
+  dueDate: string | null
+}
+
+export interface ProjectMilestones {
+  enabled: boolean
+  canEdit: boolean
+  milestones: ProjectMilestone[]
+}
+
+export interface ProjectMilestoneSummary {
+  id: number
+  name: string
+  dueDate: string | null
+  averagePercent: number
+  doneCount: number
+  applicableCount: number
+  late: boolean
+}
+
+export interface ProjectAssemblyProgress {
+  itemId: string
+  label: string
+  progress: AssemblyProgressState
+  children: ProjectAssemblyProgress[]
+}
+
+export interface ProjectMilestoneProgress {
+  enabled: boolean
+  milestones: ProjectMilestoneSummary[]
+  assemblies: ProjectAssemblyProgress[]
+}
+
 export interface MyWorkAssembly {
   itemId: string
   label: string
