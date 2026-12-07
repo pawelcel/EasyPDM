@@ -48,6 +48,17 @@ static class ProjectMilestones
     public static List<MilestoneEndpoints.Milestone> Effective(List<Item> all) =>
         all.Where(m => !m.Disabled).Select(m => new MilestoneEndpoints.Milestone(m.Id, m.Names)).ToList();
 
+    // Whether milestones apply in a project: on in Settings and in the project (migration 092).
+    // An assembly of no project follows Settings alone.
+    public static async Task<bool> EnabledForAsync(NpgsqlConnection conn, Guid? projectId)
+    {
+        if (!await MilestoneEndpoints.EnabledAsync(conn)) return false;
+        if (projectId is not Guid p) return true;
+        await using var cmd = new NpgsqlCommand("SELECT milestones_enabled FROM projects WHERE id = @p;", conn);
+        cmd.Parameters.AddWithValue("p", p);
+        return await cmd.ExecuteScalarAsync() is not bool on || on;
+    }
+
     // What applies to an assembly of this project, or of no project (the company's list).
     public static async Task<List<MilestoneEndpoints.Milestone>> ForProjectAsync(NpgsqlConnection conn, Guid? projectId) =>
         projectId is Guid p ? Effective(await AllAsync(conn, p)) : await MilestoneEndpoints.ListAsync(conn);
@@ -253,6 +264,23 @@ static class ProjectMilestoneEndpoints
             return Results.Ok(await ReadAsync(conn, ctx, projectId));
         });
 
+        // PATCH /api/projects/{id}/milestones-enabled   body: { enabled } -- on or off in this project.
+        // Its own endpoint: the switch at the top of the project's milestones saves at once.
+        app.MapPatch("/api/projects/{projectId:guid}/milestones-enabled", async (Guid projectId, HttpContext ctx, MilestonesSwitchRequest body) =>
+        {
+            if (body.Enabled is null) return Results.BadRequest("Say whether milestones are on in this project.");
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            if (await EditRefusalAsync(conn, ctx, projectId) is { } refused) return refused;
+            await using (var cmd = new NpgsqlCommand("UPDATE projects SET milestones_enabled = @on WHERE id = @p;", conn))
+            {
+                cmd.Parameters.AddWithValue("on", body.Enabled.Value);
+                cmd.Parameters.AddWithValue("p", projectId);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            return Results.Ok(await ReadAsync(conn, ctx, projectId));
+        });
+
         // GET /api/projects/{id}/milestone-progress
         //   -> { enabled, milestones: [{ id, name, dueDate, averagePercent, doneCount, applicableCount, late }],
         //        assemblies: [{ itemId, label, progress, children: [...] }] }
@@ -269,7 +297,7 @@ static class ProjectMilestoneEndpoints
                 return Results.NotFound();
             var (languageId, defaultLanguageId) = languages;
 
-            var enabled = await MilestoneEndpoints.EnabledAsync(conn);
+            var enabled = await ProjectMilestones.EnabledForAsync(conn, projectId);
             var all = await ProjectMilestones.AllAsync(conn, projectId);
             var milestones = enabled ? ProjectMilestones.Effective(all) : [];
             var due = all.ToDictionary(m => m.Id, m => m.DueDate);
@@ -383,6 +411,13 @@ static class ProjectMilestoneEndpoints
         return Results.Text(OnlyLead, statusCode: StatusCodes.Status403Forbidden);
     }
 
+    private static async Task<bool> ProjectEnabledAsync(NpgsqlConnection conn, Guid projectId)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT milestones_enabled FROM projects WHERE id = @p;", conn);
+        cmd.Parameters.AddWithValue("p", projectId);
+        return await cmd.ExecuteScalarAsync() is not bool on || on;
+    }
+
     private static async Task<bool> CanEditAsync(NpgsqlConnection conn, HttpContext ctx, Guid projectId) =>
         await EditRefusalAsync(conn, ctx, projectId) is null;
 
@@ -421,7 +456,9 @@ static class ProjectMilestoneEndpoints
         var all = await ProjectMilestones.AllAsync(conn, projectId);
         return new
         {
-            enabled = await MilestoneEndpoints.EnabledAsync(conn),
+            enabled = await ProjectMilestones.EnabledForAsync(conn, projectId),
+            companyEnabled = await MilestoneEndpoints.EnabledAsync(conn),
+            projectEnabled = await ProjectEnabledAsync(conn, projectId),
             canEdit = await CanEditAsync(conn, ctx, projectId),
             milestones = all.Select(m => new
             {

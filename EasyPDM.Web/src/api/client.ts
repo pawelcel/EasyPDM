@@ -831,6 +831,13 @@ export const api = {
       body: JSON.stringify({ ids }),
     }).then((r) => handleResponse<ProjectMilestones>(r)),
 
+  setProjectMilestonesEnabled: (projectId: string, enabled: boolean) =>
+    fetch(`${BASE}/projects/${projectId}/milestones-enabled`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    }).then((r) => handleResponse<ProjectMilestones>(r)),
+
   getProjectMilestoneProgress: (projectId: string) =>
     fetch(`${BASE}/projects/${projectId}/milestone-progress`).then((r) => handleResponse<ProjectMilestoneProgress>(r)),
 

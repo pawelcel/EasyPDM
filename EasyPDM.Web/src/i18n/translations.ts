@@ -6,6 +6,8 @@
 // Wartości mogą zawierać placeholdery w postaci {nazwa} — podstawiane przez t(key, params)
 // (patrz use-language.ts). Używane tam, gdzie tekst zawiera dynamiczną wartość (liczbę, nazwę…).
 const pl = {
+  "projectMilestones.offInProject": "Kamienie milowe są wyłączone w tym projekcie — złożenia raportują jeden procent postępu. Lista i terminy czekają na ponowne włączenie.",
+  "projectMilestones.switchOn": "Włączone w tym projekcie",
   "assemblyMilestones.title": "Kamienie milowe",
   "assemblyMilestones.titleOff": "Postęp",
   "assemblyMilestones.nobodyAssigned": "Nikt nie jest przydzielony do tego złożenia. Kierownik projektu powinien przydzielić osobę odpowiedzialną w karcie „Osoby pracujące nad złożeniem” powyżej — dopiero przydzielona osoba raportuje postęp w „Mojej pracy”.",
@@ -1125,6 +1127,8 @@ const pl = {
 type TranslationKey = keyof typeof pl
 
 const en: Record<TranslationKey, string> = {
+  "projectMilestones.offInProject": "Milestones are off in this project — assemblies report one percentage. The list and due dates wait for them to be switched back on.",
+  "projectMilestones.switchOn": "On in this project",
   "assemblyMilestones.title": "Milestones",
   "assemblyMilestones.titleOff": "Progress",
   "assemblyMilestones.nobodyAssigned": "Nobody is assigned to this assembly. The project's lead should assign a responsible person in \"People working on this assembly\" above — only someone assigned reports progress in My work.",
@@ -2239,6 +2243,8 @@ const en: Record<TranslationKey, string> = {
 }
 
 const de: Record<TranslationKey, string> = {
+  "projectMilestones.offInProject": "Meilensteine sind in diesem Projekt ausgeschaltet — Baugruppen melden einen Prozentwert. Liste und Termine warten darauf, dass sie wieder eingeschaltet werden.",
+  "projectMilestones.switchOn": "In diesem Projekt eingeschaltet",
   "assemblyMilestones.title": "Meilensteine",
   "assemblyMilestones.titleOff": "Fortschritt",
   "assemblyMilestones.nobodyAssigned": "Dieser Baugruppe ist niemand zugewiesen. Der Projektleiter sollte oben unter „Personen, die an dieser Baugruppe arbeiten“ eine verantwortliche Person zuweisen — nur eine zugewiesene Person meldet den Fortschritt in „Meine Arbeit“.",

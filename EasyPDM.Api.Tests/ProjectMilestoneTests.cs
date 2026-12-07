@@ -192,4 +192,51 @@ public class ProjectMilestoneTests
         await outsider.LoginAsync(outsiderName, "haslo123");
         Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync($"/api/items/{frame}/progress")).StatusCode);
     }
+
+    // Milestones can be switched off in one project: its assemblies then report one percentage,
+    // as with milestones off in Settings, while other projects keep theirs.
+    [Fact]
+    public async Task A_project_can_switch_milestones_off_for_itself()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = factory.CreateClient();
+        await admin.LoginAsync("admin", "admin");
+        var adminId = (await admin.GetFromJsonAsync<JsonElement>("/api/auth/me")).GetProperty("id").GetGuid();
+        var off = await admin.CreateProjectAsync($"Bez etapów {Guid.NewGuid()}");
+        var other = await admin.CreateProjectAsync($"Z etapami {Guid.NewGuid()}");
+        (await admin.PutAsJsonAsync($"/api/projects/{off}/lead-user", new { userId = adminId })).EnsureSuccessStatusCode();
+        var frame = await admin.CreateNodeAsync(off, "Rama", "assembly");
+
+        var name = "ps" + Guid.NewGuid().ToString("N")[..8];
+        var ewa = await admin.CreateUserAsync(name, "haslo123");
+        await admin.GrantProjectAccessAsync(off, ewa);
+        (await admin.PostAsJsonAsync($"/api/projects/{off}/team", new { userId = ewa, role = "Konstrukcja" })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync($"/api/items/{frame}/assignees", new { userId = ewa })).EnsureSuccessStatusCode();
+        using var ewaClient = factory.CreateClient();
+        await ewaClient.LoginAsync(name, "haslo123");
+
+        // Only the project's lead or an administrator switches it.
+        Assert.Equal(HttpStatusCode.Forbidden, (await ewaClient.PatchAsJsonAsync($"/api/projects/{off}/milestones-enabled", new { enabled = false })).StatusCode);
+        var switched = await (await admin.PatchAsJsonAsync($"/api/projects/{off}/milestones-enabled", new { enabled = false })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(switched.GetProperty("enabled").GetBoolean());
+        Assert.False(switched.GetProperty("projectEnabled").GetBoolean());
+        Assert.True(switched.GetProperty("companyEnabled").GetBoolean());
+
+        // My work: no milestones here, and an entry needs none.
+        var work = await ewaClient.GetFromJsonAsync<JsonElement>("/api/my-work");
+        Assert.Equal(0, work.GetProperty("projects").EnumerateArray().Single(p => p.GetProperty("projectId").GetGuid() == off)
+            .GetProperty("milestones").GetArrayLength());
+        (await ewaClient.PostAsJsonAsync($"/api/items/{frame}/progress", new { note = "x", percent = 40 })).EnsureSuccessStatusCode();
+        var panel = await ewaClient.GetFromJsonAsync<JsonElement>($"/api/items/{frame}/progress");
+        Assert.False(panel.GetProperty("milestonesEnabled").GetBoolean());
+        Assert.Equal(40, panel.GetProperty("progress").GetProperty("overallPercent").GetInt32());
+        Assert.False((await admin.GetFromJsonAsync<JsonElement>($"/api/projects/{off}/milestone-progress")).GetProperty("enabled").GetBoolean());
+
+        // The other project keeps them.
+        Assert.True((await ProjectMilestonesAsync(admin, other)).GetProperty("enabled").GetBoolean());
+
+        // Back on, an entry names its milestone again.
+        (await admin.PatchAsJsonAsync($"/api/projects/{off}/milestones-enabled", new { enabled = true })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await ewaClient.PostAsJsonAsync($"/api/items/{frame}/progress", new { note = "x", percent = 50 })).StatusCode);
+    }
 }

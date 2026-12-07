@@ -789,6 +789,9 @@ CREATE TABLE project_milestones (
     PRIMARY KEY (project_id, milestone_id)
 );
 
+-- Kamienie milowe włączone w projekcie (migracja 092, przełącznik w karcie etapów projektu); działają, gdy włączone i tu, i w Ustawieniach.
+ALTER TABLE projects ADD COLUMN milestones_enabled BOOLEAN NOT NULL DEFAULT true;
+
 CREATE TABLE milestone_texts (
     milestone_id  INTEGER NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
     language_id   INTEGER NOT NULL REFERENCES project_languages(id) ON DELETE CASCADE,

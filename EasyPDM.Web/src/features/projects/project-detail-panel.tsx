@@ -435,7 +435,7 @@ function ProjectDetailPanel({
 
       <ProjectTeamCard projectId={project.id} isAdmin={isAdmin} />
 
-      <ProjectMilestonesCard projectId={project.id} onChanged={() => setMilestonesVersion((v) => v + 1)} />
+      <ProjectMilestonesCard projectId={project.id} reloadKey={milestonesVersion} onChanged={() => setMilestonesVersion((v) => v + 1)} />
 
       <ProjectProgressCard projectId={project.id} reloadKey={milestonesVersion} onSelectItem={onSelectItem} />
 

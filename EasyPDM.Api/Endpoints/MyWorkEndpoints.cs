@@ -36,9 +36,9 @@ static class MyWorkEndpoints
                 defaultLanguageId = await cmd.ExecuteScalarAsync() as int?;
 
             // Projects I take part in, and whether I lead them.
-            var projects = new List<(Guid Id, string Name, bool IsLead, int LanguageId)>();
+            var projects = new List<(Guid Id, string Name, bool IsLead, int LanguageId, bool MilestonesOn)>();
             await using (var cmd = new NpgsqlCommand("""
-                SELECT p.id, p.name, p.lead_user_id = @me, p.main_language_id
+                SELECT p.id, p.name, p.lead_user_id = @me, p.main_language_id, p.milestones_enabled
                 FROM projects p
                 WHERE p.lead_user_id = @me
                    OR EXISTS (SELECT 1 FROM project_team t WHERE t.project_id = p.id AND t.user_id = @me)
@@ -50,13 +50,13 @@ static class MyWorkEndpoints
                 cmd.Parameters.AddWithValue("me", me.Id);
                 await using var reader = await cmd.ExecuteReaderAsync();
                 while (await reader.ReadAsync())
-                    projects.Add((reader.GetGuid(0), reader.GetString(1), !reader.IsDBNull(2) && reader.GetBoolean(2), reader.GetInt32(3)));
+                    projects.Add((reader.GetGuid(0), reader.GetString(1), !reader.IsDBNull(2) && reader.GetBoolean(2), reader.GetInt32(3), reader.GetBoolean(4)));
             }
             var projectIds = projects.Select(p => p.Id).ToArray();
             // Each project's own list of milestones (migration 090): the company's it keeps, then its own.
             var projectMilestones = new Dictionary<Guid, List<MilestoneEndpoints.Milestone>>();
             foreach (var p in projects)
-                projectMilestones[p.Id] = milestonesOn ? ProjectMilestones.Effective(await ProjectMilestones.AllAsync(conn, p.Id)) : [];
+                projectMilestones[p.Id] = milestonesOn && p.MilestonesOn ? ProjectMilestones.Effective(await ProjectMilestones.AllAsync(conn, p.Id)) : [];
             var ledIds = projects.Where(p => p.IsLead).Select(p => p.Id).ToArray();
 
             // Assemblies to show: all with people on them in a project I lead, mine elsewhere.
@@ -223,7 +223,7 @@ static class MyWorkEndpoints
             if (projectId is Guid p && !await ItemEndpoints.HasProjectAccessAsync(conn, ctx, p))
                 return ItemEndpoints.ProjectAccessForbidden();
 
-            var enabled = await MilestoneEndpoints.EnabledAsync(conn);
+            var enabled = await ProjectMilestones.EnabledForAsync(conn, projectId);
             var milestones = enabled ? await ProjectMilestones.ForProjectAsync(conn, projectId) : [];
             int? defaultLanguageId;
             await using (var cmd = new NpgsqlCommand("SELECT default_project_language_id();", conn))
@@ -314,14 +314,14 @@ static class MyWorkEndpoints
             // With milestones on, every report is about one of them (My work picks the current one):
             // one of the milestones of the assembly's project (migration 090).
             int? milestoneId = null;
-            if (await MilestoneEndpoints.EnabledAsync(conn))
+            Guid? projectId;
+            await using (var find = new NpgsqlCommand("SELECT project_id FROM items WHERE id = @itemId;", conn))
             {
-                Guid? projectId;
-                await using (var find = new NpgsqlCommand("SELECT project_id FROM items WHERE id = @itemId;", conn))
-                {
-                    find.Parameters.AddWithValue("itemId", itemId);
-                    projectId = await find.ExecuteScalarAsync() as Guid?;
-                }
+                find.Parameters.AddWithValue("itemId", itemId);
+                projectId = await find.ExecuteScalarAsync() as Guid?;
+            }
+            if (await ProjectMilestones.EnabledForAsync(conn, projectId))
+            {
                 var applicable = await ProjectMilestones.ForProjectAsync(conn, projectId);
                 if (applicable.Count > 0)
                 {

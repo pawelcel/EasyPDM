@@ -20,7 +20,15 @@ import { cn } from "@/lib/utils"
 // off, and milestones of its own, in one order the project drags like BOM rows (an own milestone
 // can sit between two of the company's); any of them with a due date. The project's assemblies
 // report on this list in My work. The project's lead or an administrator changes it.
-function ProjectMilestonesCard({ projectId, onChanged }: { projectId: string; onChanged: () => void }) {
+function ProjectMilestonesCard({
+  projectId,
+  reloadKey,
+  onChanged,
+}: {
+  projectId: string
+  reloadKey: number
+  onChanged: () => void
+}) {
   const { t, language } = useLanguage()
   const [data, setData] = useState<ProjectMilestones | null>(null)
   const [draft, setDraft] = useState("")
@@ -29,7 +37,7 @@ function ProjectMilestonesCard({ projectId, onChanged }: { projectId: string; on
 
   useEffect(() => {
     api.getProjectMilestones(projectId).then(setData).catch(() => setData(null))
-  }, [projectId])
+  }, [projectId, reloadKey])
 
   async function run(action: () => Promise<ProjectMilestones>) {
     setError("")
@@ -72,7 +80,23 @@ function ProjectMilestonesCard({ projectId, onChanged }: { projectId: string; on
   return (
     <div className={PANEL_CARD}>
       <SectionLabel>{t("projectMilestones.title")}</SectionLabel>
-      <Hint>{data.enabled ? t("projectMilestones.hint") : t("projectMilestones.off")}</Hint>
+      {/* On or off in this project; saved at once. They apply only when on in Settings too. */}
+      <label className="mb-1 flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={data.projectEnabled}
+          disabled={!canEdit}
+          onChange={(e) => run(() => api.setProjectMilestonesEnabled(projectId, e.target.checked))}
+        />
+        {t("projectMilestones.switchOn")}
+      </label>
+      <Hint>
+        {!data.companyEnabled
+          ? t("projectMilestones.off")
+          : !data.projectEnabled
+            ? t("projectMilestones.offInProject")
+            : t("projectMilestones.hint")}
+      </Hint>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={data.milestones.map((m) => m.id)} strategy={verticalListSortingStrategy}>

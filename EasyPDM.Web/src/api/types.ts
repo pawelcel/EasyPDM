@@ -655,7 +655,10 @@ export interface ProjectMilestone {
 }
 
 export interface ProjectMilestones {
+  // On in Settings and in this project (migration 092); both are given too.
   enabled: boolean
+  companyEnabled: boolean
+  projectEnabled: boolean
   canEdit: boolean
   milestones: ProjectMilestone[]
 }
