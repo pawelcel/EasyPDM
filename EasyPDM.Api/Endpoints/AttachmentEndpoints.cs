@@ -402,6 +402,10 @@ static class AttachmentEndpoints
     // takie same w panelu), a przy wspólnym magazynie wszystkie wskazywały TEN SAM plik na
     // dysku, więc usunięcie jednego z nich kasowało plik spod pozostałych.
     //
+    // The names are compared without case: on Windows "…A.sldprt" and "…A.SLDPRT" are the same
+    // file, and SolidWorks reports one or the other depending on where the path came from (the
+    // part itself, or the assembly it was sent with), which left two copies of revision A.
+    //
     // newFilePath to ścieżka, pod którą leży NOWY plik: przy /register makro kopiuje go w
     // miejsce starego (ta sama ścieżka), więc stary wiersz znika, ale pliku nie wolno ruszyć.
     private static async Task ReplaceExistingRoleAttachmentAsync(
@@ -453,7 +457,7 @@ static class AttachmentEndpoints
         var existing = new List<string>();
         await using (var deleteCmd = new NpgsqlCommand("""
             DELETE FROM item_attachments
-            WHERE item_id = @itemId AND preview_role = @role AND file_name = @fileName
+            WHERE item_id = @itemId AND preview_role = @role AND lower(file_name) = lower(@fileName)
             RETURNING file_path;
             """, conn))
         {

@@ -68,6 +68,25 @@ public class CadAttachmentRevisionTests
         Assert.Equal("trzecia", content);
     }
 
+    // SolidWorks names the same file "…A.sldprt" when the part is sent on its own and "…A.SLDPRT"
+    // when it goes with an assembly: on Windows that is one file, so one entry, not two.
+    [Fact]
+    public async Task The_same_revision_with_a_differently_cased_name_replaces_the_entry()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync(AdminUsername, AdminPassword);
+        var itemId = await CreatePartAsync(client, await client.CreateProjectAsync($"CAD {Guid.NewGuid()}"));
+
+        await UploadAsync(client, itemId, "cad", "15(Test).A.sldprt", "pierwsza");
+        await UploadAsync(client, itemId, "cad", "15(Test).A.SLDPRT", "druga");
+
+        var cad = (await AttachmentsAsync(client, itemId)).Where(a => a.Role == "cad").ToList();
+        Assert.Single(cad);
+        Assert.Equal("15(Test).A.SLDPRT", cad[0].FileName);
+        Assert.Equal("druga", await client.GetStringAsync($"/api/attachments/{cad[0].Id}/file"));
+    }
+
     [Fact]
     public async Task Nowa_rewizja_zostaje_obok_poprzedniej()
     {
