@@ -39,7 +39,8 @@ function ProjectProgressCard({
     api.getProjectMilestoneProgress(projectId).then(setData).catch(() => setData(null))
   }, [projectId, reloadKey])
 
-  if (!data) return null
+  // Without milestones (off in this project or in Settings) there is nothing to sum up here.
+  if (!data || !data.enabled) return null
   const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(language)
   const names = new Map(data.milestones.map((m) => [m.id, m.name]))
 
@@ -132,7 +133,7 @@ function ProjectProgressCard({
   return (
     <div className={PANEL_CARD}>
       <SectionLabel>{t("projectProgress.title")}</SectionLabel>
-      {data.enabled && data.milestones.length > 0 && (
+      {data.milestones.length > 0 && (
         <>
           <Hint>{t("projectProgress.milestonesHint")}</Hint>
           <ul className="mt-2 mb-4 flex flex-col gap-2">
