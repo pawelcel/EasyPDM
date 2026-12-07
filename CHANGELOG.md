@@ -4,6 +4,12 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.8.1]
+
+**In short:** translating one item's name can now be passed on to its namesakes in the project, and an assembly nobody is assigned to no longer shows an empty "Progress" card.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. The fourth number marks a second release on the day 26.12.8 is dated; it installs over 26.12.8.
+
 ### Added
 - **Name translations passed on to namesakes.** After translating an item's name, EasyPDM offers the same translations to the other items of the project with exactly that name that lack them — translate one "Płyta" and its namesakes get "Plate" in one click. Their own translations stay; released items and items locked by their owner are left out.
 
