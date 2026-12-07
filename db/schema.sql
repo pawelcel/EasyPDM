@@ -784,6 +784,8 @@ CREATE TABLE project_milestones (
     milestone_id  INTEGER NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
     disabled      BOOLEAN NOT NULL DEFAULT false,
     due_date      DATE,
+    -- Kolejność w projekcie (migracja 091), wspólna dla etapów firmy i własnych; NULL = domyślna.
+    position      INTEGER,
     PRIMARY KEY (project_id, milestone_id)
 );
 

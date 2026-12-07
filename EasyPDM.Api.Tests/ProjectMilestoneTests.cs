@@ -66,6 +66,26 @@ public class ProjectMilestoneTests
         Assert.Equal([global[0], global[1], global[2], ownId],
             project.GetProperty("milestones").EnumerateArray().Select(m => m.GetProperty("id").GetInt32()));
 
+        // Dragged like BOM rows: the own milestone goes between the company's first and second.
+        // The order names every milestone of the project, switched-off ones included.
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PutAsJsonAsync($"/api/projects/{projectId}/milestones/order", new { ids = new[] { ownId, global[0] } })).StatusCode);
+        (await admin.PutAsJsonAsync($"/api/projects/{projectId}/milestones/order",
+            new { ids = new[] { global[0], ownId, global[1], global[2], global[3] } })).EnsureSuccessStatusCode();
+        Assert.Equal([global[0], ownId, global[1], global[2], global[3]],
+            List(await ProjectMilestonesAsync(admin, projectId)).Select(m => m.GetProperty("id").GetInt32()));
+        work = await ewaClient.GetFromJsonAsync<JsonElement>("/api/my-work");
+        Assert.Equal([global[0], ownId, global[1], global[2]],
+            work.GetProperty("projects").EnumerateArray().Single(p => p.GetProperty("projectId").GetGuid() == projectId)
+                .GetProperty("milestones").EnumerateArray().Select(m => m.GetProperty("id").GetInt32()));
+
+        // A milestone added afterwards goes last, then leaves without disturbing the order.
+        var extra = List(await (await admin.PostAsJsonAsync($"/api/projects/{projectId}/milestones", new { name = "Montaż" })).Content.ReadFromJsonAsync<JsonElement>()).Last();
+        Assert.Equal("Montaż", extra.GetProperty("name").GetString());
+        (await admin.DeleteAsync($"/api/projects/{projectId}/milestones/{extra.GetProperty("id").GetInt32()}")).EnsureSuccessStatusCode();
+        Assert.Equal([global[0], ownId, global[1], global[2], global[3]],
+            List(await ProjectMilestonesAsync(admin, projectId)).Select(m => m.GetProperty("id").GetInt32()));
+
         // A report on the own milestone counts; one on the switched-off milestone is refused.
         Assert.Equal(HttpStatusCode.BadRequest,
             (await ewaClient.PostAsJsonAsync($"/api/items/{frame}/progress", new { note = "x", percent = 10, milestoneId = global[3] })).StatusCode);
@@ -85,6 +105,7 @@ public class ProjectMilestoneTests
         var perMilestone = summary.GetProperty("milestones").EnumerateArray().ToList();
         Assert.Equal(4, perMilestone.Count);
         Assert.True(perMilestone[0].GetProperty("late").GetBoolean());
+        Assert.Equal(ownId, perMilestone[1].GetProperty("id").GetInt32());   // in the project's order
         var ownSummary = perMilestone.Single(m => m.GetProperty("id").GetInt32() == ownId);
         Assert.Equal(50, ownSummary.GetProperty("averagePercent").GetInt32());   // 100 and 0
         Assert.Equal(2, ownSummary.GetProperty("applicableCount").GetInt32());
@@ -98,7 +119,7 @@ public class ProjectMilestoneTests
         (await admin.PatchAsJsonAsync($"/api/projects/{projectId}/milestones/{global[0]}", new { dueDate = "" })).EnsureSuccessStatusCode();
         Assert.Equal(JsonValueKind.Null, List(await ProjectMilestonesAsync(admin, projectId))[0].GetProperty("dueDate").ValueKind);
         (await admin.PutAsJsonAsync($"/api/projects/{projectId}/milestones/{ownId}", new { name = "Odbiór" })).EnsureSuccessStatusCode();
-        Assert.Equal("Odbiór", List(await ProjectMilestonesAsync(admin, projectId)).Last().GetProperty("name").GetString());
+        Assert.Equal("Odbiór", List(await ProjectMilestonesAsync(admin, projectId))[1].GetProperty("name").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync($"/api/projects/{projectId}/milestones/{global[0]}", new { name = "X" })).StatusCode);
         (await admin.DeleteAsync($"/api/projects/{projectId}/milestones/{ownId}")).EnsureSuccessStatusCode();
         Assert.DoesNotContain(List(await ProjectMilestonesAsync(admin, projectId)), m => m.GetProperty("id").GetInt32() == ownId);

@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react"
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react"
+import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+import { GripVertical, Plus, Trash2 } from "lucide-react"
 
 import { api } from "@/api/client"
 import type { ProjectMilestone, ProjectMilestones } from "@/api/types"
@@ -14,45 +17,44 @@ import { useLanguage } from "@/i18n/use-language"
 import { cn } from "@/lib/utils"
 
 // The project's milestones: the company's (Settings -> Milestones), which this project can switch
-// off, then milestones of its own; any of them with a due date. The project's assemblies report on
-// this list in My work. The project's lead or an administrator changes it; everyone else reads it.
+// off, and milestones of its own, in one order the project drags like BOM rows (an own milestone
+// can sit between two of the company's); any of them with a due date. The project's assemblies
+// report on this list in My work. The project's lead or an administrator changes it.
 function ProjectMilestonesCard({ projectId, onChanged }: { projectId: string; onChanged: () => void }) {
   const { t, language } = useLanguage()
   const [data, setData] = useState<ProjectMilestones | null>(null)
-  const [names, setNames] = useState<Record<number, string>>({})
   const [draft, setDraft] = useState("")
   const [error, setError] = useState("")
-
-  function show(next: ProjectMilestones) {
-    setData(next)
-    setNames(Object.fromEntries(next.milestones.map((m) => [m.id, m.name])))
-  }
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
   useEffect(() => {
-    api.getProjectMilestones(projectId).then(show).catch(() => setData(null))
+    api.getProjectMilestones(projectId).then(setData).catch(() => setData(null))
   }, [projectId])
 
   async function run(action: () => Promise<ProjectMilestones>) {
     setError("")
     try {
-      show(await action())
+      setData(await action())
       onChanged()
+      return true
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
+      return false
     }
   }
 
   if (!data) return null
   const canEdit = data.canEdit
-  const own = data.milestones.filter((m) => m.own)
 
-  function move(m: ProjectMilestone, delta: number) {
-    const ids = own.map((x) => x.id)
-    const from = ids.indexOf(m.id)
-    const to = from + delta
-    if (to < 0 || to >= ids.length) return
-    ;[ids[from], ids[to]] = [ids[to], ids[from]]
-    void run(() => api.reorderProjectMilestones(projectId, ids))
+  function handleDragEnd(event: DragEndEvent) {
+    if (!data || !event.over || event.active.id === event.over.id) return
+    const ids = data.milestones.map((m) => m.id)
+    const reordered = arrayMove(data.milestones, ids.indexOf(Number(event.active.id)), ids.indexOf(Number(event.over.id)))
+    // Shown in the new order at once; the server's answer confirms it (or puts it back on error).
+    setData({ ...data, milestones: reordered })
+    void run(() => api.reorderProjectMilestones(projectId, reordered.map((m) => m.id))).then((ok) => {
+      if (!ok) void run(() => api.getProjectMilestones(projectId))
+    })
   }
 
   function add() {
@@ -63,100 +65,34 @@ function ProjectMilestonesCard({ projectId, onChanged }: { projectId: string; on
   }
 
   const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(language)
-  let position = 0
+  // The number a milestone has in the project's sequence; switched-off ones have none.
+  const numbers = new Map<number, number>()
+  data.milestones.filter((m) => !m.disabled).forEach((m, i) => numbers.set(m.id, i + 1))
 
   return (
     <div className={PANEL_CARD}>
       <SectionLabel>{t("projectMilestones.title")}</SectionLabel>
       <Hint>{data.enabled ? t("projectMilestones.hint") : t("projectMilestones.off")}</Hint>
 
-      <ul className="mt-3 flex flex-col gap-1.5">
-        {data.milestones.map((m) => {
-          if (!m.disabled) position += 1
-          const ownIndex = own.findIndex((x) => x.id === m.id)
-          return (
-            <li key={m.id} className={cn("flex items-center gap-2", m.disabled && "text-muted-foreground")}>
-              <span className="w-6 shrink-0 text-right text-sm tabular-nums">{m.disabled ? "–" : `${position}.`}</span>
-
-              {m.own && canEdit ? (
-                <Input
-                  className="min-w-0 flex-1"
-                  value={names[m.id] ?? ""}
-                  aria-label={t("projectMilestones.name")}
-                  onChange={(e) => setNames((n) => ({ ...n, [m.id]: e.target.value }))}
-                  onBlur={() => {
-                    const name = (names[m.id] ?? "").trim()
-                    if (name && name !== m.name) void run(() => api.renameProjectMilestone(projectId, m.id, name))
-                    else setNames((n) => ({ ...n, [m.id]: m.name }))
-                  }}
-                />
-              ) : (
-                <span className={cn("min-w-0 flex-1 truncate text-sm", m.disabled && "line-through")}>{m.name}</span>
-              )}
-              {m.own && <Badge variant="outline">{t("projectMilestones.own")}</Badge>}
-
-              {canEdit ? (
-                <Input
-                  type="date"
-                  className="w-36 shrink-0"
-                  disabled={m.disabled}
-                  value={m.dueDate ?? ""}
-                  aria-label={t("projectMilestones.dueDate", { name: m.name })}
-                  title={t("projectMilestones.dueDate", { name: m.name })}
-                  onChange={(e) => void run(() => api.updateProjectMilestone(projectId, m.id, { dueDate: e.target.value }))}
-                />
-              ) : (
-                m.dueDate && <span className="shrink-0 text-sm text-muted-foreground">{formatDate(m.dueDate)}</span>
-              )}
-
-              {canEdit &&
-                (m.own ? (
-                  <div className="flex shrink-0 items-center">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={ownIndex === 0}
-                      aria-label={t("projectMilestones.moveUp")}
-                      onClick={() => move(m, -1)}
-                    >
-                      <ArrowUp />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={ownIndex === own.length - 1}
-                      aria-label={t("projectMilestones.moveDown")}
-                      onClick={() => move(m, 1)}
-                    >
-                      <ArrowDown />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("projectMilestones.delete", { name: m.name })}
-                      title={t("projectMilestones.delete", { name: m.name })}
-                      onClick={() => run(() => api.deleteProjectMilestone(projectId, m.id))}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
-                ) : (
-                  <label className="flex w-[5.5rem] shrink-0 items-center gap-1.5 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={!m.disabled}
-                      onChange={(e) => run(() => api.updateProjectMilestone(projectId, m.id, { disabled: !e.target.checked }))}
-                    />
-                    {t("projectMilestones.inProject")}
-                  </label>
-                ))}
-            </li>
-          )
-        })}
-      </ul>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableContext items={data.milestones.map((m) => m.id)} strategy={verticalListSortingStrategy}>
+          <ul className="mt-3 flex flex-col gap-1.5">
+            {data.milestones.map((m) => (
+              <MilestoneRow
+                key={m.id}
+                milestone={m}
+                number={numbers.get(m.id)}
+                canEdit={canEdit}
+                formatDate={formatDate}
+                onRename={(name) => run(() => api.renameProjectMilestone(projectId, m.id, name))}
+                onDueDate={(dueDate) => run(() => api.updateProjectMilestone(projectId, m.id, { dueDate }))}
+                onToggle={(disabled) => run(() => api.updateProjectMilestone(projectId, m.id, { disabled }))}
+                onDelete={() => run(() => api.deleteProjectMilestone(projectId, m.id))}
+              />
+            ))}
+          </ul>
+        </SortableContext>
+      </DndContext>
 
       {canEdit ? (
         <div className="mt-3 flex items-center gap-2 border-t pt-3">
@@ -178,6 +114,111 @@ function ProjectMilestonesCard({ projectId, onChanged }: { projectId: string; on
       )}
       <FormError>{error}</FormError>
     </div>
+  )
+}
+
+function MilestoneRow({
+  milestone: m,
+  number,
+  canEdit,
+  formatDate,
+  onRename,
+  onDueDate,
+  onToggle,
+  onDelete,
+}: {
+  milestone: ProjectMilestone
+  number: number | undefined
+  canEdit: boolean
+  formatDate: (iso: string) => string
+  onRename: (name: string) => Promise<boolean>
+  onDueDate: (dueDate: string) => void
+  onToggle: (disabled: boolean) => void
+  onDelete: () => void
+}) {
+  const { t } = useLanguage()
+  const [name, setName] = useState(m.name)
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: m.id, disabled: !canEdit })
+
+  useEffect(() => setName(m.name), [m.name])
+
+  // Saved when the field is left, if it changed; an emptied field goes back.
+  function save() {
+    const trimmed = name.trim()
+    if (trimmed === m.name) return
+    if (trimmed === "") {
+      setName(m.name)
+      return
+    }
+    void onRename(trimmed)
+  }
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn("flex items-center gap-2", m.disabled && "text-muted-foreground", isDragging && "relative z-10 opacity-60")}
+    >
+      {canEdit && (
+        <span
+          {...attributes}
+          {...listeners}
+          className="cursor-grab touch-none text-muted-foreground/50 hover:text-muted-foreground active:cursor-grabbing"
+          aria-label={t("projectMilestones.dragAria")}
+        >
+          <GripVertical className="size-4" />
+        </span>
+      )}
+      <span className="w-6 shrink-0 text-right text-sm tabular-nums">{number ? `${number}.` : "–"}</span>
+
+      {m.own && canEdit ? (
+        <Input
+          className="min-w-0 flex-1"
+          value={name}
+          aria-label={t("projectMilestones.name")}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        />
+      ) : (
+        <span className={cn("min-w-0 flex-1 truncate text-sm", m.disabled && "line-through")}>{m.name}</span>
+      )}
+      {m.own && <Badge variant="outline">{t("projectMilestones.own")}</Badge>}
+
+      {canEdit ? (
+        <Input
+          type="date"
+          className="w-36 shrink-0"
+          disabled={m.disabled}
+          value={m.dueDate ?? ""}
+          aria-label={t("projectMilestones.dueDate", { name: m.name })}
+          title={t("projectMilestones.dueDate", { name: m.name })}
+          onChange={(e) => onDueDate(e.target.value)}
+        />
+      ) : (
+        m.dueDate && <span className="shrink-0 text-sm text-muted-foreground">{formatDate(m.dueDate)}</span>
+      )}
+
+      {canEdit &&
+        (m.own ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="w-[5.5rem] shrink-0 justify-end"
+            aria-label={t("projectMilestones.delete", { name: m.name })}
+            title={t("projectMilestones.delete", { name: m.name })}
+            onClick={onDelete}
+          >
+            <Trash2 />
+          </Button>
+        ) : (
+          <label className="flex w-[5.5rem] shrink-0 items-center gap-1.5 text-sm">
+            <input type="checkbox" checked={!m.disabled} onChange={(e) => onToggle(!e.target.checked)} />
+            {t("projectMilestones.inProject")}
+          </label>
+        ))}
+    </li>
   )
 }
 

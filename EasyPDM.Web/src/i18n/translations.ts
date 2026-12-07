@@ -7,7 +7,8 @@
 // (patrz use-language.ts). Używane tam, gdzie tekst zawiera dynamiczną wartość (liczbę, nazwę…).
 const pl = {
   "projectMilestones.title": "Kamienie milowe projektu",
-  "projectMilestones.hint": "Etapy z Ustawień, które obowiązują w tym projekcie, i jego własne etapy. Na tej liście złożenia projektu raportują postęp w „Mojej pracy”. Termin jest opcjonalny.",
+  "projectMilestones.hint": "Etapy z Ustawień, które obowiązują w tym projekcie, i jego własne etapy, w kolejności projektu — przeciągnij za uchwyt, żeby ją zmienić; własny etap może stanąć między etapami z Ustawień. Na tej liście złożenia projektu raportują postęp w „Mojej pracy”. Termin jest opcjonalny.",
+  "projectMilestones.dragAria": "Przeciągnij etap za uchwyt",
   "projectMilestones.off": "Kamienie milowe są wyłączone w Ustawieniach — złożenia raportują jeden procent postępu. Lista zostaje na czas, gdy zostaną włączone.",
   "projectMilestones.own": "własny",
   "projectMilestones.name": "Nazwa etapu",
@@ -16,8 +17,6 @@ const pl = {
   "projectMilestones.newPlaceholder": "Nowy etap tego projektu",
   "projectMilestones.add": "Dodaj",
   "projectMilestones.delete": "Usuń etap {name}",
-  "projectMilestones.moveUp": "Przesuń wyżej",
-  "projectMilestones.moveDown": "Przesuń niżej",
   "projectMilestones.readOnly": "Listę zmienia kierownik projektu albo administrator.",
   "projectProgress.title": "Postęp złożeń",
   "projectProgress.milestonesHint": "Każdy etap w całym projekcie: średnia ze złożeń, których dotyczy, i ile z nich ma go ukończonego i zaakceptowanego.",
@@ -1122,7 +1121,8 @@ type TranslationKey = keyof typeof pl
 
 const en: Record<TranslationKey, string> = {
   "projectMilestones.title": "Project milestones",
-  "projectMilestones.hint": "The milestones from Settings that apply in this project, and its own. The project's assemblies report progress on this list in My work. A due date is optional.",
+  "projectMilestones.hint": "The milestones from Settings that apply in this project, and its own, in the project's order — drag by the handle to change it; an own milestone can go between those from Settings. The project's assemblies report progress on this list in My work. A due date is optional.",
+  "projectMilestones.dragAria": "Drag a milestone by its handle",
   "projectMilestones.off": "Milestones are off in Settings — assemblies report one percentage. The list stays for when they are switched on.",
   "projectMilestones.own": "own",
   "projectMilestones.name": "Milestone name",
@@ -1131,8 +1131,6 @@ const en: Record<TranslationKey, string> = {
   "projectMilestones.newPlaceholder": "New milestone of this project",
   "projectMilestones.add": "Add",
   "projectMilestones.delete": "Delete milestone {name}",
-  "projectMilestones.moveUp": "Move up",
-  "projectMilestones.moveDown": "Move down",
   "projectMilestones.readOnly": "The project's lead or an administrator changes the list.",
   "projectProgress.title": "Assembly progress",
   "projectProgress.milestonesHint": "Each milestone across the project: the mean over the assemblies it applies to, and how many of them have it done and accepted.",
@@ -2232,7 +2230,8 @@ const en: Record<TranslationKey, string> = {
 
 const de: Record<TranslationKey, string> = {
   "projectMilestones.title": "Meilensteine des Projekts",
-  "projectMilestones.hint": "Die Meilensteine aus den Einstellungen, die in diesem Projekt gelten, und seine eigenen. Auf dieser Liste melden die Baugruppen des Projekts in „Meine Arbeit“ ihren Fortschritt. Ein Termin ist optional.",
+  "projectMilestones.hint": "Die Meilensteine aus den Einstellungen, die in diesem Projekt gelten, und seine eigenen, in der Reihenfolge des Projekts — zum Ändern am Griff ziehen; ein eigener Meilenstein kann zwischen denen aus den Einstellungen stehen. Auf dieser Liste melden die Baugruppen des Projekts in „Meine Arbeit“ ihren Fortschritt. Ein Termin ist optional.",
+  "projectMilestones.dragAria": "Meilenstein am Griff ziehen",
   "projectMilestones.off": "Meilensteine sind in den Einstellungen ausgeschaltet — Baugruppen melden einen Prozentwert. Die Liste bleibt für den Fall, dass sie eingeschaltet werden.",
   "projectMilestones.own": "eigener",
   "projectMilestones.name": "Name des Meilensteins",
@@ -2241,8 +2240,6 @@ const de: Record<TranslationKey, string> = {
   "projectMilestones.newPlaceholder": "Neuer Meilenstein dieses Projekts",
   "projectMilestones.add": "Hinzufügen",
   "projectMilestones.delete": "Meilenstein {name} löschen",
-  "projectMilestones.moveUp": "Nach oben",
-  "projectMilestones.moveDown": "Nach unten",
   "projectMilestones.readOnly": "Die Liste ändert der Projektleiter oder ein Administrator.",
   "projectProgress.title": "Fortschritt der Baugruppen",
   "projectProgress.milestonesHint": "Jeder Meilenstein im ganzen Projekt: der Mittelwert über die Baugruppen, für die er gilt, und wie viele ihn abgeschlossen und abgenommen haben.",

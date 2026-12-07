@@ -5,7 +5,7 @@ All notable changes to EasyPDM are documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Milestones per project.** The project view lists the project's milestones: the ones from Settings, any of which the project can switch off, and milestones of its own; each can have a due date. The project's assemblies report progress on this list in My work. The project's lead or an administrator changes it.
+- **Milestones per project.** The project view lists the project's milestones: the ones from Settings, any of which the project can switch off, and milestones of its own, in an order dragged like BOM rows (an own milestone can go between those from Settings); each can have a due date. The project's assemblies report progress on this list in My work. The project's lead or an administrator changes it.
 - **The project's progress at a glance.** Below the milestones, every milestone across the project — mean progress, how many assemblies have it done and accepted, and whether it is overdue — then every assembly with its milestones, a sub-assembly below the assembly it is used in.
 
 ## [26.12.7]

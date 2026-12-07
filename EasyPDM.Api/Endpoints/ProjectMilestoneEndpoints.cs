@@ -1,8 +1,8 @@
 using Npgsql;
 
-// Milestones per project (migration 090). A project's list is the company's milestones
-// (Settings -> Milestones) it has not switched off, followed by milestones of its own; any of them
-// can have a due date. That list is what the project's assemblies report progress on in My work,
+// Milestones per project (migrations 090, 091). A project's list is the company's milestones
+// (Settings -> Milestones) it has not switched off and milestones of its own, in an order the
+// project can drag (own ones between the company's); any of them can have a due date. That list is what the project's assemblies report progress on in My work,
 // and what the project view sums up: per milestone across the project's assemblies, and per
 // assembly with its sub-assemblies below it. The project's lead or an administrator changes the
 // list; everyone with access to the project sees it.
@@ -10,14 +10,16 @@ static class ProjectMilestones
 {
     public sealed record Item(int Id, Dictionary<int, string> Names, bool Own, bool Disabled, DateOnly? DueDate);
 
-    // Every milestone of the project, switched-off ones included: the company's in their order,
-    // then the project's own in theirs.
+    // Every milestone of the project, switched-off ones included, in the project's order: the one
+    // it was dragged into (migration 091), else the company's in their order, then the project's
+    // own in theirs. A milestone without a position in a reordered project comes last.
     public static async Task<List<Item>> AllAsync(NpgsqlConnection conn, Guid projectId)
     {
         var list = new List<Item>();
         var byId = new Dictionary<int, Item>();
+        var positions = new Dictionary<int, int>();
         await using var cmd = new NpgsqlCommand("""
-            SELECT m.id, m.project_id IS NOT NULL, COALESCE(pm.disabled, false), pm.due_date, t.language_id, t.name
+            SELECT m.id, m.project_id IS NOT NULL, COALESCE(pm.disabled, false), pm.due_date, t.language_id, t.name, pm.position
             FROM milestones m
             LEFT JOIN project_milestones pm ON pm.milestone_id = m.id AND pm.project_id = @p
             LEFT JOIN milestone_texts t ON t.milestone_id = m.id
@@ -34,10 +36,12 @@ static class ProjectMilestones
                 byId[id] = item = new Item(id, [], reader.GetBoolean(1), reader.GetBoolean(2),
                     reader.IsDBNull(3) ? null : reader.GetFieldValue<DateOnly>(3));
                 list.Add(item);
+                if (!reader.IsDBNull(6)) positions[id] = reader.GetInt32(6);
             }
             if (!reader.IsDBNull(4)) item.Names[reader.GetInt32(4)] = reader.GetString(5);
         }
-        return list;
+        // Stable: equal keys (no position) keep the default order.
+        return list.OrderBy(m => positions.TryGetValue(m.Id, out var p) ? p : int.MaxValue).ToList();
     }
 
     // The milestones the project's assemblies work through: those not switched off.
@@ -120,6 +124,18 @@ static class ProjectMilestoneEndpoints
                 id = (int)(await cmd.ExecuteScalarAsync())!;
             }
             await MilestoneEndpoints.WriteNamesAsync(conn, tx, id, new() { [await MainLanguageAsync(conn, tx, projectId)] = name });
+            // In a project with its own order the new milestone goes last of it, as it does in
+            // the default order.
+            await using (var cmd = new NpgsqlCommand("""
+                INSERT INTO project_milestones (project_id, milestone_id, position)
+                SELECT @p, @m, MAX(position) + 1 FROM project_milestones WHERE project_id = @p
+                HAVING MAX(position) IS NOT NULL;
+                """, conn, tx))
+            {
+                cmd.Parameters.AddWithValue("p", projectId);
+                cmd.Parameters.AddWithValue("m", id);
+                await cmd.ExecuteNonQueryAsync();
+            }
             await tx.CommitAsync();
             return Results.Ok(await ReadAsync(conn, ctx, projectId));
         });
@@ -210,28 +226,27 @@ static class ProjectMilestoneEndpoints
             return Results.Ok(await ReadAsync(conn, ctx, projectId));
         });
 
-        // PUT /api/projects/{id}/milestones/order   body: { ids } -- the project's own, in the new order
+        // PUT /api/projects/{id}/milestones/order   body: { ids } -- every milestone of the project
+        // (the company's, switched off or not, and its own), in the new order
         app.MapPut("/api/projects/{projectId:guid}/milestones/order", async (Guid projectId, HttpContext ctx, MilestoneOrderRequest body) =>
         {
             var ids = body.Ids ?? [];
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
             if (await EditRefusalAsync(conn, ctx, projectId) is { } refused) return refused;
-            await using var tx = await conn.BeginTransactionAsync();
-            var existing = new HashSet<int>();
-            await using (var cmd = new NpgsqlCommand("SELECT id FROM milestones WHERE project_id = @p;", conn, tx))
-            {
-                cmd.Parameters.AddWithValue("p", projectId);
-                await using var reader = await cmd.ExecuteReaderAsync();
-                while (await reader.ReadAsync()) existing.Add(reader.GetInt32(0));
-            }
+            var existing = (await ProjectMilestones.AllAsync(conn, projectId)).Select(m => m.Id).ToHashSet();
             if (ids.Length != existing.Count || !ids.ToHashSet().SetEquals(existing))
-                return Results.BadRequest("Give every milestone of the project's own exactly once.");
+                return Results.BadRequest("Give every milestone of the project exactly once.");
+            await using var tx = await conn.BeginTransactionAsync();
             for (var i = 0; i < ids.Length; i++)
             {
-                await using var cmd = new NpgsqlCommand("UPDATE milestones SET position = @pos WHERE id = @id;", conn, tx);
+                await using var cmd = new NpgsqlCommand("""
+                    INSERT INTO project_milestones (project_id, milestone_id, position) VALUES (@p, @m, @pos)
+                    ON CONFLICT (project_id, milestone_id) DO UPDATE SET position = @pos;
+                    """, conn, tx);
+                cmd.Parameters.AddWithValue("p", projectId);
+                cmd.Parameters.AddWithValue("m", ids[i]);
                 cmd.Parameters.AddWithValue("pos", i + 1);
-                cmd.Parameters.AddWithValue("id", ids[i]);
                 await cmd.ExecuteNonQueryAsync();
             }
             await tx.CommitAsync();
