@@ -4,6 +4,16 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.8]
+
+**In short:** milestones per project — the ones from Settings that a project keeps, its own in between, due dates and a switch to turn them off for one project — with the project's progress at a glance and an assembly's milestones in its panel.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images; the database is updated on start. Every project starts with the milestones from Settings, all on and in their order, so nothing changes until a project's lead or an administrator edits its list.
+
+![The project view: the project's milestones with due dates, and the progress of its assemblies](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/using-project-milestones.png)
+
+![An assembly's milestones and My work entries in its panel](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/using-assembly-milestones.png)
+
 ### Added
 - **Milestones per project.** The project view lists the project's milestones: the ones from Settings, any of which the project can switch off, and milestones of its own, in an order dragged like BOM rows (an own milestone can go between those from Settings); each can have a due date. The project's assemblies report progress on this list in My work. The project's lead or an administrator changes it.
 - **Milestones on or off per project.** A switch at the top of the project's milestones turns them off for one project: its assemblies then report one percentage in My work and the project's progress summary is hidden, while other projects keep their milestones. They apply only when on both there and in Settings.
