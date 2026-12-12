@@ -46,9 +46,11 @@ konstruieren.
 
 1. **Den Server einmal installieren**, auf einem beliebigen Rechner in der Firma, der
    eingeschaltet bleibt:
-   - **Windows** — `EasyPDM_Windows_v<Version>.exe` aus der
+   - **Windows** — zuerst [PostgreSQL](https://www.postgresql.org/download/windows/)
+     installieren (Version 18 empfohlen), dann `EasyPDM_Windows_v<Version>.exe` aus der
      [neuesten Version](https://github.com/pawelcel/EasyPDM/releases/latest) ausführen; der
-     Assistent erledigt den Rest.
+     Assistent fragt einmal nach dem `postgres`-Passwort und legt die eigene Datenbank von
+     EasyPDM an.
    - **Docker** —
      ```bash
      git clone https://github.com/pawelcel/EasyPDM.git && cd EasyPDM && ./install-easypdm-docker.sh

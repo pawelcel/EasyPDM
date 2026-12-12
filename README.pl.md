@@ -44,9 +44,10 @@ tego, w czym projektujesz.
 ## Szybki start
 
 1. **Zainstaluj serwer raz**, na dowolnym komputerze w firmie, który zostaje włączony:
-   - **Windows** — uruchom `EasyPDM_Windows_v<wersja>.exe` z
+   - **Windows** — najpierw zainstaluj [PostgreSQL](https://www.postgresql.org/download/windows/)
+     (zalecana wersja 18), potem uruchom `EasyPDM_Windows_v<wersja>.exe` z
      [najnowszego wydania](https://github.com/pawelcel/EasyPDM/releases/latest); kreator
-     zrobi resztę.
+     raz zapyta o hasło `postgres` i założy własną bazę EasyPDM.
    - **Docker** —
      ```bash
      git clone https://github.com/pawelcel/EasyPDM.git && cd EasyPDM && ./install-easypdm-docker.sh

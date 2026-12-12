@@ -43,9 +43,10 @@ Everything else — the browser app, catalogs, BOM — is the same whatever you 
 ## Quick start
 
 1. **Install the server once**, on any computer in the company that stays on:
-   - **Windows** — run `EasyPDM_Windows_v<version>.exe` from the
-     [latest release](https://github.com/pawelcel/EasyPDM/releases/latest); the wizard does
-     the rest.
+   - **Windows** — install [PostgreSQL](https://www.postgresql.org/download/windows/)
+     first (version 18 recommended), then run `EasyPDM_Windows_v<version>.exe` from the
+     [latest release](https://github.com/pawelcel/EasyPDM/releases/latest); the wizard asks
+     once for the `postgres` password and creates EasyPDM's own database.
    - **Docker** —
      ```bash
      git clone https://github.com/pawelcel/EasyPDM.git && cd EasyPDM && ./install-easypdm-docker.sh
