@@ -13,7 +13,8 @@ auf dem Netzlaufwerk und der Frage „welche Version ist die aktuelle?“.
 
 **[⬇ Neueste Version herunterladen](https://github.com/pawelcel/EasyPDM/releases/latest)** ·
 **[Live-Demo ausprobieren](https://easypdmdemo.celmer.info/)** (Anmeldung `admin` / `admin`, täglich zurückgesetzt) ·
-**[Videos ansehen](https://www.youtube.com/playlist?list=PLe2vSF7-ieUA)** (auf Englisch)
+**[Videos ansehen](https://www.youtube.com/playlist?list=PLe2vSF7-ieUA)** (auf Englisch) ·
+**[Website](https://easypdm.celmer.info/)**
 
 ## Warum EasyPDM
 

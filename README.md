@@ -13,7 +13,8 @@ drive and "which version is the current one?".
 
 **[⬇ Download the latest release](https://github.com/pawelcel/EasyPDM/releases/latest)** ·
 **[Try the live demo](https://easypdmdemo.celmer.info/)** (log in as `admin` / `admin`, reset daily) ·
-**[Watch the videos](https://www.youtube.com/playlist?list=PLe2vSF7-ieUA)**
+**[Watch the videos](https://www.youtube.com/playlist?list=PLe2vSF7-ieUA)** ·
+**[Website](https://easypdm.celmer.info/)**
 
 ## Why EasyPDM
 
