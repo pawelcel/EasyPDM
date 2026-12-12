@@ -152,3 +152,11 @@ a.video-card:hover { border-color: rgba(255, 0, 51, 0.6); }
 /* a wide, short picture (the history card) reads only at full width: text above, picture below */
 .feature.wide { grid-template-columns: 1fr; gap: 18px; }
 .feature.wide .text { max-width: 70ch; }
+
+/* "Other installation options": a link-like button beside the download */
+.cta { align-items: center; column-gap: 20px; }
+.cta + .cta { margin-top: 4px; }
+.btn.ghost { background: transparent; border: 0; color: var(--accent); padding: 4px 0; font-weight: 600; }
+.btn.ghost:hover { text-decoration: underline; transform: none; }
+/* the section a hero link jumps to sits below the sticky header, not under it */
+section[id] { scroll-margin-top: 70px; }
