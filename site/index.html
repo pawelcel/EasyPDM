@@ -13,6 +13,10 @@
   <meta property="og:image" content="https://easypdm.celmer.info/images/hero-item.png">
   <meta property="og:url" content="https://easypdm.celmer.info/">
   <link rel="canonical" href="https://easypdm.celmer.info/">
+  <link rel="alternate" hreflang="en" href="https://easypdm.celmer.info/">
+  <link rel="alternate" hreflang="pl" href="https://easypdm.celmer.info/pl/">
+  <link rel="alternate" hreflang="de" href="https://easypdm.celmer.info/de/">
+  <link rel="alternate" hreflang="x-default" href="https://easypdm.celmer.info/">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -27,6 +31,11 @@
         <a href="#faq">FAQ</a>
         <a href="https://github.com/pawelcel/EasyPDM">GitHub</a>
       </nav>
+      <div class="lang" aria-label="Language">
+        <a href="./" lang="en" hreflang="en" aria-current="page">EN</a>
+        <a href="pl/" lang="pl" hreflang="pl">PL</a>
+        <a href="de/" lang="de" hreflang="de">DE</a>
+      </div>
     </div>
   </header>
 
@@ -50,7 +59,7 @@
             <a class="btn" href="https://easypdmdemo.celmer.info/">Try the live demo</a>
             <a class="btn video" href="https://www.youtube.com/playlist?list=PLe2vSF7-ieUA"><svg class="yt" viewBox="0 0 28 20" width="22" height="16" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0033"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg> Watch the videos</a>
           </div>
-          <p class="small"><span id="version">Latest release on GitHub</span> · Windows, Linux or Docker ·
+          <p class="small"><span id="version" data-prefix="Version">Latest release on GitHub</span> · Windows, Linux or Docker ·
             open source (MIT), no subscription.
             Demo login <code>admin</code> / <code>admin</code>, reset daily; the first visit may take
             a minute while it wakes up.</p>

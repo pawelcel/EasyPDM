@@ -29,8 +29,10 @@
     var box = document.createElement("div");
     box.className = "lightbox";
     box.setAttribute("role", "dialog");
-    box.setAttribute("aria-label", "Screenshot");
-    box.innerHTML = "<button aria-label=\"Close\">×</button>";
+    var lang = (root.getAttribute("lang") || "en").slice(0, 2);
+    var words = { en: ["Screenshot", "Close"], pl: ["Zrzut ekranu", "Zamknij"], de: ["Screenshot", "Schließen"] }[lang] || ["Screenshot", "Close"];
+    box.setAttribute("aria-label", words[0]);
+    box.innerHTML = "<button aria-label=\"" + words[1] + "\">×</button>";
     document.body.appendChild(box);
     var big = document.createElement("img");  // added on the first click: an empty <img> would sit in the page meanwhile
     big.alt = "";

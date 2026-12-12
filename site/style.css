@@ -93,7 +93,7 @@ a.card:hover { text-decoration: none; border-color: #3a414c; }
 /* footer */
 footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--dim); font-size: 0.92rem; }
 .foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.foot span { display: flex; align-items: center; gap: 8px; }
+.foot span { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 @media (max-width: 900px) {
   .hero-grid, .feature { grid-template-columns: 1fr; gap: 28px; }
@@ -160,3 +160,19 @@ a.video-card:hover { border-color: rgba(255, 0, 51, 0.6); }
 .btn.ghost:hover { text-decoration: underline; transform: none; }
 /* the section a hero link jumps to sits below the sticky header, not under it */
 section[id] { scroll-margin-top: 70px; }
+
+/* language switcher: always visible, also on phones where the section links are hidden */
+.top-row { gap: 20px; }
+nav { margin-left: auto; }
+.lang { display: flex; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+.lang a { color: var(--dim); font-size: 0.82rem; font-weight: 600; padding: 3px 8px; border-radius: 6px; }
+.lang a:hover { color: var(--text); text-decoration: none; }
+.lang a[aria-current="page"] { background: #232831; color: var(--text); }
+@media (max-width: 520px) {
+  nav { display: none; }            /* GitHub stays in the footer; the language switcher needs the room */
+  .lang { margin-left: auto; }
+}
+
+/* long compound words (German "Konstruktionsteams") break by the page language's rules
+   instead of running off a phone screen */
+h1, h2, h3 { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }

@@ -11,7 +11,8 @@
       if (!release) return;
       var exe = (release.assets || []).find(function (a) { return /_Windows_v.*\.exe$/.test(a.name); });
       if (exe) button.href = exe.browser_download_url;
-      if (release.tag_name) version.textContent = "Version " + release.tag_name.replace(/^v/, "");
+      // The word comes from the page (data-prefix), so each language version says it in its own.
+      if (release.tag_name) version.textContent = (version.getAttribute("data-prefix") || "Version") + " " + release.tag_name.replace(/^v/, "");
     })
     .catch(function () { /* keep the release page link */ });
 })();

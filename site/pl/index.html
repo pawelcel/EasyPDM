@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="pl" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EasyPDM — darmowy PDM na własnym serwerze dla małych biur konstrukcyjnych</title>
+  <meta name="description" content="EasyPDM to darmowy PDM open source dla małych biur konstrukcyjnych: numery części, rewizje, blokady, BOM ze złożeń CAD i tabliczki rysunkowe wypełniane z PDM. Działa z SolidWorks, FreeCAD i SolidCraft, na Twoim własnym serwerze.">
+  <link rel="icon" href="../images/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="../images/favicon-32x32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
+  <meta property="og:title" content="EasyPDM — darmowy PDM na własnym serwerze dla małych biur konstrukcyjnych">
+  <meta property="og:description" content="Numery części, rewizje, BOM i tabliczki rysunkowe prosto z SolidWorks, FreeCAD i SolidCraft. Open source, na własnym serwerze.">
+  <meta property="og:image" content="https://easypdm.celmer.info/images/hero-item.png">
+  <meta property="og:url" content="https://easypdm.celmer.info/pl/">
+  <link rel="canonical" href="https://easypdm.celmer.info/pl/">
+  <link rel="alternate" hreflang="en" href="https://easypdm.celmer.info/">
+  <link rel="alternate" hreflang="pl" href="https://easypdm.celmer.info/pl/">
+  <link rel="alternate" hreflang="de" href="https://easypdm.celmer.info/de/">
+  <link rel="alternate" hreflang="x-default" href="https://easypdm.celmer.info/">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="#"><img src="../images/logo.svg" alt="" width="28" height="28"> EasyPDM</a>
+      <nav>
+        <a href="#features">Funkcje</a>
+        <a href="#cad">CAD</a>
+        <a href="#install">Instalacja</a>
+        <a href="https://www.youtube.com/playlist?list=PLe2vSF7-ieUA">Filmy</a>
+        <a href="#faq">Pytania</a>
+        <a href="https://github.com/pawelcel/EasyPDM">GitHub</a>
+      </nav>
+      <div class="lang" aria-label="Język">
+        <a href="../" lang="en" hreflang="en">EN</a>
+        <a href="./" lang="pl" hreflang="pl" aria-current="page">PL</a>
+        <a href="../de/" lang="de" hreflang="de">DE</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <h1>Darmowy PDM dla małych biur konstrukcyjnych</h1>
+          <p class="lead">Numery części, rewizje, statusy, gotowe zestawienie BOM i tabliczki rysunkowe,
+            które wypełniają się same. Wysyłanie i pobieranie prosto z SolidWorks, FreeCAD i SolidCraft.</p>
+          <p class="rename" aria-label="Bałagan w nazwach plików na wspólnym dysku zamienia się w jedną nazwę nadaną przez PDM">
+            <span class="old" id="old-name">bracket_v3_FINAL_FOR_REAL.SLDPRT</span>
+            <span class="arrow">→</span>
+            <span class="new" id="new-name">7(Bracket).A.SLDPRT</span>
+          </p>
+          <div class="cta">
+            <a class="btn primary" id="dl-windows" href="https://github.com/pawelcel/EasyPDM/releases/latest">Pobierz dla Windows</a>
+            <a class="btn ghost" href="#install">Inne sposoby instalacji <span aria-hidden="true">↓</span></a>
+          </div>
+          <div class="cta">
+            <a class="btn" href="https://easypdmdemo.celmer.info/">Wypróbuj demo</a>
+            <a class="btn video" href="https://www.youtube.com/playlist?list=PLe2vSF7-ieUA"><svg class="yt" viewBox="0 0 28 20" width="22" height="16" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0033"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg> Obejrzyj filmy</a>
+          </div>
+          <p class="small"><span id="version" data-prefix="Wersja">Najnowsze wydanie na GitHubie</span> · Windows, Linux lub Docker ·
+            open source (MIT), bez abonamentu.
+            Logowanie do demo: <code>admin</code> / <code>admin</code>, czyszczone codziennie; pierwsze
+            wejście może potrwać do minuty, zanim serwer się wybudzi.</p>
+        </div>
+        <figure class="shot hero-shot">
+          <img src="../images/hero-item.png" alt="EasyPDM w przeglądarce: drzewo złożenia projektu, element ze statusem, rewizją i blokadą oraz modelem 3D" width="1440" height="1000">
+        </figure>
+      </div>
+    </section>
+
+    <section class="why">
+      <div class="wrap cards">
+        <div class="card"><h3>Jeden numer, jedna historia</h3><p>Każda część i każde złożenie dostaje własny numer, rewizję i status, a historia pokazuje, kto co zmienił i kiedy.</p></div>
+        <div class="card"><h3>Prosto z programu CAD</h3><p>Jedno kliknięcie wysyła część albo całe złożenie, jedno kliknięcie pobiera je z powrotem ze wszystkimi komponentami.</p></div>
+        <div class="card"><h3>Nikt nikomu nie nadpisze pracy</h3><p>W pracy → sprawdzany → wydany, do tego blokady, więc dwie osoby nigdy nie edytują tej samej części.</p></div>
+        <div class="card"><h3>Twój, na Twoim komputerze</h3><p>Bez konta w chmurze i bez abonamentu. Pliki zostają na komputerze w Twojej firmie.</p></div>
+      </div>
+    </section>
+
+    <section id="features" class="features">
+      <div class="wrap">
+        <h2>Co potrafi</h2>
+
+        <div class="feature">
+          <div class="text">
+            <h3>BOM, którego nikt nie przepisuje</h3>
+            <p>Każde złożenie ma listę komponentów z ilościami, materiałem, obróbkami, producentem
+              i numerami zamówieniowymi, prosto ze złożenia CAD. Eksport do CSV, wybór kolumn
+              w Ustawieniach. Zawsze pokazuje stan bieżący: to PDM, nie ERP.</p>
+          </div>
+          <figure class="shot"><img src="../images/bom.png" alt="BOM złożenia z numerami, rewizjami, ilościami, materiałami i obróbkami" width="1440" height="1000" loading="lazy"></figure>
+        </div>
+
+        <div class="feature flip">
+          <div class="text">
+            <h3>Rysunki wypełniają się same</h3>
+            <p>Nazwa, numer rysunku, rewizja, materiał, masa, obróbki, logo firmy, kto narysował i kto
+              zatwierdził — wpisane do tabliczki z PDM. Rysunki złożeniowe dostają listę części
+              numerowaną jak odnośniki. Gotowe arkusze A3, A2 i A1 dla SolidWorks i FreeCAD.</p>
+          </div>
+          <figure class="shot light"><img src="../images/title-block.png" alt="Tabliczka rysunkowa SolidWorks wypełniona przez EasyPDM" width="1760" height="640" loading="lazy"></figure>
+        </div>
+
+        <div class="feature">
+          <div class="text">
+            <h3>Kamienie milowe i kto co robi</h3>
+            <p>Każdy projekt ma swoje kamienie milowe — uzgodnienia, model 3D, rysunki, dokumentację — z
+              terminami. Konstruktorzy zgłaszają postęp swoich złożeń w <em>Moich informacjach</em>; prowadzący
+              projekt akceptuje go albo zostawia uwagi, a projekt pokazuje, na jakim etapie jest każde złożenie.</p>
+          </div>
+          <figure class="shot"><img src="../images/milestones.png" alt="Kamienie milowe projektu z terminami i postępem każdego złożenia" width="1440" height="1000" loading="lazy"></figure>
+        </div>
+
+        <div class="feature wide">
+          <div class="text">
+            <h3>Wszystko zapisane</h3>
+            <p>Każda zmiana jest zapisana z tym, kto ją zrobił i kiedy — zawsze pod własnym nazwiskiem. Wydany
+              element zmienia się tylko przez nową rewizję z komentarzem. Usunięte elementy najpierw trafiają do kosza.</p>
+          </div>
+          <figure class="shot"><img src="../images/history.png" alt="Historia wydanej części: sprawdzenie, wydanie, rewizja B z komentarzem i kto wykonał każdy krok" width="1992" height="516" loading="lazy"></figure>
+        </div>
+
+        <ul class="more">
+          <li>Podgląd 3D w przeglądarce, wysyłany razem z każdym uploadem z CAD</li>
+          <li>Własne zasady numeracji: prefiksy, liczba cyfr, nazwa w nazwie pliku</li>
+          <li>Katalogi materiałów, obróbek i klientów</li>
+          <li>Nazwy elementów, obróbki i kamienie milowe tłumaczone na języki projektu</li>
+          <li>Użytkownicy, role i powiadomienia</li>
+          <li>Po polsku, angielsku i niemiecku</li>
+          <li>Kopie zapasowe według harmonogramu, przywracane z Ustawień</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="cad" class="cad">
+      <div class="wrap">
+        <h2>Działa z Twoim CAD</h2>
+        <p class="lead">Aplikacja w przeglądarce, katalogi i BOM są takie same, niezależnie od programu. Każdy program CAD ma własny dodatek.</p>
+        <div class="cad-grid">
+          <a class="card cad-card" href="https://github.com/pawelcel/EasyPDM-SolidWorks-Addon">
+            <h3>SolidWorks</h3>
+            <img src="../images/solidworks-ribbon.png" alt="Karta EasyPDM w SolidWorks" loading="lazy">
+            <p>Dodatek z kartą EasyPDM, panelem dokumentu i arkuszami rysunkowymi.</p>
+          </a>
+          <a class="card cad-card" href="https://github.com/pawelcel/EasyPDM-FreeCAD-Addon">
+            <h3>FreeCAD</h3>
+            <img src="../images/freecad-toolbar.png" alt="Pasek narzędzi EasyPDM w FreeCAD" loading="lazy">
+            <p>Środowisko pracy instalowane przez Addon Manager, z panelem dokumentu i arkuszami rysunkowymi.</p>
+          </a>
+          <a class="card cad-card" href="https://github.com/pawelcel/EasyPDM-SolidCraft-Addon">
+            <h3>SolidCraft</h3>
+            <img src="../images/solidcraft-ribbon.png" alt="Polecenia EasyPDM na wstążce SolidCraft" loading="lazy" style="object-position: right top">
+            <p>Plugin i mały program towarzyszący.</p>
+          </a>
+        </div>
+        <p class="small">Autodesk Inventor: makra do wysyłania i pobierania, już nierozwijane.</p>
+      </div>
+    </section>
+
+    <section id="install" class="install">
+      <div class="wrap">
+        <h2>Instalacja</h2>
+        <p class="lead">Serwer instalujesz raz, na dowolnym komputerze w firmie, który zostaje włączony. Reszta zespołu po prostu otwiera jego adres w przeglądarce.</p>
+        <div class="cards three">
+          <div class="card">
+            <h3>Windows</h3>
+            <p>Najpierw zainstaluj <a href="https://www.postgresql.org/download/windows/">PostgreSQL</a> (zalecana wersja 18), potem uruchom <code>EasyPDM_Windows_v….exe</code> z <a href="https://github.com/pawelcel/EasyPDM/releases/latest">najnowszego wydania</a>. Kreator założy w nim własną bazę EasyPDM.</p>
+          </div>
+          <div class="card">
+            <h3>Docker</h3>
+            <pre><code>git clone https://github.com/pawelcel/EasyPDM.git
+cd EasyPDM && ./install-easypdm-docker.sh</code></pre>
+          </div>
+          <div class="card">
+            <h3>Linux</h3>
+            <p>Paczka <code>.tar.gz</code> z tego samego wydania — <a href="https://github.com/pawelcel/EasyPDM/wiki/Installation">krok po kroku w wiki</a> (po angielsku).</p>
+          </div>
+        </div>
+        <p>Potem otwórz <code>http://localhost:5000</code>, zaloguj się jako <code>admin</code> / <code>admin</code> i zmień hasło. Czeka na Ciebie przykładowy projekt.</p>
+      </div>
+    </section>
+
+    <section class="learn">
+      <div class="wrap cards three">
+        <a class="card" href="https://github.com/pawelcel/EasyPDM/wiki"><h3>Wiki</h3><p>Instalacja, codzienna praca i wszystkie ustawienia, ze zrzutami ekranu (po angielsku).</p></a>
+        <a class="card video-card" href="https://www.youtube.com/playlist?list=PLe2vSF7-ieUA"><h3><svg class="yt" viewBox="0 0 28 20" width="22" height="16" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0033"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg> Filmy na YouTube</h3><p>Dziesięć krótkich filmów: od tego, czym jest PDM, i instalacji po BOM, rysunki i akceptację klienta (po angielsku).</p><span class="watch">Obejrzyj playlistę →</span></a>
+        <a class="card" href="https://easypdmdemo.celmer.info/"><h3>Demo na żywo</h3><p>Przeklikaj przykładowy projekt. Zaloguj się jako <code>admin</code> / <code>admin</code>; dane są czyszczone codziennie.</p></a>
+      </div>
+    </section>
+
+    <section id="faq" class="faq">
+      <div class="wrap">
+        <h2>Pytania</h2>
+        <details><summary>Czy naprawdę jest darmowy?</summary><p>Tak. EasyPDM jest open source na licencji MIT: bez płatnej wersji, bez limitu użytkowników, bez abonamentu.</p></details>
+        <details><summary>Gdzie są moje pliki?</summary><p>Na komputerze, na którym go zainstalujesz. EasyPDM nie potrzebuje konta w chmurze i nigdzie niczego nie wysyła: dodatki CAD łączą się tylko z Twoim serwerem EasyPDM.</p></details>
+        <details><summary>Dla kogo to jest?</summary><p>Dla małych biur konstrukcyjnych i zespołów inżynierskich, które chcą mieć porządek w plikach CAD bez działu IT do jego obsługi.</p></details>
+        <details><summary>Czy nadaje nazwy plikom?</summary><p>Tak, celowo: EasyPDM nadaje każdemu plikowi numer i nazwę, żeby w całym zespole nazwy były jednolite. Sposób budowania nazwy ustawisz w Ustawieniach.</p></details>
+        <details><summary>Czy to ERP?</summary><p>Nie. Przechowuje dane konstrukcyjne — części, rewizje, BOM, rysunki — i pokazuje ich bieżący stan. Zamówienia, magazyn i planowanie zostają w Twoim ERP albo arkuszu.</p></details>
+        <details><summary>Gdzie zgłosić problem albo pomysł?</summary><p>W <a href="https://github.com/pawelcel/EasyPDM/issues">zgłoszeniach</a> albo <a href="https://github.com/pawelcel/EasyPDM/discussions">dyskusjach</a> na GitHubie.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <span><img src="../images/logo.svg" alt="" width="20" height="20"> EasyPDM · licencja MIT</span>
+      <span><a href="https://github.com/pawelcel/EasyPDM">GitHub</a> · <a href="https://github.com/pawelcel/EasyPDM/wiki">Wiki</a> · <a href="https://github.com/pawelcel/EasyPDM/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://buycoffee.to/easypdm">Wesprzyj projekt</a></span>
+    </div>
+  </footer>
+
+  <script src="../latest.js" defer></script>
+  <script src="../site.js" defer></script>
+</body>
+</html>
