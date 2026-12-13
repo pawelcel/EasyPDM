@@ -1,4 +1,4 @@
-<p align="center"><img src="EasyPDM.Web/public/favicon.svg" alt="EasyPDM logo" width="110"></p>
+<a href="https://easypdm.celmer.info/"><img src="site/images/banner-readme.png" alt="EasyPDM — a free PDM for small engineering teams: numbers, revisions, BOMs and title blocks straight from your CAD. SolidWorks, FreeCAD, SolidCraft. Free, open source." width="100%"></a>
 
 # EasyPDM — PDM System for CAD Files
 

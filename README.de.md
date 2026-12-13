@@ -1,4 +1,4 @@
-<p align="center"><img src="EasyPDM.Web/public/favicon.svg" alt="EasyPDM logo" width="110"></p>
+<a href="https://easypdm.celmer.info/de/"><img src="site/images/banner-readme.png" alt="EasyPDM — ein kostenloses PDM für kleine Konstruktionsteams: Nummern, Revisionen, Stücklisten und Schriftfelder direkt aus dem CAD. SolidWorks, FreeCAD, SolidCraft. Kostenlos, Open Source." width="100%"></a>
 
 # EasyPDM — PDM-System für CAD-Dateien
 
