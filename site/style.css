@@ -120,10 +120,6 @@ footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--dim); 
 /* screenshots open full size */
 .js .shot img { cursor: zoom-in; transition: transform 0.3s; }
 .js .shot:hover img { transform: scale(1.015); }
-.lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(5, 6, 8, 0.88); display: flex; align-items: center; justify-content: center; padding: 3vw; opacity: 0; pointer-events: none; transition: opacity 0.2s; cursor: zoom-out; }
-.lightbox.open { opacity: 1; pointer-events: auto; }
-.lightbox img { max-width: 100%; max-height: 100%; border-radius: 10px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); background: #fff; }
-.lightbox button { position: absolute; top: 14px; right: 20px; font-size: 2rem; line-height: 1; background: none; border: 0; color: #fff; cursor: pointer; }
 
 /* fade in on scroll */
 .anim .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s ease; }
@@ -173,3 +169,39 @@ nav { margin-left: auto; }
 /* long compound words (German "Konstruktionsteams") break by the page language's rules
    instead of running off a phone screen */
 h1, h2, h3 { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
+
+/* screenshot viewer: arrows, counter and caption; the backdrop closes it */
+.lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(5, 6, 8, 0.97); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 56px 72px; opacity: 0; pointer-events: none; transition: opacity 0.2s; cursor: zoom-out; }
+.lightbox.open { opacity: 1; pointer-events: auto; }
+.lb-figure { margin: 0; max-width: 100%; max-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; cursor: default; }
+.lb-figure img { max-width: 100%; max-height: calc(100vh - 150px); border-radius: 10px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); background: #fff; cursor: pointer; }
+.lightbox.single .lb-figure img { cursor: zoom-out; }
+.lb-caption { color: #c3c9d0; font-size: 0.95rem; text-align: center; max-width: 80ch; }
+.lightbox button { position: absolute; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); color: #fff; cursor: pointer; border-radius: 999px; line-height: 1; display: flex; align-items: center; justify-content: center; transition: background 0.2s; }
+.lightbox button:hover, .lightbox button:focus-visible { background: rgba(255, 255, 255, 0.2); }
+.lb-close { top: 14px; right: 18px; width: 42px; height: 42px; font-size: 1.7rem; }
+.lb-prev, .lb-next { top: 50%; transform: translateY(-50%); width: 48px; height: 48px; font-size: 2rem; padding-bottom: 4px; }
+.lb-prev { left: 14px; }
+.lb-next { right: 14px; }
+.lightbox.single .lb-prev, .lightbox.single .lb-next { display: none; }
+.lb-count { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); color: #c3c9d0; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+
+/* hero carousel: the screenshots cross-fade; only the first shows without JavaScript */
+.carousel { position: relative; }
+.carousel .slide { position: absolute; inset: 0; opacity: 0; transition: opacity 0.7s ease; }
+.carousel .slide.on { position: relative; opacity: 1; z-index: 1; }
+.no-js .carousel .slide:not(.on) { display: none; }
+@media (prefers-reduced-motion: reduce) { .carousel .slide { transition: none; } }
+.dots { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
+.dots button { width: 9px; height: 9px; padding: 0; border-radius: 999px; border: 0; background: #3a414c; cursor: pointer; transition: background 0.2s, width 0.25s; }
+.dots button:hover { background: #59626f; }
+.dots button[aria-current="true"] { background: var(--accent); width: 24px; }
+
+@media (max-width: 600px) {
+  .lightbox { padding: 56px 8px 64px; }
+  .lb-prev, .lb-next { top: auto; bottom: 10px; transform: none; }
+  .lb-prev { left: calc(50% - 60px); }
+  .lb-next { right: calc(50% - 60px); }
+}
+/* the full messy file name is wider than a 320 px phone: let it break rather than push the page sideways */
+.rename .old, .rename .new { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
