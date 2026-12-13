@@ -32,6 +32,12 @@ dysku sieciowym i pytaniem „która wersja jest aktualna?”.
 
 ## Współpracuje z Twoim CAD
 
+<p>
+<a href="https://github.com/pawelcel/EasyPDM-SolidWorks-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidWorks-Addon/main/docs/images/banner.png" alt="EasyPDM dla SolidWorks" width="32%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-FreeCAD-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-FreeCAD-Addon/main/docs/images/banner.png" alt="EasyPDM dla FreeCAD" width="32%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-SolidCraft-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidCraft-Addon/main/docs/images/banner.png" alt="EasyPDM dla SolidCraft" width="32%"></a>
+</p>
+
 | Program CAD | Co dostajesz |
 |---|---|
 | **SolidWorks** | Add-in z zakładką EasyPDM i panelem dokumentu, arkusze rysunkowe — [repozytorium](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon/wiki) |

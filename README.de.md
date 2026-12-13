@@ -33,6 +33,12 @@ auf dem Netzlaufwerk und der Frage „welche Version ist die aktuelle?“.
 
 ## Funktioniert mit Ihrem CAD
 
+<p>
+<a href="https://github.com/pawelcel/EasyPDM-SolidWorks-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidWorks-Addon/main/docs/images/banner.png" alt="EasyPDM für SolidWorks" width="32%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-FreeCAD-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-FreeCAD-Addon/main/docs/images/banner.png" alt="EasyPDM für FreeCAD" width="32%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-SolidCraft-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidCraft-Addon/main/docs/images/banner.png" alt="EasyPDM für SolidCraft" width="32%"></a>
+</p>
+
 | CAD-Programm | Was Sie bekommen |
 |---|---|
 | **SolidWorks** | Add-in mit EasyPDM-Registerkarte und Dokumentbereich, Zeichnungsblätter — [Repository](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon) · [Wiki](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon/wiki) |
