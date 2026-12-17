@@ -4,6 +4,12 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.17]
+
+**In short:** a security release — fixes from a review of EasyPDM and its add-ons; updating is recommended.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. Also update the FreeCAD add-on (26.12.17) and, when it is out, the SolidWorks macros: the server now strips paths from uploaded file names, and the add-ins check the names they download too.
+
 ### Security
 - **No redirect to another site after a CAD sign-in.** The address a CAD program opens the browser with could be bent to send the browser to any site (a tab or a backslash in the path, which browsers read as "//"), without any login — a link starting with your server's address could have led to a fake login page. Only paths on the server itself are followed now.
 - **Uploaded files keep only their own name.** A file name sent with a path (`..\..\Desktop\x.FCStd`) was stored as it came, and the FreeCAD and SolidWorks add-ins joined it to their download folder — a user of the server, or anyone between it and the add-in on plain HTTP, could have had a download written outside that folder. The server now keeps the last part of the name only; the add-ins check it themselves too, from their next releases.
