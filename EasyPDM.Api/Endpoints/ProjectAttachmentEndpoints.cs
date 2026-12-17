@@ -88,7 +88,7 @@ static class ProjectAttachmentEndpoints
             var attachmentId = Guid.NewGuid();
             var dir = Path.Combine(storage.Path, "project-attachments", projectId.ToString());
             Directory.CreateDirectory(dir);
-            var storedPath = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(file.FileName)}");
+            var storedPath = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(FilenameSanitizing.Leaf(file.FileName))}");
 
             await using (var stream = File.Create(storedPath))
                 await file.CopyToAsync(stream);
@@ -102,7 +102,7 @@ static class ProjectAttachmentEndpoints
                 await using var cmd = new NpgsqlCommand(insertSql, conn);
                 cmd.Parameters.AddWithValue("id", attachmentId);
                 cmd.Parameters.AddWithValue("projectId", projectId);
-                cmd.Parameters.AddWithValue("fileName", file.FileName);
+                cmd.Parameters.AddWithValue("fileName", FilenameSanitizing.Leaf(file.FileName));
                 cmd.Parameters.AddWithValue("filePath", storedPath);
                 cmd.Parameters.AddWithValue("size", file.Length);
                 cmd.Parameters.AddWithValue("role", (object?)role ?? DBNull.Value);
@@ -118,7 +118,7 @@ static class ProjectAttachmentEndpoints
             }
 
             return Results.Created($"/api/project-attachments/{attachmentId}",
-                new { id = attachmentId, fileName = file.FileName, role });
+                new { id = attachmentId, fileName = FilenameSanitizing.Leaf(file.FileName), role });
         });
 
         // GET /api/project-attachments/{id}/download

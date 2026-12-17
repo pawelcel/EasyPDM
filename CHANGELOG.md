@@ -4,6 +4,13 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Security
+- **No redirect to another site after a CAD sign-in.** The address a CAD program opens the browser with could be bent to send the browser to any site (a tab or a backslash in the path, which browsers read as "//"), without any login — a link starting with your server's address could have led to a fake login page. Only paths on the server itself are followed now.
+- **Uploaded files keep only their own name.** A file name sent with a path (`..\..\Desktop\x.FCStd`) was stored as it came, and the FreeCAD and SolidWorks add-ins joined it to their download folder — a user of the server, or anyone between it and the add-in on plain HTTP, could have had a download written outside that folder. The server now keeps the last part of the name only; the add-ins check it themselves too, from their next releases.
+- **A warning while the administrator still has the password "admin".** It shows on every page, with a button to change it: the lockout after failed logins does nothing against a password anyone can guess on the first try.
+- **A program's sign-in request says where it came from.** Approving a CAD program's sign-in now shows the address of the computer that asked, in red when it is not the computer approving it — the program's name is whatever the program sends, so it proves nothing.
+- **Build tools updated.** `npm audit` found 23 advisories (3 critical) in the tools that build the web app — none in what runs in the browser — and they are fixed; `shadcn`, a command-line tool, moved to the development dependencies. The workflows that publish the Docker images now pin the Docker actions to a commit instead of a tag, so a moved tag cannot run someone else's code with the right to push images.
+
 ## [26.12.8.1]
 
 **In short:** translating one item's name can now be passed on to its namesakes in the project, and an assembly nobody is assigned to no longer shows an empty "Progress" card.

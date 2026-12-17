@@ -307,6 +307,22 @@ function App() {
             view === "projects" || view === "database" ? "overflow-hidden" : "overflow-y-auto"
           )}
         >
+          {user?.defaultPassword && (
+            <div role="alert" className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm">
+              <span className="font-medium">{t("security.defaultPassword")}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setSettingsSection("users")
+                  setView("settings")
+                }}
+              >
+                {t("security.changePassword")}
+              </Button>
+            </div>
+          )}
+
           {view === "welcome" && <WelcomeView onNavigate={setView} />}
 
           {view === "projects" &&

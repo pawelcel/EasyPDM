@@ -16,4 +16,18 @@ static class FilenameSanitizing
     private static readonly Regex BadChars = new(@"[\\/:*?""<>|]", RegexOptions.Compiled);
 
     public static string Sanitize(string name) => BadChars.Replace(name, "_").Trim();
+
+    // The name of an uploaded file as it may be stored and handed back: the last path segment
+    // only, without control characters. The browser and the CAD add-ins send a bare name, but
+    // the multipart header is the client's to write, and ASP.NET passes it on as it came -- a
+    // name like "..\..\Desktop\x.FCStd" stored as is would come back to every add-in that
+    // downloads the attachment, and an add-in joining it to its folder would write outside it.
+    // The add-ins guard against that themselves too; this keeps such names out of the database.
+    public static string Leaf(string? name)
+    {
+        var raw = name ?? "";
+        var cut = Math.Max(raw.LastIndexOf('/'), raw.LastIndexOf('\\'));
+        var leaf = new string(raw[(cut + 1)..].Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return leaf is "" or "." or ".." ? "file" : leaf;
+    }
 }

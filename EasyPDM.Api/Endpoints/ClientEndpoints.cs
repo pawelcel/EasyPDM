@@ -617,7 +617,7 @@ static class ClientEndpoints
             var nodeId = Guid.NewGuid();
             var clientDir = Path.Combine(storage.Path, "clients", id.ToString());
             Directory.CreateDirectory(clientDir);
-            var extension = Path.GetExtension(file.FileName);
+            var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
             var storedPath = Path.Combine(clientDir, $"{nodeId}{extension}");
 
             await using (var stream = File.Create(storedPath))
@@ -643,7 +643,7 @@ static class ClientEndpoints
                 cmd.Parameters.AddWithValue("id", nodeId);
                 cmd.Parameters.AddWithValue("clientId", id);
                 cmd.Parameters.AddWithValue("parentId", (object?)parentId ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("name", file.FileName);
+                cmd.Parameters.AddWithValue("name", FilenameSanitizing.Leaf(file.FileName));
                 cmd.Parameters.AddWithValue("filePath", storedPath);
                 cmd.Parameters.AddWithValue("size", file.Length);
                 cmd.Parameters.AddWithValue("hash", hash);
@@ -883,7 +883,7 @@ static class ClientEndpoints
             var nodeId = Guid.NewGuid();
             var clientDir = Path.Combine(storage.Path, "clients", id.ToString());
             Directory.CreateDirectory(clientDir);
-            var extension = Path.GetExtension(file.FileName);
+            var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
             var storedPath = Path.Combine(clientDir, $"{nodeId}{extension}");
 
             await using (var stream = File.Create(storedPath))
@@ -910,7 +910,7 @@ static class ClientEndpoints
                 cmd.Parameters.AddWithValue("clientId", id);
                 cmd.Parameters.AddWithValue("name2Id", name2Id);
                 cmd.Parameters.AddWithValue("parentId", (object?)parentId ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("name", file.FileName);
+                cmd.Parameters.AddWithValue("name", FilenameSanitizing.Leaf(file.FileName));
                 cmd.Parameters.AddWithValue("filePath", storedPath);
                 cmd.Parameters.AddWithValue("size", file.Length);
                 cmd.Parameters.AddWithValue("hash", hash);

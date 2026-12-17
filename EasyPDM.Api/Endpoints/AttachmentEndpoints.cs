@@ -78,7 +78,7 @@ static class AttachmentEndpoints
 
             // The 3D view reads GLB only. An STL is turned into one below (StlToGlb.cs), for CAD
             // programs that can save STL but not glTF; anything else would be stored and never shown.
-            if (role == "mesh" && !IsGlb(file.FileName) && !StlToGlb.LooksLikeStl(file.FileName))
+            if (role == "mesh" && !IsGlb(FilenameSanitizing.Leaf(file.FileName)) && !StlToGlb.LooksLikeStl(FilenameSanitizing.Leaf(file.FileName)))
                 return Results.BadRequest("A 'mesh' attachment must be a .glb or .stl file.");
 
             // Which EasyPDM sheet a drawing PDF was exported from (sent by the CAD macros); the
@@ -111,8 +111,8 @@ static class AttachmentEndpoints
                 return ItemEndpoints.OwnerLockedForbidden();
 
             var attachmentId = Guid.NewGuid();
-            var storedFileName = file.FileName;
-            var extension = Path.GetExtension(file.FileName);
+            var storedFileName = FilenameSanitizing.Leaf(file.FileName);
+            var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
             var attachmentDir = Path.Combine(storage.Path, "attachments", itemId.ToString());
             Directory.CreateDirectory(attachmentDir);
             var storedPath = Path.Combine(attachmentDir, $"{attachmentId}{extension}");
@@ -123,14 +123,14 @@ static class AttachmentEndpoints
             }
 
             // An STL mesh becomes a GLB of the same name, stored and listed as .glb.
-            if (role == "mesh" && StlToGlb.LooksLikeStl(file.FileName))
+            if (role == "mesh" && StlToGlb.LooksLikeStl(FilenameSanitizing.Leaf(file.FileName)))
             {
                 var glb = StlToGlb.Convert(await File.ReadAllBytesAsync(storedPath));
                 File.Delete(storedPath);
                 if (glb is null)
                     return Results.BadRequest("The STL file holds no triangles that could be read.");
                 storedPath = Path.ChangeExtension(storedPath, ".glb");
-                storedFileName = Path.ChangeExtension(file.FileName, ".glb");
+                storedFileName = Path.ChangeExtension(FilenameSanitizing.Leaf(file.FileName), ".glb");
                 await File.WriteAllBytesAsync(storedPath, glb);
             }
 
@@ -169,7 +169,7 @@ static class AttachmentEndpoints
                 insertCmd.Parameters.AddWithValue("contentVersion", (object?)contentVersion ?? DBNull.Value);
                 await insertCmd.ExecuteNonQueryAsync();
                 if (role == "cad")
-                    await CadVersionEndpoints.RecordAsync(conn, itemId, attachmentId, file.FileName, contentVersion, hash, info.Value.RevisionNumber, user.Id);
+                    await CadVersionEndpoints.RecordAsync(conn, itemId, attachmentId, FilenameSanitizing.Leaf(file.FileName), contentVersion, hash, info.Value.RevisionNumber, user.Id);
             }
             catch
             {

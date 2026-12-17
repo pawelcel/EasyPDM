@@ -315,10 +315,32 @@ static class AuthEndpoints
 
         // GET /api/auth/me — middleware już zagwarantował, że jest zalogowany (inaczej 401
         // zanim ten handler w ogóle by się wykonał).
-        app.MapGet("/api/auth/me", (HttpContext ctx) =>
+        // defaultPassword: an administrator still signing in with the password "admin" the first
+        // start seeds (see EnsureDefaultAdminAsync) -- the app then says so on every page until it
+        // is changed. The lockout after failed attempts is no help against a password anyone can
+        // guess on the first try, and a server is sometimes reachable from outside the company.
+        // Checked only for administrators and only here, on loading the app, not on every request.
+        app.MapGet("/api/auth/me", async (HttpContext ctx) =>
         {
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
-            return Results.Ok(ToPublicUser(user));
+            var defaultPassword = false;
+            if (user.Role == "admin")
+            {
+                await using var conn = new NpgsqlConnection(connectionString);
+                await conn.OpenAsync();
+                await using var cmd = new NpgsqlCommand("SELECT password_hash FROM users WHERE id = @id;", conn);
+                cmd.Parameters.AddWithValue("id", user.Id);
+                if (await cmd.ExecuteScalarAsync() is string hash)
+                    defaultPassword = PasswordHasher.Verify("admin", hash);
+            }
+            return Results.Ok(new
+            {
+                id = user.Id,
+                username = user.Username,
+                displayName = user.DisplayName,
+                role = user.Role,
+                defaultPassword,
+            });
         });
 
         // GET /api/auth/browser-login?ticket=...&redirect=...   most bilet -> ciasteczko dla
@@ -469,11 +491,19 @@ static class AuthEndpoints
     // przeglądarki traktują wsteczny ukośnik jak "/", czyniąc go protocol-relative) oraz
     // wszystko z ":" w pierwszym segmencie (np. "/javascript:..."). Nieprawidłowa wartość
     // -> fail closed do "/", nie błąd — logowanie ma się udać, tylko bez kontynuacji.
-    private static string SanitizeRedirect(string? redirect)
+    // Only a path on this server. Browsers drop tabs and line breaks from a URL and read "\" as
+    // "/", so "/<tab>/evil.example" or "/\evil.example" would become "//evil.example", another
+    // site -- a redirect anyone could use to send people from this server's address to a fake
+    // login page. Such characters are refused anywhere in it, not only after the first "/". A
+    // space stays allowed: a CAD macro's deep link may carry a part name with one, and a space
+    // cannot turn the path into another host.
+    internal static string SanitizeRedirect(string? redirect)
     {
         if (string.IsNullOrEmpty(redirect) || redirect[0] != '/')
             return "/";
-        if (redirect.Length > 1 && (redirect[1] == '/' || redirect[1] == '\\'))
+        if (redirect.Any(c => char.IsControl(c) || c == '\\'))
+            return "/";
+        if (redirect.Length > 1 && redirect[1] == '/')
             return "/";
 
         var end = redirect.IndexOfAny(['/', '?'], 1);

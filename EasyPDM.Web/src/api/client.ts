@@ -273,7 +273,7 @@ export const api = {
   // rozstrzygnąć, do którego podpiąć plik, więc otworzyło przeglądarkę z listą do wyboru.
   getDeviceLogin: (code: string) =>
     fetch(`${BASE}/auth/device/${encodeURIComponent(code)}`).then((r) =>
-      handleResponse<{ userCode: string; client: string; createdAt: string }>(r)
+      handleResponse<{ userCode: string; client: string; createdAt: string; address: string | null; sameAddress: boolean }>(r)
     ),
 
   approveDeviceLogin: (code: string) =>

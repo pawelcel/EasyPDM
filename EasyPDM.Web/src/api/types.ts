@@ -13,6 +13,8 @@ export interface CurrentUser {
   username: string
   displayName: string
   role: UserRole
+  // An administrator still signing in with the seeded password "admin" (see GET /api/auth/me).
+  defaultPassword?: boolean
 }
 
 // Zwracane przez GET /api/users — konta zarządzane przez administratora.

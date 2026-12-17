@@ -21,7 +21,6 @@
     "lucide-react": "^1.28.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "shadcn": "^4.16.0",
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "^4.3.3",
     "three": "0.187.0",
@@ -34,6 +33,7 @@
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.0.4",
     "oxlint": "^1.75.0",
+    "shadcn": "^4.24.1",
     "typescript": "~6.0.2",
     "vite": "^8.2.0"
   }

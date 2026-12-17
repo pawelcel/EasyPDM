@@ -33,6 +33,10 @@ static class DeviceLoginEndpoints
         public required string UserCode { get; init; }
         public required string Client { get; init; }
         public required DateTime CreatedAt { get; init; }
+        // The address the request came from, shown when it is approved: the program's name above is
+        // whatever the requester sent, so it proves nothing, but a request started on someone
+        // else's computer comes from another address (a "device code" phishing link would).
+        public string? Address { get; init; }
         public string? Token { get; set; }
         public string? Username { get; set; }
         public string? DisplayName { get; set; }
@@ -59,12 +63,19 @@ static class DeviceLoginEndpoints
     private static string Normalize(string userCode) => userCode.Trim().ToUpperInvariant();
 
     // Paths that work without a login (the auth middleware in Program.cs exempts them).
+    private static string? Address(HttpContext ctx)
+    {
+        var ip = ctx.Connection.RemoteIpAddress;
+        if (ip is null) return null;
+        return (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip).ToString();
+    }
+
     public static bool IsAnonymous(PathString path) =>
         path.StartsWithSegments("/api/auth/device/start") || path.StartsWithSegments("/api/auth/device/token");
 
     public static void MapDeviceLoginEndpoints(this WebApplication app, string connectionString)
     {
-        app.MapPost("/api/auth/device/start", (DeviceStartRequest? body) =>
+        app.MapPost("/api/auth/device/start", (DeviceStartRequest? body, HttpContext ctx) =>
         {
             Sweep();
             if (ByUserCode.Count >= MaxPending)
@@ -80,6 +91,7 @@ static class DeviceLoginEndpoints
                     UserCode = NewUserCode(),
                     Client = client,
                     CreatedAt = DateTime.UtcNow,
+                    Address = Address(ctx),
                 };
             } while (!ByUserCode.TryAdd(r.UserCode, r));
             return Results.Ok(new
@@ -113,12 +125,21 @@ static class DeviceLoginEndpoints
             return Results.Ok(new { sessionToken = r.Token, username = r.Username, displayName = r.DisplayName });
         });
 
-        app.MapGet("/api/auth/device/{userCode}", (string userCode) =>
+        app.MapGet("/api/auth/device/{userCode}", (string userCode, HttpContext ctx) =>
         {
             Sweep();
             if (!ByUserCode.TryGetValue(Normalize(userCode), out var r) || r.Token is not null || r.Denied)
                 return Results.NotFound("This sign-in request has expired or was already answered.");
-            return Results.Ok(new { userCode = r.UserCode, client = r.Client, createdAt = r.CreatedAt });
+            var here = Address(ctx);
+            return Results.Ok(new
+            {
+                userCode = r.UserCode,
+                client = r.Client,
+                createdAt = r.CreatedAt,
+                address = r.Address,
+                // The CAD program normally runs on the computer whose browser approves it.
+                sameAddress = r.Address is not null && r.Address == here,
+            });
         });
 
         app.MapPost("/api/auth/device/{userCode}/approve", async (string userCode, HttpContext ctx) =>

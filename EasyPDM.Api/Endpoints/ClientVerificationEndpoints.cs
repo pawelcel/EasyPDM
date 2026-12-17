@@ -233,7 +233,7 @@ static class ClientVerificationEndpoints
                     var attachmentId = Guid.NewGuid();
                     var dir = Path.Combine(storage.Path, "client-verifications", verificationId.ToString());
                     Directory.CreateDirectory(dir);
-                    var storedPath = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(file.FileName)}");
+                    var storedPath = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(FilenameSanitizing.Leaf(file.FileName))}");
 
                     await using (var stream = File.Create(storedPath))
                         await file.CopyToAsync(stream);
@@ -247,7 +247,7 @@ static class ClientVerificationEndpoints
                     await using var attCmd = new NpgsqlCommand(attachmentSql, conn);
                     attCmd.Parameters.AddWithValue("id", attachmentId);
                     attCmd.Parameters.AddWithValue("verificationId", verificationId);
-                    attCmd.Parameters.AddWithValue("fileName", file.FileName);
+                    attCmd.Parameters.AddWithValue("fileName", FilenameSanitizing.Leaf(file.FileName));
                     attCmd.Parameters.AddWithValue("filePath", storedPath);
                     attCmd.Parameters.AddWithValue("size", file.Length);
                     await attCmd.ExecuteNonQueryAsync();

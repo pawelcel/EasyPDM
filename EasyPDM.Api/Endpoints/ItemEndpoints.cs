@@ -176,7 +176,7 @@ static class ItemEndpoints
             }
 
             var itemId = Guid.NewGuid();
-            var extension = Path.GetExtension(file.FileName);
+            var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
             var projectStorageDir = Path.Combine(storage.Path, projectId.ToString());
             Directory.CreateDirectory(projectStorageDir);
             var storedPath = Path.Combine(projectStorageDir, $"{itemId}{extension}");
@@ -210,7 +210,7 @@ static class ItemEndpoints
                 insertCmd.Parameters.AddWithValue("id", itemId);
                 insertCmd.Parameters.AddWithValue("projectId", projectId);
                 insertCmd.Parameters.AddWithValue("filePath", storedPath);
-                insertCmd.Parameters.AddWithValue("fileName", file.FileName);
+                insertCmd.Parameters.AddWithValue("fileName", FilenameSanitizing.Leaf(file.FileName));
                 insertCmd.Parameters.AddWithValue("fileType", extension.TrimStart('.').ToLowerInvariant());
                 insertCmd.Parameters.AddWithValue("hash", hash);
                 insertCmd.Parameters.AddWithValue("size", file.Length);

@@ -15,6 +15,8 @@ function DeviceLoginDialog() {
   const { t } = useLanguage()
   const code = usePendingDeviceLogin()
   const [client, setClient] = useState<string | null>(null)
+  // Where the request came from; another computer than this browser's is worth a second look.
+  const [origin, setOrigin] = useState<{ address: string | null; same: boolean } | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<"allowed" | null>(null)
@@ -22,11 +24,15 @@ function DeviceLoginDialog() {
   useEffect(() => {
     if (!code) return
     setClient(null)
+    setOrigin(null)
     setError("")
     setDone(null)
     api
       .getDeviceLogin(code)
-      .then((r) => setClient(r.client))
+      .then((r) => {
+        setClient(r.client)
+        setOrigin({ address: r.address, same: r.sameAddress })
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : t("deviceLogin.failed")))
   }, [code, t])
 
@@ -64,6 +70,11 @@ function DeviceLoginDialog() {
             <p>
               {t("deviceLogin.code")} <span className="font-mono text-base font-semibold">{code}</span>
             </p>
+            {origin?.address && (
+              <p className={origin.same ? "text-muted-foreground" : "font-medium text-destructive"}>
+                {t(origin.same ? "deviceLogin.fromThis" : "deviceLogin.fromOther", { address: origin.address })}
+              </p>
+            )}
             <Hint>{t("deviceLogin.hint")}</Hint>
             <FormError>{error}</FormError>
           </div>
