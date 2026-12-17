@@ -326,7 +326,14 @@ function ResetSequenceSection() {
       setSuccess(true)
       refresh()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t("naming.resetSequenceFailed"))
+      // The server's refusal (a number still taken, possibly by an item in the recycle bin)
+      // comes as English text; say it in the UI's language instead.
+      setError(
+        err instanceof ApiError && err.status === 400
+          ? t("naming.resetSequenceTaken", { number: targetValue })
+          : t("naming.resetSequenceFailed")
+      )
+      refresh()
     } finally {
       setResetting(false)
     }

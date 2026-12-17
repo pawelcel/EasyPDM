@@ -4,6 +4,9 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Numbering rewind explains itself in the UI's language.** Refused because a number is still taken, Settings → Naming showed the server's English message even in Polish and German. It now says so in the UI's language, and that an item in the recycle bin keeps its number until it is deleted for good there; the highest assigned number is marked as counting the bin.
+
 ## [26.12.17]
 
 **In short:** a security release — fixes from a review of EasyPDM and its add-ons; updating is recommended.
