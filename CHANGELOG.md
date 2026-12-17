@@ -4,9 +4,6 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
-### Fixed
-- **Numbering rewind explains itself in the UI's language.** Refused because a number is still taken, Settings → Naming showed the server's English message even in Polish and German. It now says so in the UI's language, and that an item in the recycle bin keeps its number until it is deleted for good there; the highest assigned number is marked as counting the bin.
-
 ## [26.12.17]
 
 **In short:** a security release — fixes from a review of EasyPDM and its add-ons; updating is recommended.
@@ -19,6 +16,9 @@ Update as usual: run the new installer over the old one, or pull the new Docker 
 - **A warning while the administrator still has the password "admin".** It shows on every page, with a button to change it: the lockout after failed logins does nothing against a password anyone can guess on the first try.
 - **A program's sign-in request says where it came from.** Approving a CAD program's sign-in now shows the address of the computer that asked, in red when it is not the computer approving it — the program's name is whatever the program sends, so it proves nothing.
 - **Build tools updated.** `npm audit` found 23 advisories (3 critical) in the tools that build the web app — none in what runs in the browser — and they are fixed; `shadcn`, a command-line tool, moved to the development dependencies. The workflows that publish the Docker images now pin the Docker actions to a commit instead of a tag, so a moved tag cannot run someone else's code with the right to push images.
+
+### Fixed
+- **Numbering rewind explains itself in the UI's language.** Refused because a number is still taken, Settings → Naming showed the server's English message even in Polish and German. It now says so in the UI's language, and that an item in the recycle bin keeps its number until it is deleted for good there; the highest assigned number is marked as counting the bin.
 
 ## [26.12.8.1]
 
