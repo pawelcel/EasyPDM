@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { Paperclip, TriangleAlert } from "lucide-react"
+import { Paperclip } from "lucide-react"
 
 import { api } from "@/api/client"
 import { PROBLEM_STATUS_KEYS, revisionLabel, type ItemProblem, type ProblemStatus } from "@/api/types"
@@ -12,7 +12,6 @@ import { Label } from "@/components/ui/label"
 import { SectionLabel } from "@/components/ui/section-label"
 import { Textarea } from "@/components/ui/textarea"
 import { useProblemCounts } from "@/features/items/use-problem-counts"
-import { ReportProblemDialog } from "@/features/items/report-problem-dialog"
 import { useLanguage } from "@/i18n/use-language"
 
 const STATUS_VARIANTS: Record<ProblemStatus, "destructive" | "secondary" | "default" | "outline"> = {
@@ -25,12 +24,11 @@ const STATUS_VARIANTS: Record<ProblemStatus, "destructive" | "secondary" | "defa
 
 // Problems reported on a Part or Assembly: the unresolved ones first, the closed ones kept below
 // as their history. What each person may do comes from the server (canDecide, canWithdraw).
-function ProblemsPanel({ itemId, itemLabel }: { itemId: string; itemLabel: string }) {
+function ProblemsPanel({ itemId }: { itemId: string }) {
   const { t, language } = useLanguage()
-  const { refetch: refetchCounts } = useProblemCounts()
+  const { version, refetch } = useProblemCounts()
   const [problems, setProblems] = useState<ItemProblem[]>([])
   const [loadError, setLoadError] = useState("")
-  const [reporting, setReporting] = useState(false)
   const [deciding, setDeciding] = useState<{ problem: ItemProblem; status: ProblemStatus } | null>(null)
   const [comment, setComment] = useState("")
   const [pending, setPending] = useState(false)
@@ -47,12 +45,7 @@ function ProblemsPanel({ itemId, itemLabel }: { itemId: string; itemLabel: strin
 
   useEffect(() => {
     void reload()
-  }, [reload])
-
-  async function changed() {
-    refetchCounts()
-    await reload()
-  }
+  }, [reload, version])
 
   function start(problem: ItemProblem, status: ProblemStatus) {
     setComment("")
@@ -71,7 +64,7 @@ function ProblemsPanel({ itemId, itemLabel }: { itemId: string; itemLabel: strin
     try {
       await api.decideProblem(deciding.problem.id, deciding.status, comment.trim() || undefined)
       setDeciding(null)
-      await changed()
+      refetch()
     } catch (err) {
       setError(err instanceof Error ? err.message : t("problem.decideFailed"))
     } finally {
@@ -81,12 +74,7 @@ function ProblemsPanel({ itemId, itemLabel }: { itemId: string; itemLabel: strin
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <SectionLabel>{t("problem.title")}</SectionLabel>
-        <Button size="sm" variant="outline" onClick={() => setReporting(true)}>
-          <TriangleAlert className="size-3.5" /> {t("problem.report")}
-        </Button>
-      </div>
+      <SectionLabel>{t("problem.title")}</SectionLabel>
       <FormError>{loadError}</FormError>
       {problems.length === 0 && !loadError ? (
         <Hint>{t("problem.empty")}</Hint>
@@ -163,14 +151,6 @@ function ProblemsPanel({ itemId, itemLabel }: { itemId: string; itemLabel: strin
           ))}
         </ul>
       )}
-
-      <ReportProblemDialog
-        itemId={itemId}
-        itemLabel={itemLabel}
-        open={reporting}
-        onOpenChange={setReporting}
-        onReported={changed}
-      />
 
       {deciding && (
         <ConfirmDialog

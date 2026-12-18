@@ -18,6 +18,7 @@ import {
 import { DocumentationDialog, ItemDocumentationDialog } from "@/features/items/documentation-dialog"
 import { ItemDetailPanel } from "@/features/items/item-detail-panel"
 import { ItemRow } from "@/features/items/item-row"
+import { ReportProblemButton } from "@/features/items/report-problem-button"
 import { PartKindSelect } from "@/features/items/part-kind-select"
 import { RecordTypeSelect, type RecordType } from "@/features/items/record-type-select"
 import { SavedFiltersBar } from "@/features/items/saved-filters-bar"
@@ -447,6 +448,7 @@ function ItemList({
                 }
               />
             )}
+            <ReportProblemButton item={selectedItem} />
             {isAdmin && (
               <Button
                 size="sm"

@@ -5,8 +5,10 @@ import { ProblemCountsContext } from "@/features/items/use-problem-counts"
 
 function ProblemCountsProvider({ children }: { children: ReactNode }) {
   const [counts, setCounts] = useState<Map<string, number>>(new Map())
+  const [version, setVersion] = useState(0)
 
   const refetch = useCallback(() => {
+    setVersion((v) => v + 1)
     // On an error the marks stay as they were; everything else works without them.
     api
       .getOpenProblemCounts()
@@ -21,7 +23,7 @@ function ProblemCountsProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", onVisible)
   }, [refetch])
 
-  return <ProblemCountsContext.Provider value={{ counts, refetch }}>{children}</ProblemCountsContext.Provider>
+  return <ProblemCountsContext.Provider value={{ counts, version, refetch }}>{children}</ProblemCountsContext.Provider>
 }
 
 export { ProblemCountsProvider }

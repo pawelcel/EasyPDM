@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from "react"
+import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 import {
   DndContext,
   DragOverlay,
@@ -10,7 +10,7 @@ import {
 } from "@dnd-kit/core"
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { ArrowUpRight, Eye, GripVertical, Upload } from "lucide-react"
+import { ArrowUpRight, Eye, GripVertical, TriangleAlert, Upload } from "lucide-react"
 
 import { api } from "@/api/client"
 import {
@@ -43,6 +43,7 @@ import { AttachmentsPanel } from "@/features/items/attachments-panel"
 import { useAuth } from "@/features/auth/use-auth"
 import { ItemDocumentationDialog } from "@/features/items/documentation-dialog"
 import { ProblemsPanel } from "@/features/items/problems-panel"
+import { useProblemCounts } from "@/features/items/use-problem-counts"
 import { ItemHistoryPanel } from "@/features/items/item-history-panel"
 import { UsedInPanel } from "@/features/items/used-in-panel"
 import { OwnerControl } from "@/features/items/owner-control"
@@ -216,6 +217,8 @@ function ItemDetailPanel({
   const { t, language } = useLanguage()
   const { user } = useAuth()
   const [actionError, setActionError] = useState<string | null>(null)
+  const openProblems = useProblemCounts().counts.get(item.id) ?? 0
+  const problemsRef = useRef<HTMLDivElement>(null)
   const canDuplicate =
     (item.itemType === "part" || item.itemType === "assembly") && onDuplicated !== undefined
   const canDownloadDocumentation = item.itemType === "part" || item.itemType === "assembly"
@@ -396,6 +399,16 @@ function ItemDetailPanel({
                   <span className="text-[12.5px] text-muted-foreground">
                     rev. {item.revisionLabel}
                   </span>
+                )}
+                {/* The list is at the bottom of a long panel: said up here, one click away. */}
+                {openProblems > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => problemsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                    className="inline-flex items-center gap-1 self-center text-[12.5px] font-medium text-amber-600 underline-offset-4 hover:underline dark:text-amber-400"
+                  >
+                    <TriangleAlert className="size-3.5" /> {t("problem.headerLink", { count: openProblems })}
+                  </button>
                 )}
               </div>
               <div className="text-[12.5px] text-muted-foreground">
@@ -720,8 +733,8 @@ function ItemDetailPanel({
     </div>
 
       {(item.itemType === "part" || item.itemType === "assembly") && (
-        <div className={PANEL_CARD}>
-          <ProblemsPanel itemId={item.id} itemLabel={itemDisplayLabel(item)} />
+        <div ref={problemsRef} className={PANEL_CARD}>
+          <ProblemsPanel itemId={item.id} />
         </div>
       )}
 

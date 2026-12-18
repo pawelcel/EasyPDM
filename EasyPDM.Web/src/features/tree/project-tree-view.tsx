@@ -26,6 +26,7 @@ import { ItemDetailPanel } from "@/features/items/item-detail-panel"
 import { useClientVerifications } from "@/features/items/use-client-verifications"
 import { ProjectDetailPanel } from "@/features/projects/project-detail-panel"
 import { ItemTree } from "@/features/tree/item-tree"
+import { ReportProblemButton } from "@/features/items/report-problem-button"
 import { useProjectTree } from "@/features/tree/use-project-tree"
 import { useResizableWidth } from "@/hooks/use-resizable-width"
 import { useLanguage } from "@/i18n/use-language"
@@ -535,6 +536,7 @@ function ProjectTreeView({
                 }
               />
             )}
+            <ReportProblemButton item={selectedItem} />
             {isAdmin && (
               <Button
                 size="sm"
