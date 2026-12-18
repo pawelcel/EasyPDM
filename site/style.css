@@ -72,6 +72,8 @@ a.card:hover { text-decoration: none; border-color: #3a414c; }
 .features h2 { margin-bottom: 32px; }
 .feature { display: grid; grid-template-columns: 1fr 1.35fr; gap: 48px; align-items: center; margin-bottom: 64px; }
 .feature.flip .text { order: 2; }
+/* the screenshot keeps the wider column on the left side too; below this width the columns stack */
+@media (min-width: 901px) { .feature.flip { grid-template-columns: 1.35fr 1fr; } }
 .feature .text p { color: #c3c9d0; }
 .more { columns: 2; gap: 32px; color: #c3c9d0; padding-left: 20px; max-width: 900px; }
 .more li { margin-bottom: 6px; }
