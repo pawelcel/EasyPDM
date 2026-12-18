@@ -4,8 +4,18 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.18]
+
+**In short:** report a problem on a part or assembly, with a photo, and see it through to the fix.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images; the database is updated at the first start. The add-ons for FreeCAD and SolidWorks (26.12.18.1) and SolidCraft (26.12.18) have a button for it.
+
+![An item with an unresolved problem: the Report a problem button in the bar, the mark in the list and the link by the name](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/problem-button.png)
+
+![The problems reported on an item](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/problem-list.png)
+
 ### Added
-- **Report a problem.** **Report a problem** stands in the bar over the list and the project tree for every Part and Assembly, whatever its status: say what is wrong, add a photo or a file, and it is kept with the item and the revision it was seen in. Anyone signed in can report. The person holding the item, or its author when nobody holds it, is notified and finds it under **My work → Problems to deal with**; they or an administrator mark it *to be fixed*, *fixed* (with the revision that has the fix) or *rejected* with a reason, and the person who reported it is told — or withdraws it. Items with unresolved problems carry a mark in the lists and the project tree and a link to them beside their name, and releasing one warns first, without blocking it. Closed problems stay with the item as its history. This is separate from client verification, which records a client's answer about a released item in one project. The CAD add-ons open the same form on the active document's item from their next releases (`/?item=<id>&report=1`).
+- **Report a problem.** **Report a problem** stands in the bar over the list and the project tree for every Part and Assembly, whatever its status: say what is wrong, add a photo or a file, and it is kept with the item and the revision it was seen in. Anyone signed in can report. The person holding the item, or its author when nobody holds it, is notified and finds it under **My work → Problems to deal with**; they or an administrator mark it *to be fixed*, *fixed* (with the revision that has the fix) or *rejected* with a reason, and the person who reported it is told — or withdraws it. Items with unresolved problems carry a mark in the lists and the project tree and a link to them beside their name, and releasing one warns first, without blocking it. Closed problems stay with the item as its history. This is separate from client verification, which records a client's answer about a released item in one project. The CAD add-ons open the same form on the active document's item (`/?item=<id>&report=1`).
 
 ## [26.12.17]
 
