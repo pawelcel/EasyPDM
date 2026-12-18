@@ -42,7 +42,7 @@ drive and "which version is the current one?".
 |---|---|
 | **SolidWorks** | Add-in with an EasyPDM tab and document panel, drawing sheets — [repository](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon/wiki) |
 | **FreeCAD** | EasyPDM workbench with a document panel, drawing sheets — [repository](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon/wiki) |
-| **SolidCraft** | Plugin and companion app — [repository](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki) |
+| **SolidCraft** | Plugin and companion app, drawing sheets — [repository](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki) |
 | Autodesk Inventor | Upload and Download macros, no longer developed — [details](EasyPDM.Inventor/README.md) |
 
 Everything else — the browser app, catalogs, BOM — is the same whatever you design in.
@@ -92,6 +92,7 @@ On YouTube, in English — [the whole playlist](https://www.youtube.com/playlist
 - 🛠 **Administrators and developers** — architecture, API and server details in
   [`TECHNICAL.md`](TECHNICAL.md)
 - 📝 **What's new** — [`CHANGELOG.md`](CHANGELOG.md)
+- 🔒 **Security problems** — report them privately, see [`SECURITY.md`](SECURITY.md)
 
 ## About
 

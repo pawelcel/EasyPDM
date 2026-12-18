@@ -43,7 +43,7 @@ auf dem Netzlaufwerk und der Frage „welche Version ist die aktuelle?“.
 |---|---|
 | **SolidWorks** | Add-in mit EasyPDM-Registerkarte und Dokumentbereich, Zeichnungsblätter — [Repository](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon) · [Wiki](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon/wiki) |
 | **FreeCAD** | EasyPDM-Arbeitsbereich mit Dokumentbereich, Zeichnungsblätter — [Repository](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon) · [Wiki](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon/wiki) |
-| **SolidCraft** | Plugin und Begleit-App — [Repository](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) · [Wiki](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki) |
+| **SolidCraft** | Plugin und Begleit-App, Zeichnungsblätter — [Repository](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) · [Wiki](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki) |
 | Autodesk Inventor | Upload- und Download-Makros, nicht mehr weiterentwickelt — [Details](EasyPDM.Inventor/README.de.md) |
 
 Alles andere — die Browser-App, Kataloge, Stückliste — ist gleich, egal womit Sie
@@ -98,6 +98,7 @@ Auf YouTube, auf Englisch — [die ganze Playlist](https://www.youtube.com/playl
 - 🛠 **Administratoren und Entwickler** — Architektur, API und Serverdetails in
   [`TECHNICAL.md`](TECHNICAL.md)
 - 📝 **Was ist neu** — [`CHANGELOG.md`](CHANGELOG.md)
+- 🔒 **Sicherheitsprobleme** — bitte vertraulich melden, siehe [`SECURITY.md`](SECURITY.md)
 
 ## Über das Projekt
 
