@@ -774,7 +774,7 @@ zmian.
 | GET/POST/DELETE | `/api/saved-filters[/{id}]` | zapisane zestawy filtrów widoku „Cała baza” (prywatne per użytkownik) |
 | GET/POST/DELETE | `/api/notifications[/{id}]`, `/{id}/read`, `/read-all` | lista powiadomień / oznaczenie jako przeczytane (jedno lub wszystkie) / usunięcie — dla zalogowanego użytkownika |
 | GET/PATCH | `/api/notification-preferences` | wyłączenie powiadomień per typ dla zalogowanego użytkownika |
-| GET/POST | `/api/create-tickets/{ticket}`, `/attach-existing` | korelacja makro CAD ↔ przeglądarka (zob. `docs/README.md` dodatku FreeCAD) |
+| GET/POST | `/api/create-tickets/{ticket}`, `/attach-existing` | korelacja makro CAD ↔ przeglądarka (zob. `docs/DEVELOPMENT.md` dodatku FreeCAD) |
 | GET/POST | `/api/drawing-tickets/{ticket}`, `/resolve` | korelacja makro SolidWorks ↔ przeglądarka dla "do którego elementu należy ten rysunek", gdy jego widoki wskazują na więcej niż jeden już podlinkowany element |
 | PUT/GET/DELETE | `/api/cad-requests` | program CAD zostawia prośbę o formularz dla otwartej karty zamiast otwierać nową / karta jej wypatruje / obsłużona lub porzucona |
 | POST/GET | `/api/cad-requests/take` \| `/taken` | karta bierze prośbę / program CAD pyta, czy została wzięta (płaskie `1`/`0`) |

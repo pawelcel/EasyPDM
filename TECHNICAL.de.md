@@ -843,7 +843,7 @@ Meldung des Servers unverändert.
 | GET/POST/DELETE | `/api/saved-filters[/{id}]` | gespeicherte Filtersätze der Ansicht „Gesamte Datenbank" (privat pro Benutzer) |
 | GET/POST/DELETE | `/api/notifications[/{id}]`, `/{id}/read`, `/read-all` | Benachrichtigungsliste / als gelesen markieren (einzeln oder alle) / löschen — für den angemeldeten Benutzer |
 | GET/PATCH | `/api/notification-preferences` | Abschalten von Benachrichtigungen pro Typ für den angemeldeten Benutzer |
-| GET/POST | `/api/create-tickets/{ticket}`, `/attach-existing` | Korrelation CAD-Makro ↔ Browser (siehe `docs/README.md` des FreeCAD-Add-ons) |
+| GET/POST | `/api/create-tickets/{ticket}`, `/attach-existing` | Korrelation CAD-Makro ↔ Browser (siehe `docs/DEVELOPMENT.md` des FreeCAD-Add-ons) |
 | GET/POST | `/api/drawing-tickets/{ticket}`, `/resolve` | Korrelation SolidWorks-Makro ↔ Browser für "zu welchem Element gehört diese Zeichnung", wenn ihre Ansichten auf mehr als ein bereits verknüpftes Element verweisen |
 | PUT/GET/DELETE | `/api/cad-requests` | ein CAD-Programm hinterlegt eine Formularanfrage für den offenen Browser-Tab, statt einen neuen zu öffnen / der Tab fragt sie ab / erledigt oder verworfen |
 | POST/GET | `/api/cad-requests/take` \| `/taken` | der Tab übernimmt eine Anfrage / das CAD-Programm fragt, ob sie übernommen wurde (flaches `1`/`0`) |
