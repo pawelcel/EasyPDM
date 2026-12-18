@@ -724,6 +724,10 @@ zmian.
 | GET | `/api/projects/{projectId}/client-verifications` | przegląd weryfikacji klienta w projekcie (do poprawy / w toku / zweryfikowane) |
 | GET/POST | `/api/projects/{projectId}/items/{itemId}/client-verifications` | historia weryfikacji elementu w tym projekcie / dodanie wpisu (wynik, komentarz, załączniki) |
 | GET/DELETE | `/api/client-verification-attachments/{id}/download`, `/api/client-verifications/{id}` | pobranie załącznika wpisu / usunięcie wpisu — tylko administrator |
+| GET/POST | `/api/items/{itemId}/problems` | problemy zgłoszone przy Części/Złożeniu, nierozwiązane pierwsze / zgłoszenie nowego (`multipart/form-data`: `description`, `files`) — każdy zalogowany, w każdym statusie (migracja 094) |
+| PATCH | `/api/problems/{id}` | `{ status, comment }`: `to_fix`, `fixed` (zapisuje bieżącą rewizję elementu) albo `rejected` (komentarz wymagany) — osoba trzymająca element, jego autor lub administrator; `withdrawn` — tylko zgłaszający. 409, gdy już zamknięty. Nigdy nie zmienia statusu elementu |
+| GET | `/api/problems/open-counts`, `/api/my-work/problems` | liczba nierozwiązanych problemów na element (znaczniki, ostrzeżenie przy wydaniu) / te, które czekają na wołającego |
+| GET | `/api/problem-attachments/{id}/download` | plik zgłoszenia |
 | GET/POST/DELETE | `/api/project-users`, `/api/projects/{projectId}/users/{userId}` | zarządzanie przypisaniami użytkowników do projektów — **tylko administrator** |
 | GET | `/api/items?search=&tag=&tag=&projectId=` | lista elementów z filtrami (filtrowana wg dostępu do projektu); `tag` może się powtarzać, a element musi mieć wszystkie |
 | GET | `/api/items/{id}` | szczegóły elementu |

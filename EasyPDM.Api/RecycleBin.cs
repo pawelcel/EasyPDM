@@ -214,7 +214,7 @@ static class RecycleBin
 
         // A part's or assembly's CAD file (and its STEP/PDF/model previews) lives in
         // item_attachments, not items_all.file_path (that is only for Files), and client
-        // verification has attachments of its own; the cascades remove those rows but not the
+        // verification and reported problems have attachments of their own; the cascades remove those rows but not the
         // files, so all paths are collected before the delete.
         var filePaths = new List<string>();
         await using (var cmd = new NpgsqlCommand(
@@ -226,7 +226,12 @@ static class RecycleBin
             SELECT a.file_path
             FROM item_client_verification_attachments a
             JOIN item_client_verifications v ON v.id = a.verification_id
-            WHERE v.item_id = ANY(@ids);
+            WHERE v.item_id = ANY(@ids)
+            UNION ALL
+            SELECT a.file_path
+            FROM item_problem_attachments a
+            JOIN item_problems p ON p.id = a.problem_id
+            WHERE p.item_id = ANY(@ids);
             """, conn))
         {
             cmd.Parameters.AddWithValue("ids", ids.ToArray());

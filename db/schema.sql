@@ -460,7 +460,9 @@ CREATE TABLE notifications (
         -- Przypisanie do pracy nad złożeniem (item_assignees, migracje 084, 085).
         'assembly_assigned',
         -- Prowadzący ocenił wpis postępu (item_progress, migracja 086).
-        'progress_reviewed'
+        'progress_reviewed',
+        -- A problem reported on an item, and the answer to it (item_problems, migration 094).
+        'problem_reported', 'problem_decided'
     )),
     -- Dane do wyrenderowania treści PO STRONIE FRONTU (i18n, 3 języki) -- ten sam
     -- wzorzec co HistoryEntry/ItemHistoryPanel: zapisujemy surowe dane (nazwy/numery
@@ -707,6 +709,47 @@ CREATE INDEX idx_item_client_verification_attachments_verification
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON item_client_verifications TO CURRENT_USER;
 GRANT SELECT, INSERT, UPDATE, DELETE ON item_client_verification_attachments TO CURRENT_USER;
+
+-- "Report a problem" on a Part or Assembly: anyone signed in says what is wrong, with photos or
+-- files, whatever the item's status. Whoever holds the item, its author or an administrator
+-- decides. A report never changes the item's status itself.
+--   open      -- reported, nobody has decided yet
+--   to_fix    -- accepted, waiting for the fix
+--   fixed     -- done, in fixed_revision_number
+--   rejected  -- no change needed, with the reason in decision_comment
+--   withdrawn -- taken back by the person who reported it
+-- revision_number is the revision the problem was seen in. This is not client verification
+-- (051), which is a client's answer about a released item in one project.
+CREATE TABLE item_problems (
+    id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    item_id               UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
+    revision_number       INTEGER,
+    description           TEXT NOT NULL,
+    status                TEXT NOT NULL DEFAULT 'open'
+                          CHECK (status IN ('open', 'to_fix', 'fixed', 'rejected', 'withdrawn')),
+    created_by            UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    decision_comment      TEXT,
+    decided_by            UUID REFERENCES users(id) ON DELETE SET NULL,
+    decided_at            TIMESTAMPTZ,
+    fixed_revision_number INTEGER
+);
+CREATE INDEX idx_item_problems_item ON item_problems (item_id, created_at DESC);
+CREATE INDEX idx_item_problems_unresolved ON item_problems (item_id)
+    WHERE status IN ('open', 'to_fix');
+
+CREATE TABLE item_problem_attachments (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    problem_id  UUID NOT NULL REFERENCES item_problems(id) ON DELETE CASCADE,
+    file_name   TEXT NOT NULL,
+    file_path   TEXT NOT NULL UNIQUE,
+    file_size   BIGINT,
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_item_problem_attachments_problem ON item_problem_attachments (problem_id);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON item_problems TO CURRENT_USER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON item_problem_attachments TO CURRENT_USER;
 
 -- Harmonogram automatycznej kopii zapasowej (Ustawienia -> Magazyn plików). Jeden
 -- wiersz-singleton wymuszony przez "id BOOLEAN PRIMARY KEY DEFAULT true CHECK (id)".

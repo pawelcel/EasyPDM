@@ -213,6 +213,7 @@ app.MapSavedFilterEndpoints(connectionString);
 app.MapAttachmentEndpoints(connectionString, storage, uploadPolicy);
 app.MapCadVersionEndpoints(connectionString);
 app.MapClientVerificationEndpoints(connectionString, storage, uploadPolicy);
+app.MapProblemEndpoints(connectionString, storage, uploadPolicy);
 app.MapProjectAttachmentEndpoints(connectionString, storage, uploadPolicy);
 app.MapConfigEndpoints(storage);
 app.MapSettingsEndpoints(connectionString, storage, appSettingsPath);

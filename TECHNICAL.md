@@ -1008,6 +1008,10 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | GET | `/api/projects/{projectId}/client-verifications` | the project's client verification overview (needs work / in progress / verified) |
 | GET/POST | `/api/projects/{projectId}/items/{itemId}/client-verifications` | an item's verification record in that project / add an entry (result, comment, attachments) |
 | GET/DELETE | `/api/client-verification-attachments/{id}/download`, `/api/client-verifications/{id}` | download an entry's attachment / delete an entry — administrator only |
+| GET/POST | `/api/items/{itemId}/problems` | problems reported on a Part/Assembly, unresolved first / report one (`multipart/form-data`: `description`, `files`) — any logged-in user, any status (migration 094) |
+| PATCH | `/api/problems/{id}` | `{ status, comment }`: `to_fix`, `fixed` (records the item's current revision) or `rejected` (comment required) — the item's holder, its author or an administrator; `withdrawn` — only who reported it. 409 when already closed. Never changes the item's status |
+| GET | `/api/problems/open-counts`, `/api/my-work/problems` | unresolved problems per item (list marks, the release warning) / those waiting for the caller |
+| GET | `/api/problem-attachments/{id}/download` | a file of a problem report |
 | GET/POST/DELETE | `/api/project-users`, `/api/projects/{projectId}/users/{userId}` | managing user-to-project assignments — **administrator only** |
 | GET | `/api/items?search=&tag=&tag=&projectId=` | filtered item list (filtered by project access); `tag` may repeat, and an item must carry all of them |
 | GET | `/api/items/{id}` | item details |

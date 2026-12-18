@@ -402,6 +402,10 @@ export type NotificationType =
   | "assembly_assigned"
   // The project's lead reviewed a progress report (data: itemLabel, projectName, status, reviewedBy).
   | "progress_reviewed"
+  // A problem was reported on my item (data: itemLabel, reportedBy), or the one I reported was
+  // decided (data: itemLabel, status, decidedBy).
+  | "problem_reported"
+  | "problem_decided"
 
 // "data" niesie surowe dane zapisane w momencie zdarzenia (np. itemLabel, projectName) —
 // treść jest renderowana po stronie frontu (i18n), zob. describe() w notification-bell.tsx.
@@ -778,6 +782,45 @@ export interface ClientDetail {
 // i czekamy na odpowiedź. To świadomy wybór (w oknie żaden wynik nie jest domyślnie
 // zaznaczony), nie brak danych.
 export type ClientVerificationResult = "zweryfikowany" | "do_poprawy"
+
+// Problems reported on a Part or Assembly (ProblemEndpoints.cs). open and to_fix are unresolved.
+export type ProblemStatus = "open" | "to_fix" | "fixed" | "rejected" | "withdrawn"
+
+export const PROBLEM_STATUS_KEYS = {
+  open: "problem.status.open",
+  to_fix: "problem.status.to_fix",
+  fixed: "problem.status.fixed",
+  rejected: "problem.status.rejected",
+  withdrawn: "problem.status.withdrawn",
+} as const satisfies Record<ProblemStatus, string>
+
+export interface ItemProblem {
+  id: string
+  description: string
+  status: ProblemStatus
+  // The revision the problem was seen in.
+  revisionNumber: number | null
+  createdAt: string
+  createdBy: string | null
+  decisionComment: string | null
+  decidedAt: string | null
+  decidedBy: string | null
+  fixedRevisionNumber: number | null
+  canDecide: boolean
+  canWithdraw: boolean
+  attachments: { id: string; fileName: string; fileSize: number | null }[]
+}
+
+export interface MyProblem {
+  id: string
+  itemId: string
+  itemLabel: string
+  description: string
+  status: ProblemStatus
+  revisionNumber: number | null
+  createdAt: string
+  createdBy: string | null
+}
 
 export interface ClientVerificationAttachment {
   id: string

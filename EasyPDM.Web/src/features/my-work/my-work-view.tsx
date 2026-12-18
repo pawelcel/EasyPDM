@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PANEL_CARD } from "@/components/ui/panel-card"
 import { Textarea } from "@/components/ui/textarea"
+import { MyProblemsCard } from "@/features/my-work/my-problems-card"
 import { useLanguage } from "@/i18n/use-language"
 import { cn } from "@/lib/utils"
 
@@ -56,7 +57,10 @@ function saveCollapsed(ids: Set<string>) {
 function MyWorkView({
   onOpenProject,
   onOpenItem,
+  onOpenDatabaseItem,
 }: {
+  // An item on its own, in "Whole database": a problem may be on one in a project I am not in.
+  onOpenDatabaseItem: (itemId: string) => void
   onOpenProject: (projectId: string) => void
   onOpenItem: (projectId: string, itemId: string) => void
 }) {
@@ -94,6 +98,7 @@ function MyWorkView({
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-4">
       <h2 className="text-lg font-semibold tracking-tight">{t("myWork.title")}</h2>
+      <MyProblemsCard onOpenItem={onOpenDatabaseItem} />
       {work.projects.length === 0 && <Hint>{t("myWork.noProjects")}</Hint>}
       {work.projects.map((p) => {
         const ids = p.assemblies.map((a) => a.itemId)

@@ -25,6 +25,7 @@ import {
 
 import { api } from "@/api/client"
 import { isLocked, itemDisplayLabel, type ClientVerificationSummary, type Item } from "@/api/types"
+import { ProblemMark } from "@/features/items/problem-mark"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useOptimisticOrder } from "@/lib/optimistic-order"
@@ -325,6 +326,7 @@ function TreeNode({
             aria-label={t("item.ownerLockIconAria")}
           />
         )}
+        <ProblemMark itemId={item.id} />
         {/* Ostatni wynik weryfikacji klienta. Osobna, mała ikona obok kłódki (nie kolor
             samego wiersza) -- weryfikacja jest NIEZALEŻNA od statusu i blokady, więc musi
             dać się odczytać razem z nimi, a nie zamiast nich. Znak zapytania przy wpisie

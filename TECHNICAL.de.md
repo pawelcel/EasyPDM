@@ -793,6 +793,10 @@ Meldung des Servers unverändert.
 | GET | `/api/projects/{projectId}/client-verifications` | Übersicht der Kundenprüfung im Projekt (Nacharbeit / in Arbeit / geprüft) |
 | GET/POST | `/api/projects/{projectId}/items/{itemId}/client-verifications` | Prüfverlauf eines Elements in diesem Projekt / Eintrag hinzufügen (Ergebnis, Kommentar, Anhänge) |
 | GET/DELETE | `/api/client-verification-attachments/{id}/download`, `/api/client-verifications/{id}` | Anhang eines Eintrags herunterladen / Eintrag löschen — nur Administrator |
+| GET/POST | `/api/items/{itemId}/problems` | zu einem Teil/einer Baugruppe gemeldete Probleme, ungelöste zuerst / eines melden (`multipart/form-data`: `description`, `files`) — jeder angemeldete Benutzer, in jedem Status (Migration 094) |
+| PATCH | `/api/problems/{id}` | `{ status, comment }`: `to_fix`, `fixed` (speichert die aktuelle Revision des Elements) oder `rejected` (Kommentar erforderlich) — wer das Element hält, sein Autor oder ein Administrator; `withdrawn` — nur der Meldende. 409, wenn bereits geschlossen. Ändert nie den Status des Elements |
+| GET | `/api/problems/open-counts`, `/api/my-work/problems` | ungelöste Probleme je Element (Markierungen, Warnung bei der Freigabe) / die auf den Aufrufer wartenden |
+| GET | `/api/problem-attachments/{id}/download` | eine Datei der Meldung |
 | GET/POST/DELETE | `/api/project-users`, `/api/projects/{projectId}/users/{userId}` | Verwaltung von Benutzer-Projekt-Zuweisungen — **nur Administrator** |
 | GET | `/api/items?search=&tag=&tag=&projectId=` | gefilterte Elementliste (nach Projektzugriff gefiltert); `tag` darf sich wiederholen, ein Element muss alle tragen |
 | GET | `/api/items/{id}` | Elementdetails |

@@ -1,4 +1,5 @@
 import { fileTypeLabel, itemDisplayLabel, itemTypeLabelKey, type Item } from "@/api/types"
+import { ProblemMark } from "@/features/items/problem-mark"
 import { cn } from "@/lib/utils"
 import { iconColorClass, itemIcon } from "@/lib/item-visuals"
 import { useLanguage } from "@/i18n/use-language"
@@ -30,7 +31,10 @@ function ItemRow({
     >
       <Icon className={cn("size-4 shrink-0", iconColorClass(item))} />
       <div className="min-w-0 flex-1">
-        <div className="truncate">{itemDisplayLabel(item)}</div>
+        <div className="flex items-center gap-1.5">
+          <span className="truncate">{itemDisplayLabel(item)}</span>
+          <ProblemMark itemId={item.id} />
+        </div>
         <div className="truncate text-[12px] text-muted-foreground">
           {typeLabel}
           {projectName ? ` · ${projectName}` : ""}

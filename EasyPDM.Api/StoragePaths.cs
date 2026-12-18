@@ -12,7 +12,8 @@ public static class StoragePaths
     // magazynu przestawały się pobierać. items_all, nie widok items: pliki elementów w koszu
     // przenoszą się razem z resztą, inaczej po przywróceniu z kosza by się nie pobierały.
     public static readonly string[] FileTables =
-        ["items_all", "item_attachments", "client_nodes", "project_attachments", "item_client_verification_attachments"];
+        ["items_all", "item_attachments", "client_nodes", "project_attachments", "item_client_verification_attachments",
+         "item_problem_attachments"];
 
     // Nowe położenie pliku zapisanego pod storedPath, gdy magazyn jest teraz w newRoot.
     //

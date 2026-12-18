@@ -17,6 +17,7 @@ import { Hint } from "@/components/ui/hint"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useAuth } from "@/features/auth/use-auth"
+import { useProblemCounts } from "@/features/items/use-problem-counts"
 import { useLanguage } from "@/i18n/use-language"
 import { cn } from "@/lib/utils"
 
@@ -147,6 +148,17 @@ function StatusControl({
   const isRevisionBump = (status === "wydany" || status === "anulowana") && pending === "w_pracy"
   const current = item.revisionNumber ?? 1
 
+  // Unresolved problems on what is about to be released -- the item, and the components released
+  // along with it. A warning only: a small remark must not stop the work.
+  const { counts: problemCounts } = useProblemCounts()
+  const openProblems =
+    pending === "wydany" && !blockingError
+      ? [item.id, ...(promotePending ? precheck!.promotable.map((c) => c.id) : [])].reduce(
+          (sum, id) => sum + (problemCounts.get(id) ?? 0),
+          0
+        )
+      : 0
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex flex-wrap gap-1.5">
@@ -195,7 +207,8 @@ function StatusControl({
           open
           title={t("item.statusChangeTitle")}
           description={
-            isRevisionBump ? (
+            <>
+              {isRevisionBump ? (
               <div className="flex flex-col gap-2">
                 <p>
                   {t("item.revisionBumpNotice", {
@@ -255,7 +268,13 @@ function StatusControl({
                 statusFrom: t(STATUS_LABEL_KEYS[status]),
                 statusTo: t(STATUS_LABEL_KEYS[pending]),
               })
-            )
+            )}
+              {openProblems > 0 && (
+                <p className="mt-2 font-medium text-amber-600 dark:text-amber-400">
+                  {t("problem.releaseWarning", { count: openProblems })}
+                </p>
+              )}
+            </>
           }
           confirmLabel={promotePending ? t("item.bomPromoteConfirm") : t("item.statusChangeConfirm")}
           onConfirm={confirmChange}

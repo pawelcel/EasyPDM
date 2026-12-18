@@ -4,6 +4,9 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Report a problem.** Every Part and Assembly has a **Report a problem** button, whatever its status: say what is wrong, add a photo or a file, and it is kept with the item and the revision it was seen in. Anyone signed in can report. The person holding the item, or its author when nobody holds it, is notified and finds it under **My work → Problems to deal with**; they or an administrator mark it *to be fixed*, *fixed* (with the revision that has the fix) or *rejected* with a reason, and the person who reported it is told — or withdraws it. Items with unresolved problems carry a mark in the lists and the project tree, and releasing one warns first, without blocking it. Closed problems stay with the item as its history. This is separate from client verification, which records a client's answer about a released item in one project.
+
 ## [26.12.17]
 
 **In short:** a security release — fixes from a review of EasyPDM and its add-ons; updating is recommended.

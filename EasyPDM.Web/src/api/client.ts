@@ -21,6 +21,9 @@ import type {
   ClientNode,
   ClientVerification,
   ClientVerificationSummary,
+  ItemProblem,
+  MyProblem,
+  ProblemStatus,
   CurrentUser,
   HistoryEntry,
   Item,
@@ -1203,6 +1206,29 @@ export const api = {
 
   clientVerificationAttachmentUrl: (attachmentId: string) =>
     `${BASE}/client-verification-attachments/${attachmentId}/download`,
+
+  // Problems reported on an item, whatever its status and project.
+  getProblems: (itemId: string) =>
+    fetch(`${BASE}/items/${itemId}/problems`).then((r) => handleResponse<ItemProblem[]>(r)),
+
+  reportProblem: (itemId: string, formData: FormData) =>
+    fetch(`${BASE}/items/${itemId}/problems`, { method: "POST", body: formData }).then((r) =>
+      handleResponse<{ id: string }>(r)
+    ),
+
+  decideProblem: (problemId: string, status: ProblemStatus, comment?: string) =>
+    fetch(`${BASE}/problems/${problemId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, comment }),
+    }).then((r) => handleResponse<void>(r)),
+
+  getOpenProblemCounts: () =>
+    fetch(`${BASE}/problems/open-counts`).then((r) => handleResponse<{ itemId: string; count: number }[]>(r)),
+
+  getMyProblems: () => fetch(`${BASE}/my-work/problems`).then((r) => handleResponse<MyProblem[]>(r)),
+
+  problemAttachmentUrl: (attachmentId: string) => `${BASE}/problem-attachments/${attachmentId}/download`,
 
   // Załączniki PROJEKTU (oferta / potwierdzenie zlecenia / pozostałe) — dokumenty całego
   // zlecenia, niezależne od załączników pojedynczych elementów.

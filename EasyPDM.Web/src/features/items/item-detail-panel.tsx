@@ -42,6 +42,7 @@ import { AddTagRow } from "@/features/tags/add-tag-row"
 import { AttachmentsPanel } from "@/features/items/attachments-panel"
 import { useAuth } from "@/features/auth/use-auth"
 import { ItemDocumentationDialog } from "@/features/items/documentation-dialog"
+import { ProblemsPanel } from "@/features/items/problems-panel"
 import { ItemHistoryPanel } from "@/features/items/item-history-panel"
 import { UsedInPanel } from "@/features/items/used-in-panel"
 import { OwnerControl } from "@/features/items/owner-control"
@@ -717,6 +718,12 @@ function ItemDetailPanel({
       )}
 
     </div>
+
+      {(item.itemType === "part" || item.itemType === "assembly") && (
+        <div className={PANEL_CARD}>
+          <ProblemsPanel itemId={item.id} itemLabel={itemDisplayLabel(item)} />
+        </div>
+      )}
 
       {(item.itemType === "part" || item.itemType === "assembly") && (
         <div className={PANEL_CARD}>

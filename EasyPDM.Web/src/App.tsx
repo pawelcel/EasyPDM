@@ -15,6 +15,7 @@ import { useProjects } from "@/features/projects/use-projects"
 import { AddNodeDialog } from "@/features/items/add-node-dialog"
 import { ItemList } from "@/features/items/item-list"
 import { DeviceLoginDialog } from "@/features/auth/device-login-dialog"
+import { ProblemCountsProvider } from "@/features/items/problem-counts"
 import { PendingDrawingTicketBanner } from "@/features/items/pending-drawing-ticket-banner"
 import { PendingTicketBanner } from "@/features/items/pending-ticket-banner"
 import { TransferProgressPanel } from "@/features/transfer/transfer-progress-panel"
@@ -195,6 +196,7 @@ function App() {
   if (!user) return <LoginView onLoggedIn={refetchAuth} />
 
   return (
+    <ProblemCountsProvider>
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
       <AppSidebar activeId={view} onSelect={(id) => setView(id as View)} />
 
@@ -373,7 +375,13 @@ function App() {
                 <Hint>{t("catalog.readOnlyHint")}</Hint>
               </div>
             )}
-          {view === "myWork" && <MyWorkView onOpenProject={navigateToProject} onOpenItem={navigateToProjectItem} />}
+          {view === "myWork" && (
+            <MyWorkView
+              onOpenProject={navigateToProject}
+              onOpenItem={navigateToProjectItem}
+              onOpenDatabaseItem={navigateToItem}
+            />
+          )}
           {view === "materials" && <MaterialsView readOnly={catalogsReadOnly} />}
           {view === "processes" && <ProcessesView readOnly={catalogsReadOnly} />}
 
@@ -453,6 +461,7 @@ function App() {
         </main>
       </div>
     </div>
+    </ProblemCountsProvider>
   )
 }
 
