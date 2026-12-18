@@ -61,7 +61,8 @@ const VIEWS: View[] = ["welcome", "myWork", "projects", "database", "materials",
 // stringa (ścieżka strony się nie zmienia, więc nie trzeba nic ruszać w serwowaniu SPA),
 // a efekt niżej trzyma URL zsynchronizowany przy każdej zmianie.
 // "?item=<id>" opens that item in the whole-database view, the way a notification does -- the
-// link the CAD add-ons use for "Open in browser". Read once at start, so it survives the login
+// link the CAD add-ons use for "Open in browser"; with "&report=1" the report form opens on it
+// too (their "Report a problem"). Read once at start, so it survives the login
 // screen; the URL sync below then drops it from the address.
 function readUrlState() {
   const params = new URLSearchParams(window.location.search)
@@ -70,6 +71,7 @@ function readUrlState() {
   return {
     view: itemId ? ("database" as View) : VIEWS.includes(view as View) ? (view as View) : "welcome",
     itemId,
+    reportItemId: itemId && params.get("report") === "1" ? itemId : null,
     projectId: params.get("projectId") ?? "",
     settingsSection: params.get("section") ?? "users",
   }
@@ -95,6 +97,7 @@ function App() {
   // konsumuje to raz (zob. jego własny useEffect) i zgłasza zużycie przez
   // onPendingItemSelectionConsumed, żeby nie zaznaczać tego samego elementu w kółko.
   const [pendingItemSelection, setPendingItemSelection] = useState<string | null>(initialUrlState.itemId)
+  const [reportItemId, setReportItemId] = useState<string | null>(initialUrlState.reportItemId)
   const [pendingProjectItem, setPendingProjectItem] = useState<string | null>(null)
 
   const { projects, refetch: refetchProjects } = useProjects()
@@ -366,6 +369,8 @@ function App() {
               onNavigateToProject={navigateToProject}
               pendingSelectedItemId={pendingItemSelection}
               onPendingSelectedItemIdConsumed={() => setPendingItemSelection(null)}
+              reportItemId={reportItemId}
+              onReportOpened={() => setReportItemId(null)}
             />
           )}
 

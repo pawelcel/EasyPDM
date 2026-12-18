@@ -52,6 +52,8 @@ function ItemList({
   onNavigateToProject,
   pendingSelectedItemId,
   onPendingSelectedItemIdConsumed,
+  reportItemId,
+  onReportOpened,
 }: {
   items: Item[]
   // Serwer zwrócił tylko pierwsze ITEMS_LIMIT pasujących — pokazujemy prośbę o zawężenie.
@@ -75,6 +77,9 @@ function ItemList({
   // mechanizmu co "Przejdź" na wierszu BOM-u (handleSelectChild/externalItem).
   pendingSelectedItemId?: string | null
   onPendingSelectedItemIdConsumed?: () => void
+  // The item to open the report form on as soon as it is shown ("Report a problem" in CAD).
+  reportItemId?: string | null
+  onReportOpened?: () => void
 }) {
   const { t } = useLanguage()
   const binDays = useRecycleBinDays(isAdmin)
@@ -448,7 +453,11 @@ function ItemList({
                 }
               />
             )}
-            <ReportProblemButton item={selectedItem} />
+            <ReportProblemButton
+              item={selectedItem}
+              openNow={selectedItem.id === reportItemId}
+              onOpened={onReportOpened}
+            />
             {isAdmin && (
               <Button
                 size="sm"
