@@ -9,8 +9,8 @@ designing) is on the [wiki](https://github.com/pawelcel/EasyPDM/wiki).
 ## Status
 
 Projects and items are created manually through the web application (uploading a file
-straight into the API's storage) or through the FreeCAD add-on ([pawelcel/EasyPDM-FreeCAD-Addon](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon)), SolidWorks
-([pawelcel/EasyPDM-SolidWorks-Addon](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon)) or Autodesk Inventor (`EasyPDM.Inventor/`) macro, which call the
+straight into the API's storage) or through the FreeCAD add-on ([pawelcel/EasyPDM-FreeCAD-Addon](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon)) or SolidWorks
+([pawelcel/EasyPDM-SolidWorks-Addon](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon)) macro, which call the
 same API.
 The earlier disk-scanning approach (`EasyPDM.Core`, `EasyPDM.Indexer`) has been removed
 from the repo — it was incompatible with the schema since migration `002` and was never
@@ -80,10 +80,6 @@ PostgreSQL 18.
   `EasyPDMSheetFormat.bas` for the drawing sheet, and a .NET Framework COM add-in with an
   EasyPDM tab that runs the compiled macros and adds a document panel, locking and the
   outdated-component check of its own.
-- **`EasyPDM.Inventor/`** — the Autodesk Inventor counterpart (VBA macros
-  `EasyPDMUpload.bas`/`EasyPDMDownload.bas`), ported from the SolidWorks macros; live-tested
-  on Inventor. No drawing sheet. Not developed further, as there is no Inventor licence to
-  test on any more; kept working against the server's API.
 - **SolidCraft** — lives in its own repository,
   [pawelcel/EasyPDM-SolidCraft-Addon](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) (moved out of `EasyPDM.SolidCraft/` and
   `EasyPDM.Companion/` after 0.9.0): a plugin (Rust → WebAssembly component) whose menu entries
@@ -123,7 +119,7 @@ PostgreSQL 18.
     `publish-docker-release.yml`: first checks that `MyAppVersion` (`EasyPDM.iss`) and
     `APP_VERSION` (`version.ts`) actually match the tag (fails fast otherwise), then calls
     `build-windows-installer.yml`/`build-linux-package.yml` as reusable workflows and
-    creates a **draft** GitHub Release with both installers and the Inventor macros attached
+    creates a **draft** GitHub Release with both installers attached
     (the FreeCAD, SolidWorks and SolidCraft integrations are released from their own
     repositories) and release notes
     extracted from the matching `## [X.Y]` section of `CHANGELOG.md`. Deliberately never
@@ -368,7 +364,7 @@ you can download **documentation** — a ZIP collected from all attachments with
 scope (the whole project, or a given Assembly/Part together with its subtree), with a
 choice of which file extensions to include.
 
-The FreeCAD add-on always sends the file over HTTP. A path from `GET /api/config` does not prove the client and the server share a disk: with FreeCAD on Windows and the server in Docker, `os.makedirs` happily created a local `C:\data\storage`, the copy went there, and `/register` failed; when the row already existed, a re-send reported success with nothing sent. The SolidWorks and Inventor macros still try `/register` first, but they create only the last folder level, so a storage root that does not exist on the client sends them to HTTP. The SolidWorks macro registers a same-name file again after copying it over the old one, with its version stamp (`contentVersion`, see `POST /api/items/cad-versions`), so the server records the new file; a server before 0.7 refuses that, and the copy is then left as it is.
+The FreeCAD add-on always sends the file over HTTP. A path from `GET /api/config` does not prove the client and the server share a disk: with FreeCAD on Windows and the server in Docker, `os.makedirs` happily created a local `C:\data\storage`, the copy went there, and `/register` failed; when the row already existed, a re-send reported success with nothing sent. The SolidWorks macros still try `/register` first, but they create only the last folder level, so a storage root that does not exist on the client sends them to HTTP. The SolidWorks macro registers a same-name file again after copying it over the old one, with its version stamp (`contentVersion`, see `POST /api/items/cad-versions`), so the server records the new file; a server before 0.7 refuses that, and the copy is then left as it is.
 
 An item's number (`item_number`) comes from a single, global PostgreSQL sequence —
 deleting an item does NOT automatically free its number (standard sequence behavior).
@@ -425,9 +421,7 @@ resolves on rebuild/save, so both track the model by themselves; the macro reads
 them SolidWorks leaves the text alone and never evaluates it. When a value comes back still
 looking like the expression (an unresolved one, e.g. a Part with no material assigned), it is
 logged and dropped rather than sent — that is how `SW-Material@@Default@C0014.A.SLDPRT` once
-reached an item's material field. Inventor has no equivalent expression, so there both
-properties hold a snapshot read from `ComponentDefinition` at upload time and need a re-upload
-to refresh.
+reached an item's material field.
 
 FreeCAD stores neither, so its add-on computes both at upload and sends them straight to
 `PATCH /properties`, with no document property in between (`part_material_and_mass`). It looks
@@ -589,7 +583,7 @@ was the OpenCascade `.wasm` binary that every browser downloaded and compiled.
 Taking the picture needs the document to be **active**: saving an image captures the active
 viewport rather than the document the call names, and while an assembly is being sent the active
 document is the assembly — so every component was handed a picture of the assembly it came from.
-SolidWorks and Inventor therefore activate the document, capture, and activate the previous one
+The SolidWorks macro therefore activates the document, captures, and activates the previous one
 again; FreeCAD can take a named document's view without switching anything, so nothing moves on
 screen there.
 
@@ -681,7 +675,7 @@ problem was the other way round: nothing had to raise the browser, because the t
 forward by itself when it takes the request — it was the macro's own waiting dialog, created
 straight afterwards, that took focus back. `WA_ShowWithoutActivating` did not stop it: under
 Wayland it is the compositor, not the application, that decides whether a new window gets
-focus. The dialog is therefore gone; FreeCAD waits like the SolidWorks and Inventor macros
+focus. The dialog is therefore gone; FreeCAD waits like the SolidWorks macros
 always have, polling with a message in the status bar and `processEvents` keeping the UI
 alive. The `wmctrl`/`xdotool` attempt stays as a fallback for X11 only.
 
@@ -939,7 +933,7 @@ token for the logged-in person through the same `AuthEndpoints.IssueMacroTokenAs
 (202 while pending, 403 when denied, 410 when expired or already handed out). Requests live
 in memory for ten minutes, at most 500 at once since starting one needs no login; only
 `start` and `token` are exempt from the auth middleware. Every CAD integration signs in this
-way: the FreeCAD add-on, the SolidWorks and Inventor macros (`LoginInBrowser`, which the
+way: the FreeCAD add-on, the SolidWorks macros (`LoginInBrowser`, which the
 SolidWorks add-in runs), and the SolidCraft companion.
 
 If the `users` table is empty when the API starts, it sets up a default
@@ -1068,7 +1062,7 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | POST/GET | `/api/cad-requests/take` \| `/taken` | the tab claims a request / the CAD program asks whether it was claimed (flat `1`/`0`) |
 | PUT/PATCH/GET/DELETE | `/api/progress` | the transfer list: a CAD program declares its files / marks them off / the browser polls / the person closes the list |
 | POST/GET | `/api/progress/finish` \| `/cancel` \| `/cancelled` | the run ended (leaves the report in notifications) / the person asks to stop / the CAD program asks whether to stop (flat `1`/`0`) |
-| GET | `/api/config` | file storage location (used by the SolidWorks and Inventor macros) |
+| GET | `/api/config` | file storage location (used by the SolidWorks macros) |
 | GET/POST | `/api/items/{id}/name-texts/others` | the other items of the same project and kind with exactly this item's name that lack some of its name translations (`{ count }`), and POST gives them the missing ones (`{ updated }`) — their own translations stay, only items in progress and not locked by another owner, a history entry on each. The name translations dialog offers it after saving |
 | GET/PATCH | `/api/settings/bom` | the optional BOM columns and whether each is shown (`PATCH { hidden: [...] }`: administrator; migration 093 keeps the list of hidden ones, so a column added later shows up). Position, name, revision and quantity are always there; the item panel's BOM and both CSV exports follow it |
 | GET/POST | `/api/settings/storage`, `/storage/move`, `/backup`, `/restore` | storage location/stats, moving it, backup (pg_dump + files in a ZIP), restore from backup — **administrator only** |
@@ -1414,7 +1408,7 @@ right after logging in.
    uses the same table list.
    One CAD file per revision comes from the file names the macros give
    (`record name.REVISION.ext`, in every CAD integration, uploaded over HTTP or, by the
-   SolidWorks and Inventor macros, registered in `storage/components/`): the same name replaces that revision's file and a new
+   SolidWorks macros, registered in `storage/components/`): the same name replaces that revision's file and a new
    name stands beside it. A file attached by hand to a CAD slot under the same name
    replaces the earlier one, whatever revision that one belonged to.
 3. **History covers items only.** Creating an item, status changes, revision comments,

@@ -43,7 +43,6 @@ dysku sieciowym i pytaniem „która wersja jest aktualna?”.
 | **SolidWorks** | Add-in z zakładką EasyPDM i panelem dokumentu, arkusze rysunkowe — [repozytorium](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon/wiki) |
 | **FreeCAD** | Środowisko pracy EasyPDM z panelem dokumentu, arkusze rysunkowe — [repozytorium](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon/wiki) |
 | **SolidCraft** | Wtyczka i aplikacja towarzysząca, arkusze rysunkowe — [repozytorium](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki) |
-| Autodesk Inventor | Makra Upload i Download, nierozwijane — [szczegóły](EasyPDM.Inventor/README.pl.md) |
 
 Cała reszta — aplikacja w przeglądarce, katalogi, BOM — działa tak samo, niezależnie od
 tego, w czym projektujesz.

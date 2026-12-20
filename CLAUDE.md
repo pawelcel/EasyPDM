@@ -2,8 +2,7 @@
 
 Conventions that are easy to miss and have each been got wrong at least once. Everything
 here is about *how* to make a change land correctly — the *what* and *why* of the design
-lives in `TECHNICAL.md`, and the macros carry their own constraints in comments at the top
-of each `.bas` file.
+lives in `TECHNICAL.md`.
 
 ## The built frontend is committed — rebuild it or your change ships nothing
 
@@ -44,9 +43,8 @@ Checking an endpoint by hand with `curl` is not a substitute: a change once pass
 live check and still broke CI, because a test asserted on a hard-coded CSV string nobody
 thought to look at.
 
-The suite covers the server only. A commit that touches nothing but the Inventor macros
-(`EasyPDM.Inventor/*.bas`), documentation, the issue templates or the changelog can be pushed
-without it. Anything under `EasyPDM.Api/`, `db/` or the tests
+The suite covers the server only. A commit that touches nothing but documentation, the issue
+templates or the changelog can be pushed without it. Anything under `EasyPDM.Api/`, `db/` or the tests
 themselves cannot — and neither can a frontend change, whose bundle the server serves.
 
 ## `items` is a view

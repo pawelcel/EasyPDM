@@ -9,8 +9,8 @@ Konstruieren benutzt) finden Sie im [Wiki](https://github.com/pawelcel/EasyPDM/w
 ## Status
 
 Projekte und Elemente werden manuell über die Web-Anwendung erstellt (Datei-Upload direkt
-in den Speicher der API) oder über das FreeCAD-Add-on ([pawelcel/EasyPDM-FreeCAD-Addon](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon)), das SolidWorks-
-([pawelcel/EasyPDM-SolidWorks-Addon](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon)) oder Autodesk-Inventor-Makro (`EasyPDM.Inventor/`), die dieselbe
+in den Speicher der API) oder über das FreeCAD-Add-on ([pawelcel/EasyPDM-FreeCAD-Addon](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon)), das SolidWorks-Makro
+([pawelcel/EasyPDM-SolidWorks-Addon](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon)), die dieselbe
 API aufrufen.
 Der frühere Ansatz mit Festplatten-Scan (`EasyPDM.Core`, `EasyPDM.Indexer`) wurde aus dem
 Repo entfernt — er war seit Migration `002` nicht mehr mit dem Schema kompatibel und
@@ -73,7 +73,6 @@ getestet auf: CachyOS, .NET 10, PostgreSQL 18.
   `EASYPDM_TEST_CONNECTION_STRING`, genau wie in der CI).
 - **FreeCAD** — seit 0.9 in einem eigenen Repository, [pawelcel/EasyPDM-FreeCAD-Addon](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon): ein EasyPDM-Arbeitsbereich, dessen Upload und Download — bis 0.9 FreeCAD-Makros — (`upload.py`: im Browser gewähltes Element, Upload mit STEP/PDF/Vorschau, Umbenennung nach dem Datensatz, Zeichnungsblatt; `download.py`: das Element mit seinem ganzen Komponentenbaum, geöffnet), dazu Anmelden (im Browser bestätigt), Abmelden, Sperre, Dokumentbereich und die Prüfung veralteter Komponenten; daher spricht dieses Dokument stellenweise noch vom „FreeCAD-Makro“. Sein `tools/build_templates.py` ist die einzige Quelle des Zeichnungsblatts und schreibt auch `EasyPDMSheetFormat.bas` in EasyPDM-SolidWorks-Addon. Auf FreeCAD 1.1 live getestet.
 - **SolidWorks** — im eigenen Repository, [pawelcel/EasyPDM-SolidWorks-Addon](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon) (nach 0.9.0 aus `EasyPDM.SolidWorks/` ausgelagert): VBA-Makros `EasyPDMUpload.bas`/`EasyPDMDownload.bas`, auf SolidWorks 2024 und 2026 live getestet, `EasyPDMSheetFormat.bas` für das Zeichnungsblatt und ein .NET-Framework-COM-Add-in mit EasyPDM-Registerkarte, das die kompilierten Makros ausführt und einen eigenen Dokumentbereich, Sperren und die Prüfung veralteter Komponenten ergänzt.
-- **`EasyPDM.Inventor/`** — das Gegenstück für Autodesk Inventor (VBA-Makros `EasyPDMUpload.bas`/`EasyPDMDownload.bas`), aus den SolidWorks-Makros portiert; auf Inventor live getestet. Kein Zeichnungsblatt. Wird nicht weiterentwickelt, da keine Inventor-Lizenz zum Testen mehr vorhanden ist; bleibt mit der API des Servers lauffähig.
 - **SolidCraft** — im eigenen Repository, [pawelcel/EasyPDM-SolidCraft-Addon](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) (nach 0.9.0 aus `EasyPDM.SolidCraft/` und `EasyPDM.Companion/` ausgelagert): ein Plugin (Rust → WebAssembly-Komponente), dessen Menüeinträge nur Aufträge in einen Ausgangsordner schreiben, da SolidCraft-Plugins kein Netzwerk haben, und das Begleitprogramm auf dem CAD-Arbeitsplatz, das sie wie die Makros über die API dieses Servers erledigt.
 - **`Dockerfile`/`Dockerfile.postgres`/`docker-compose.yml`/`install-easypdm-docker.sh`**,
   **`install-easypdm-linux.sh`/`uninstall-easypdm-linux.sh`** und **`packaging/windows/`**
@@ -112,7 +111,7 @@ getestet auf: CachyOS, .NET 10, PostgreSQL 18.
     `APP_VERSION` (`version.ts`) tatsächlich mit dem Tag übereinstimmen (bricht sonst sofort
     ab), ruft dann `build-windows-installer.yml`/`build-linux-package.yml` als
     wiederverwendbare Workflows auf und erstellt einen **Entwurf** (draft) eines GitHub
-    Release mit beiden Installern und den Inventor-Makros als Anhang (die Integrationen für
+    Release mit beiden Installern als Anhang (die Integrationen für
     FreeCAD, SolidWorks und SolidCraft erscheinen in ihren eigenen Repositories) und
     Versionshinweisen aus dem passenden
     `## [X.Y]`-Abschnitt der `CHANGELOG.md`. Veröffentlicht ihn bewusst nie automatisch —
@@ -359,7 +358,7 @@ Teilbaum), mit Auswahl, welche Dateierweiterungen einbezogen werden sollen.
 
 Die festen Rollen gibt es in zwei Arten. `pdf`, `step`, `image` und `mesh` haben einen Platz: Eine neue Datei ersetzt die vorherige. `cad` und `drawing` sammeln sich an, damit frühere Revisionen bleiben — aber die Makros benennen Dateien `Datensatzname.REVISION.Endung`, also bedeutet derselbe Dateiname am selben Element dieselbe Revision, erneut gesendet, und diese Zeile wird ersetzt statt einer zweiten hinzugefügt (`ReplaceExistingRoleAttachmentAsync`). Die alte Datei wird nur gelöscht, wenn sie nicht der Pfad der neuen Zeile ist, denn `/register` kopiert bei gemeinsamem Speicher die neue Datei zuerst an dieselbe Stelle. Vorher fügte jedes erneute Senden eines Teils in Arbeit eine Zeile hinzu, und bei gemeinsamem Speicher zeigten alle auf eine Datei, sodass das Löschen einer davon sie den anderen entzog.
 
-Das FreeCAD-Add-on sendet die Datei immer per HTTP. Ein Pfad aus `GET /api/config` beweist nicht, dass Client und Server dieselbe Festplatte sehen: Bei FreeCAD unter Windows und dem Server in Docker legte `os.makedirs` ein lokales `C:\data\storage` an, die Kopie landete dort, und `/register` schlug fehl; existierte der Eintrag bereits, meldete ein erneutes Senden Erfolg, ohne etwas zu senden. Die Makros für SolidWorks und Inventor versuchen weiterhin zuerst `/register`, legen aber nur die letzte Ordnerebene an, sodass ein Speicherstamm, den es auf dem Client nicht gibt, sie zu HTTP führt. Das SolidWorks-Makro registriert eine gleichnamige Datei nach dem Überschreiben erneut, mit ihrem Versionsstempel (`contentVersion`, siehe `POST /api/items/cad-versions`), damit der Server die neue Datei erfasst; ein Server vor 0.7 lehnt das ab, und die Kopie bleibt dann, wie sie ist.
+Das FreeCAD-Add-on sendet die Datei immer per HTTP. Ein Pfad aus `GET /api/config` beweist nicht, dass Client und Server dieselbe Festplatte sehen: Bei FreeCAD unter Windows und dem Server in Docker legte `os.makedirs` ein lokales `C:\data\storage` an, die Kopie landete dort, und `/register` schlug fehl; existierte der Eintrag bereits, meldete ein erneutes Senden Erfolg, ohne etwas zu senden. Die Makros für SolidWorks versuchen weiterhin zuerst `/register`, legen aber nur die letzte Ordnerebene an, sodass ein Speicherstamm, den es auf dem Client nicht gibt, sie zu HTTP führt. Das SolidWorks-Makro registriert eine gleichnamige Datei nach dem Überschreiben erneut, mit ihrem Versionsstempel (`contentVersion`, siehe `POST /api/items/cad-versions`), damit der Server die neue Datei erfasst; ein Server vor 0.7 lehnt das ab, und die Kopie bleibt dann, wie sie ist.
 
 Die Nummer eines Elements (`item_number`) stammt aus einer einzigen, globalen
 PostgreSQL-Sequenz — das Löschen eines Elements gibt seine Nummer NICHT automatisch
@@ -415,10 +414,7 @@ beim Neuaufbau/Speichern auflöst, sodass beide dem Modell von selbst folgen; da
 den *aufgelösten* Wert. Die umschließenden Anführungszeichen gehören zum Wert und sind keine
 Schreibweise: ohne sie lässt SolidWorks den Text unangetastet und wertet ihn nie aus. Ein Wert,
 der weiterhin wie der Ausdruck aussieht (unaufgelöst, etwa bei einem Teil ohne zugewiesenes
-Material), wird protokolliert und verworfen statt gesendet. Inventor kennt keinen
-entsprechenden Ausdruck, dort halten beide daher
-eine zum Zeitpunkt des Hochladens aus `ComponentDefinition` gelesene Momentaufnahme und
-werden erst beim nächsten Hochladen aktualisiert. Zeichnungen werden ganz übersprungen, das
+Material), wird protokolliert und verworfen statt gesendet. Zeichnungen werden ganz übersprungen, das
 Material nur für Teile geschrieben (eine Baugruppe hat kein eigenes), und eine Masse, die leer
 oder keine schlichte Zahl ist, wird protokolliert und übersprungen — sie wird zuvor auf
 Ziffern und einen Dezimalpunkt normalisiert, da sie mit Einheit und landesüblichem
@@ -547,8 +543,8 @@ die jeder Browser herunterlud und kompilierte.
 Für den Schnappschuss muss das Dokument **aktiv** sein: Das Speichern eines Bildes erfasst den
 aktiven Viewport und nicht das im Aufruf benannte Dokument, und während eine Baugruppe
 hochgeladen wird, ist das aktive Dokument die Baugruppe — jede Komponente erhielt also ein Bild
-der Baugruppe, aus der sie stammt. SolidWorks und Inventor aktivieren daher das Dokument,
-erstellen den Schnappschuss und aktivieren das vorherige wieder; FreeCAD kann die Ansicht eines
+der Baugruppe, aus der sie stammt. Das SolidWorks-Makro aktiviert daher das Dokument,
+erstellt den Schnappschuss und aktiviert das vorherige wieder; FreeCAD kann die Ansicht eines
 namentlich benannten Dokuments nehmen, ohne umzuschalten, dort bewegt sich also nichts am Bild.
 
 Daraus, woher der Schnappschuss stammt, folgen zwei Dinge:
@@ -614,7 +610,7 @@ Daraus folgt auch, warum die **erste** Komponente eines Laufs weiterhin einen Ta
 
 Das Hauptdokument, das zuletzt gesendet wird, nimmt denselben Weg, ohne das Flag `component`, sodass sein Formular die Projekt- und Elternauswahl behält. Früher baute es jedes Mal einen Deep Link, wodurch jedes Hochladen einer Baugruppe mit einem zweiten Tab nur für dieses eine Formular endete. Ein einzelnes Teil hat noch keinen Tab seines Laufs und öffnet daher wie bisher einen. Die Auswahlliste in diesem Fenster wird, wie beim Herunterladen, in `PendingTicketBanner` nach höchster Nummer sortiert; `GET /api/items` liefert für die Ansichten, die darauf bauen, weiterhin die Reihenfolge nach Namen.
 
-Hat ein Tab die Anfrage angenommen, gibt das Makro den Fokus mit `AppActivate "EasyPDM"` zurück. Das CAD-Programm kommt zwischenzeitlich nicht ohne Grund nach vorn — für die vorherige Komponente hat es die Datei gespeichert, das STEP exportiert und das Grafikfenster für den Schnappschuss neu gezeichnet —, gebraucht wird jetzt aber das Formular. Es funktioniert, weil Windows der Anwendung, die den Fokus *gerade* hat, erlaubt, ihn abzugeben: dieselbe Regel, die die Klicks erzwang, in die andere Richtung genutzt. Verglichen wird der Anfang des Fenstertitels, sitzt EasyPDM also in einem Hintergrund-Tab, geschieht nichts; ein Fehler wird verschluckt, denn das ist Bequemlichkeit und nicht Teil des Uploads. In FreeCAD lag es umgekehrt: Es musste gar nichts nach vorn geholt werden, denn der Tab kommt von selbst nach vorn, sobald er die Anfrage annimmt — den Fokus nahm ihm erst das eigene Wartefenster des Makros, kurz darauf erzeugt, da Qt ein neues Fenster beim Erzeugen aktiviert. `WA_ShowWithoutActivating` hat das nicht verhindert: Unter Wayland entscheidet der Compositor, nicht die Anwendung, ob ein neues Fenster den Fokus bekommt. Das Fenster ist daher weg — FreeCAD wartet so, wie die Makros für SolidWorks und Inventor schon immer gewartet haben: mit einer Meldung in der Statusleiste, während `processEvents` die Oberfläche am Leben hält. Der Versuch über `wmctrl`/`xdotool` bleibt als Rückfall nur für X11.
+Hat ein Tab die Anfrage angenommen, gibt das Makro den Fokus mit `AppActivate "EasyPDM"` zurück. Das CAD-Programm kommt zwischenzeitlich nicht ohne Grund nach vorn — für die vorherige Komponente hat es die Datei gespeichert, das STEP exportiert und das Grafikfenster für den Schnappschuss neu gezeichnet —, gebraucht wird jetzt aber das Formular. Es funktioniert, weil Windows der Anwendung, die den Fokus *gerade* hat, erlaubt, ihn abzugeben: dieselbe Regel, die die Klicks erzwang, in die andere Richtung genutzt. Verglichen wird der Anfang des Fenstertitels, sitzt EasyPDM also in einem Hintergrund-Tab, geschieht nichts; ein Fehler wird verschluckt, denn das ist Bequemlichkeit und nicht Teil des Uploads. In FreeCAD lag es umgekehrt: Es musste gar nichts nach vorn geholt werden, denn der Tab kommt von selbst nach vorn, sobald er die Anfrage annimmt — den Fokus nahm ihm erst das eigene Wartefenster des Makros, kurz darauf erzeugt, da Qt ein neues Fenster beim Erzeugen aktiviert. `WA_ShowWithoutActivating` hat das nicht verhindert: Unter Wayland entscheidet der Compositor, nicht die Anwendung, ob ein neues Fenster den Fokus bekommt. Das Fenster ist daher weg — FreeCAD wartet so, wie die Makros für SolidWorks schon immer gewartet haben: mit einer Meldung in der Statusleiste, während `processEvents` die Oberfläche am Leben hält. Der Versuch über `wmctrl`/`xdotool` bleibt als Rückfall nur für X11.
 
 Dieselbe Regel erklärt, warum schon das *erste* Öffnen den Browser nicht nach vorn holte. Unter Wayland bekommt ein gestartetes Programm den Fokus nur, wenn der Startende ihm ein xdg-activation-Token übergibt, und Pythons `webbrowser.open` ruft einfach `xdg-open` ohne eines auf. FreeCAD öffnet Adressen jetzt über `QDesktopServices.openUrl` (`open_in_browser`), das seit Qt 6.6 im Namen von FreeCAD ein Token beim Compositor anfordert und weiterreicht — gültig in diesem Moment, weil der Benutzer gerade das Makro gestartet hat und FreeCAD den Fokus hat. `webbrowser.open` bleibt als Rückfall.
 
@@ -722,7 +718,7 @@ Makro-Token. Ein für ein Makro-Token ausgestelltes Browser-Brücken-Ticket läs
 `/auth/browser-login` eine eigene Browsersitzung anlegen, sodass das Makro-Token nie im
 Browser landet.
 
-**Geräteanmeldung** (`DeviceLoginEndpoints.cs`) meldet ein Programm an, ohne dass es je das Passwort sieht: Das Programm ruft `POST /api/auth/device/start` (ohne Anmeldung) auf und erhält einen geheimen 256-Bit-Gerätecode und einen kurzen Benutzercode (`ABCD-EFGH`, ohne 0/O/1/I) und öffnet den Browser auf `/?deviceLogin=<Benutzercode>`. Die Web-App zeigt, welches Programm fragt, und den Code (der Dialog übersteht den Anmeldebildschirm wie die Makro-Tickets), und **Erlauben** stellt über dasselbe `AuthEndpoints.IssueMacroTokenAsync` wie `macro-login` ein gewöhnliches Makro-Token für die angemeldete Person aus. Das Programm fragt `POST /api/auth/device/token` ab und erhält das Token einmal (202 solange offen, 403 nach Ablehnung, 410 nach Ablauf oder Abholung). Anfragen leben zehn Minuten im Speicher, höchstens 500 gleichzeitig, da der Start keine Anmeldung braucht; nur `start` und `token` sind von der Anmelde-Middleware ausgenommen. So meldet sich jede CAD-Integration an: das FreeCAD-Add-on, die SolidWorks- und Inventor-Makros (`LoginInBrowser`, das auch das SolidWorks-Add-in ausführt) und das SolidCraft-Begleitprogramm.
+**Geräteanmeldung** (`DeviceLoginEndpoints.cs`) meldet ein Programm an, ohne dass es je das Passwort sieht: Das Programm ruft `POST /api/auth/device/start` (ohne Anmeldung) auf und erhält einen geheimen 256-Bit-Gerätecode und einen kurzen Benutzercode (`ABCD-EFGH`, ohne 0/O/1/I) und öffnet den Browser auf `/?deviceLogin=<Benutzercode>`. Die Web-App zeigt, welches Programm fragt, und den Code (der Dialog übersteht den Anmeldebildschirm wie die Makro-Tickets), und **Erlauben** stellt über dasselbe `AuthEndpoints.IssueMacroTokenAsync` wie `macro-login` ein gewöhnliches Makro-Token für die angemeldete Person aus. Das Programm fragt `POST /api/auth/device/token` ab und erhält das Token einmal (202 solange offen, 403 nach Ablehnung, 410 nach Ablauf oder Abholung). Anfragen leben zehn Minuten im Speicher, höchstens 500 gleichzeitig, da der Start keine Anmeldung braucht; nur `start` und `token` sind von der Anmelde-Middleware ausgenommen. So meldet sich jede CAD-Integration an: das FreeCAD-Add-on, die SolidWorks-Makros (`LoginInBrowser`, das auch das SolidWorks-Add-in ausführt) und das SolidCraft-Begleitprogramm.
 
 Wenn die Tabelle `users` beim Start der API leer ist, legt sie selbst ein Standardkonto
 **`admin` / `admin`** an (siehe Konsole beim ersten Start) — ändern Sie dieses Passwort
@@ -853,7 +849,7 @@ Meldung des Servers unverändert.
 | POST/GET | `/api/cad-requests/take` \| `/taken` | der Tab übernimmt eine Anfrage / das CAD-Programm fragt, ob sie übernommen wurde (flaches `1`/`0`) |
 | PUT/PATCH/GET/DELETE | `/api/progress` | die Transferliste: ein CAD-Programm meldet seine Dateien / hakt sie ab / der Browser fragt ab / die Person schließt die Liste |
 | POST/GET | `/api/progress/finish` \| `/cancel` \| `/cancelled` | der Lauf ist beendet (Bericht in den Benachrichtigungen) / die Person bittet um Abbruch / das CAD-Programm fragt, ob es abbrechen soll (flaches `1`/`0`) |
-| GET | `/api/config` | Speicherort für Dateien (verwendet von den Makros für SolidWorks und Inventor) |
+| GET | `/api/config` | Speicherort für Dateien (verwendet von den Makros für SolidWorks) |
 | GET/POST | `/api/items/{id}/name-texts/others` | die anderen Elemente desselben Projekts und derselben Art mit genau diesem Namen, denen einige seiner Namensübersetzungen fehlen (`{ count }`); POST ergänzt die fehlenden (`{ updated }`) — eigene Übersetzungen bleiben, nur Elemente in Bearbeitung und nicht von einem anderen Eigentümer gesperrt, mit Verlaufseintrag je Element. Der Dialog für Namensübersetzungen bietet es nach dem Speichern an |
 | GET/PATCH | `/api/settings/bom` | die optionalen Stücklistenspalten und ob jede angezeigt wird (`PATCH { hidden: [...] }`: Administrator; Migration 093 speichert die Liste der ausgeblendeten, eine später hinzugefügte Spalte erscheint also). Position, Name, Revision und Menge sind immer dabei; die Stückliste im Elementpanel und beide CSV-Exporte folgen dem |
 | GET/POST | `/api/settings/storage`, `/storage/move`, `/backup`, `/restore` | Speicherort/-statistiken, Verschieben, Sicherung (pg_dump + Dateien in einem ZIP), Wiederherstellung aus einer Sicherung — **nur Administrator** |
@@ -1178,7 +1174,7 @@ Sie dieses Passwort sofort nach der Anmeldung.
    Sicherungen ohne diese Datei wird jeder Pfad über sein Ende im wiederhergestellten Speicher
    gefunden. Das Verschieben des Speichers nutzt dieselbe Tabellenliste. Eine CAD-Datei pro Revision ergibt sich aus den Dateinamen der Makros
    (`Datensatzname.REVISION.Endung`, in jeder CAD-Integration, per HTTP-Upload oder, bei den
-   SolidWorks- und Inventor-Makros, per Registrierung in `storage/components/`): Derselbe Name ersetzt die Datei dieser
+   SolidWorks-Makros, per Registrierung in `storage/components/`): Derselbe Name ersetzt die Datei dieser
    Revision, ein neuer steht daneben. Eine von Hand unter demselben Namen in einen CAD-Platz
    gelegte Datei ersetzt die vorherige, egal zu welcher Revision sie gehörte.
 3. **Die Historie umfasst nur Elemente.** Die Erstellung eines Elements, Statusänderungen,

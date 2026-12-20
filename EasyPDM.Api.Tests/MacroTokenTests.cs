@@ -74,7 +74,7 @@ public class MacroTokenTests
             Assert.Equal(HttpStatusCode.Unauthorized, (await macro.GetAsync("/api/auth/me")).StatusCode);
         }
 
-        var second = await MacroLoginAsync(factory, username, "haslo123", "Inventor Download");
+        var second = await MacroLoginAsync(factory, username, "haslo123", "FreeCAD Download");
         (await admin.PatchAsJsonAsync($"/api/users/{userId}", new { password = "noweHaslo1" })).EnsureSuccessStatusCode();
         using var revoked = MacroClient(factory, second);
         Assert.Equal(HttpStatusCode.Unauthorized, (await revoked.GetAsync("/api/auth/me")).StatusCode);

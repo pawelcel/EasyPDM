@@ -43,7 +43,6 @@ drive and "which version is the current one?".
 | **SolidWorks** | Add-in with an EasyPDM tab and document panel, drawing sheets — [repository](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon/wiki) |
 | **FreeCAD** | EasyPDM workbench with a document panel, drawing sheets — [repository](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon/wiki) |
 | **SolidCraft** | Plugin and companion app, drawing sheets — [repository](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki) |
-| Autodesk Inventor | Upload and Download macros, no longer developed — [details](EasyPDM.Inventor/README.md) |
 
 Everything else — the browser app, catalogs, BOM — is the same whatever you design in.
 

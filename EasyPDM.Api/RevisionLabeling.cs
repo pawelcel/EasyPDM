@@ -1,7 +1,7 @@
 // Rewizje w bazie (items.revision_number, item_revision_comments.revision_number) są zawsze
 // liczbą całkowitą — litera (A, B, ..., Z, AA, ...) to czysto kosmetyczna konwersja do
 // wyświetlenia/nazwy pliku, dawniej reimplementowana niezależnie w każdym kliencie osobno
-// (frontend web, makra FreeCAD/SolidWorks/Inventor). Jedno miejsce tutaj — odpowiedzi API
+// (frontend web, makra FreeCAD/SolidWorks). Jedno miejsce tutaj — odpowiedzi API
 // dorzucają gotowe "revisionLabel" obok "revisionNumber", żeby klienci nie musieli same
 // tego przeliczać.
 static class RevisionLabeling

@@ -4,6 +4,9 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Removed
+- **Autodesk Inventor.** The Upload and Download macros are gone from the repository and from the releases: they were no longer developed and could not be tested any more. The last release with them is [26.12.18](https://github.com/pawelcel/EasyPDM/releases/tag/v26.12.18). Items, files and history already sent from Inventor stay as they are.
+
 ## [26.12.18]
 
 **In short:** report a problem on a part or assembly, with a photo, and see it through to the fix.

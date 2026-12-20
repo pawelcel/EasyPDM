@@ -10,7 +10,7 @@ Report it privately instead, through GitHub: the **Security** tab of this reposi
 fix is released as soon as it is ready; once it is out, the problem is published as a security
 advisory, with credit to you if you wish.
 
-This covers the EasyPDM server and web app, and the Inventor macros in this repository. The
+This covers the EasyPDM server and web app. The
 FreeCAD, SolidWorks and SolidCraft add-ons have repositories of their own; a report filed here
 about one of them is passed on.
 
