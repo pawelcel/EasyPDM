@@ -4,6 +4,14 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.20]
+
+**In short:** EasyPDM now works with MitCad, and Autodesk Inventor is no longer supported.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. Nothing changes in the database. MitCad gets its own program, [EasyPDM for MitCad](https://github.com/pawelcel/EasyPDM-MitCad-Addon) (26.12.20), and the SolidCraft companion (26.12.20) now sits in the system tray. If your server has a list of allowed file types, add `.mitcad` to it under Settings → File storage.
+
+![MitCad with an assembly downloaded from EasyPDM: the components in its tree carry their EasyPDM numbers and revisions](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/mitcad-window.png)
+
 ### Changed
 - **Suggested file types.** Settings → File storage suggests `.mitcad` (MitCad designs) among the types CAD programs send, and no longer Inventor's `.ipt`, `.iam` and `.idw`. A list already set stays as it is.
 
