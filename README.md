@@ -1,4 +1,4 @@
-<a href="https://easypdm.celmer.info/"><img src="site/images/banner-readme.png" alt="EasyPDM — a free PDM for small engineering teams: numbers, revisions, BOMs and title blocks straight from your CAD. SolidWorks, FreeCAD, SolidCraft. Free, open source." width="100%"></a>
+<a href="https://easypdm.celmer.info/"><img src="site/images/banner-readme.png" alt="EasyPDM — a free PDM for small engineering teams: numbers, revisions, BOMs and title blocks straight from your CAD. SolidWorks, FreeCAD, SolidCraft, MitCad. Free, open source." width="100%"></a>
 
 # EasyPDM — PDM System for CAD Files
 
@@ -8,7 +8,7 @@
 
 **A free, self-hosted PDM for small engineering teams.** Part numbers, revisions, statuses,
 a ready-made BOM and drawing title blocks that fill themselves in — straight from
-SolidWorks, FreeCAD and SolidCraft. No more `bracket_v3_FINAL_FOR_REAL.SLDPRT` on a shared
+SolidWorks, FreeCAD, SolidCraft and MitCad. No more `bracket_v3_FINAL_FOR_REAL.SLDPRT` on a shared
 drive and "which version is the current one?".
 
 **[⬇ Download the latest release](https://github.com/pawelcel/EasyPDM/releases/latest)** ·
@@ -33,9 +33,10 @@ drive and "which version is the current one?".
 ## Works with your CAD
 
 <p>
-<a href="https://github.com/pawelcel/EasyPDM-SolidWorks-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidWorks-Addon/main/docs/images/banner.png" alt="EasyPDM for SolidWorks" width="32%"></a>
-<a href="https://github.com/pawelcel/EasyPDM-FreeCAD-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-FreeCAD-Addon/main/docs/images/banner.png" alt="EasyPDM for FreeCAD" width="32%"></a>
-<a href="https://github.com/pawelcel/EasyPDM-SolidCraft-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidCraft-Addon/main/docs/images/banner.png" alt="EasyPDM for SolidCraft" width="32%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-SolidWorks-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidWorks-Addon/main/docs/images/banner.png" alt="EasyPDM for SolidWorks" width="24%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-FreeCAD-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-FreeCAD-Addon/main/docs/images/banner.png" alt="EasyPDM for FreeCAD" width="24%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-SolidCraft-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidCraft-Addon/main/docs/images/banner.png" alt="EasyPDM for SolidCraft" width="24%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-MitCad-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-MitCad-Addon/main/docs/images/banner.png" alt="EasyPDM for MitCad" width="24%"></a>
 </p>
 
 | CAD program | What you get |
@@ -43,6 +44,7 @@ drive and "which version is the current one?".
 | **SolidWorks** | Add-in with an EasyPDM tab and document panel, drawing sheets — [repository](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon/wiki) |
 | **FreeCAD** | EasyPDM workbench with a document panel, drawing sheets — [repository](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon/wiki) |
 | **SolidCraft** | Plugin and companion app, drawing sheets — [repository](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki) |
+| **MitCad** | Program with an icon in the system tray — [repository](https://github.com/pawelcel/EasyPDM-MitCad-Addon) · [wiki](https://github.com/pawelcel/EasyPDM-MitCad-Addon/wiki) |
 
 Everything else — the browser app, catalogs, BOM — is the same whatever you design in.
 

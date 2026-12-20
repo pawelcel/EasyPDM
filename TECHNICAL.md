@@ -85,6 +85,10 @@ PostgreSQL 18.
   `EasyPDM.Companion/` after 0.9.0): a plugin (Rust → WebAssembly component) whose menu entries
   only write requests into an outbox folder, since SolidCraft plugins have no network, and the
   companion on the CAD workstation that serves them against this server's API, like the macros.
+- **MitCad** — lives in its own repository,
+  [pawelcel/EasyPDM-MitCad-Addon](https://github.com/pawelcel/EasyPDM-MitCad-Addon): MitCad has no
+  plugins, so a .NET program with a tray icon works on the design open in MitCad through MitCad's
+  local MCP channel and on files through `mitcad-cli`, against this server's API like the macros.
 - **`Dockerfile`/`Dockerfile.postgres`/`docker-compose.yml`/`install-easypdm-docker.sh`**,
   **`install-easypdm-linux.sh`/`uninstall-easypdm-linux.sh`** and **`packaging/windows/`**
   (the `.exe` installer, Inno Setup) — three deployment paths without manually assembling
@@ -120,7 +124,7 @@ PostgreSQL 18.
     `APP_VERSION` (`version.ts`) actually match the tag (fails fast otherwise), then calls
     `build-windows-installer.yml`/`build-linux-package.yml` as reusable workflows and
     creates a **draft** GitHub Release with both installers attached
-    (the FreeCAD, SolidWorks and SolidCraft integrations are released from their own
+    (the FreeCAD, SolidWorks, SolidCraft and MitCad integrations are released from their own
     repositories) and release notes
     extracted from the matching `## [X.Y]` section of `CHANGELOG.md`. Deliberately never
     publishes it automatically — someone still has to review the draft and click

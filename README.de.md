@@ -1,4 +1,4 @@
-<a href="https://easypdm.celmer.info/de/"><img src="site/images/banner-readme.png" alt="EasyPDM — ein kostenloses PDM für kleine Konstruktionsteams: Nummern, Revisionen, Stücklisten und Schriftfelder direkt aus dem CAD. SolidWorks, FreeCAD, SolidCraft. Kostenlos, Open Source." width="100%"></a>
+<a href="https://easypdm.celmer.info/de/"><img src="site/images/banner-readme.png" alt="EasyPDM — ein kostenloses PDM für kleine Konstruktionsteams: Nummern, Revisionen, Stücklisten und Schriftfelder direkt aus dem CAD. SolidWorks, FreeCAD, SolidCraft, MitCad. Kostenlos, Open Source." width="100%"></a>
 
 # EasyPDM — PDM-System für CAD-Dateien
 
@@ -8,7 +8,7 @@
 
 **Ein kostenloses, selbst gehostetes PDM für kleine Konstruktionsteams.** Teilenummern,
 Revisionen, Status, eine fertige Stückliste und Schriftfelder, die sich selbst ausfüllen —
-direkt aus SolidWorks, FreeCAD und SolidCraft. Schluss mit `Halter_v3_FINAL_WIRKLICH.SLDPRT`
+direkt aus SolidWorks, FreeCAD, SolidCraft und MitCad. Schluss mit `Halter_v3_FINAL_WIRKLICH.SLDPRT`
 auf dem Netzlaufwerk und der Frage „welche Version ist die aktuelle?“.
 
 **[⬇ Neueste Version herunterladen](https://github.com/pawelcel/EasyPDM/releases/latest)** ·
@@ -34,9 +34,10 @@ auf dem Netzlaufwerk und der Frage „welche Version ist die aktuelle?“.
 ## Funktioniert mit Ihrem CAD
 
 <p>
-<a href="https://github.com/pawelcel/EasyPDM-SolidWorks-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidWorks-Addon/main/docs/images/banner.png" alt="EasyPDM für SolidWorks" width="32%"></a>
-<a href="https://github.com/pawelcel/EasyPDM-FreeCAD-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-FreeCAD-Addon/main/docs/images/banner.png" alt="EasyPDM für FreeCAD" width="32%"></a>
-<a href="https://github.com/pawelcel/EasyPDM-SolidCraft-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidCraft-Addon/main/docs/images/banner.png" alt="EasyPDM für SolidCraft" width="32%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-SolidWorks-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidWorks-Addon/main/docs/images/banner.png" alt="EasyPDM für SolidWorks" width="24%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-FreeCAD-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-FreeCAD-Addon/main/docs/images/banner.png" alt="EasyPDM für FreeCAD" width="24%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-SolidCraft-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidCraft-Addon/main/docs/images/banner.png" alt="EasyPDM für SolidCraft" width="24%"></a>
+<a href="https://github.com/pawelcel/EasyPDM-MitCad-Addon"><img src="https://raw.githubusercontent.com/pawelcel/EasyPDM-MitCad-Addon/main/docs/images/banner.png" alt="EasyPDM für MitCad" width="24%"></a>
 </p>
 
 | CAD-Programm | Was Sie bekommen |
@@ -44,6 +45,7 @@ auf dem Netzlaufwerk und der Frage „welche Version ist die aktuelle?“.
 | **SolidWorks** | Add-in mit EasyPDM-Registerkarte und Dokumentbereich, Zeichnungsblätter — [Repository](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon) · [Wiki](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon/wiki) |
 | **FreeCAD** | EasyPDM-Arbeitsbereich mit Dokumentbereich, Zeichnungsblätter — [Repository](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon) · [Wiki](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon/wiki) |
 | **SolidCraft** | Plugin und Begleit-App, Zeichnungsblätter — [Repository](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) · [Wiki](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki) |
+| **MitCad** | Programm mit einem Symbol im Infobereich — [Repository](https://github.com/pawelcel/EasyPDM-MitCad-Addon) · [Wiki](https://github.com/pawelcel/EasyPDM-MitCad-Addon/wiki) |
 
 Alles andere — die Browser-App, Kataloge, Stückliste — ist gleich, egal womit Sie
 konstruieren.
