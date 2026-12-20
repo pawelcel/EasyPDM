@@ -29,9 +29,9 @@ public sealed class UploadPolicy
 
     // Rozszerzenia wysyłane przez integracje CAD (pliki modeli i rysunków, STEP, PDF, obraz
     // podglądu) -- podpowiedź w ustawieniach, żeby lista dozwolonych typów nie odcięła żadnej z
-    // nich. ".sc" to projekt SolidCraft (pomocnik wysyła go jako plik CAD elementu).
+    // nich. ".sc" to projekt SolidCraft, ".mitcad" projekt MitCad (pliki CAD elementu).
     public static readonly string[] CadMacroExtensions =
-        [".fcstd", ".sldprt", ".sldasm", ".slddrw", ".ipt", ".iam", ".idw", ".dwg", ".sc", ".step", ".stp", ".pdf", ".png", ".glb", ".stl"];
+        [".fcstd", ".sldprt", ".sldasm", ".slddrw", ".dwg", ".sc", ".mitcad", ".step", ".stp", ".pdf", ".png", ".glb", ".stl"];
 
     private readonly string _connectionString;
     private Snapshot? _snapshot;

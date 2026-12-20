@@ -4,6 +4,9 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Suggested file types.** Settings → File storage suggests `.mitcad` (MitCad designs) among the types CAD programs send, and no longer Inventor's `.ipt`, `.iam` and `.idw`. A list already set stays as it is.
+
 ### Removed
 - **Autodesk Inventor.** The Upload and Download macros are gone from the repository and from the releases: they were no longer developed and could not be tested any more. The last release with them is [26.12.18](https://github.com/pawelcel/EasyPDM/releases/tag/v26.12.18). Items, files and history already sent from Inventor stay as they are.
 
