@@ -4,6 +4,14 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.21]
+
+**In short:** an item's history is drawn as a graph, with its revisions, statuses and problems on one line.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. Nothing changes in the database, and the CAD add-ons stay as they are.
+
+![A part's history as a graph: revisions A to C on a line coloured by status, a problem reported in A that joins the line again where revision B fixed it, a rejected one, and one still open](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/history-graph.png)
+
 ### Added
 - **An item's history as a graph.** The History under a Part or Assembly is now drawn as a line, newest at the top: it has the colour of the status in force, a circle with the letter marks each revision, and one person's changes made close together are a single row that opens on a click. A reported problem is a branch that leaves the line where it was reported and joins it again where it was fixed; a rejected one ends beside it and an unresolved one runs to the top. A revision started without a comment is shown too, which the list only gives as a status change. The list stays one click away, and the browser remembers which one you use.
 
