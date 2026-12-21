@@ -326,7 +326,11 @@ turns red for the `anulowana` status (`STATUS_ICON_COLOR` in `item-visuals.ts`).
 Part's/Assembly's properties panel you can see the **History**: when and who created
 the item, every status change (when/who/from-to), every revision with its comment
 (when/who/description), every attachment added/removed (when/who/file name), and every
-owner lock/release (when/who), joined into one chronological list.
+owner lock/release (when/who), joined into one chronological list. The panel draws it as a
+graph by default (`item-history-graph.tsx`, the list is a click away): `history-graph-rows.ts`
+turns the history and the item's problems into rows, in the browser. It takes a new revision from
+the status change that starts it (released or cancelled → in progress), because the history has a
+`revision` entry only when a comment was given, and counts back from the item's current revision.
 
 **Owner and lock** (`owner_id`/`owner_locked`) — independent of status. The creator of a
 Part/Assembly immediately becomes its owner and the item is locked: while the lock

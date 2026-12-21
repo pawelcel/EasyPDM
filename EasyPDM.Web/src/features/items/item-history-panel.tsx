@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react"
+import { GitCommitVertical, List } from "lucide-react"
 
 import { api } from "@/api/client"
-import { STATUS_LABEL_KEYS, type HistoryEntry, type ItemStatus } from "@/api/types"
+import type { HistoryEntry, ItemProblem } from "@/api/types"
+import { ItemHistoryGraph } from "@/features/items/item-history-graph"
 import { Hint } from "@/components/ui/hint"
 import { SectionLabel } from "@/components/ui/section-label"
-import { useProjectLanguages } from "@/features/project-languages/use-project-languages"
-import { describePropertyRemoved, describePropertySet } from "@/features/items/history-values"
+import { useProblemCounts } from "@/features/items/use-problem-counts"
+import { useHistoryDescriber } from "@/features/items/use-history-describer"
 import { useLanguage } from "@/i18n/use-language"
 
 // Historia Części/Złożenia — połączona chronologicznie z kilku źródeł po stronie backendu
@@ -14,9 +16,11 @@ import { useLanguage } from "@/i18n/use-language"
 // ani usunąć.
 function ItemHistoryPanel({
   itemId,
+  revisionNumber,
   refreshSignal,
 }: {
   itemId: string
+  revisionNumber: number | null
   // Rośnie za każdym razem, gdy rodzic wykona akcję mogącą dopisać nowy wpis do historii
   // (status, blokada/zwolnienie, właściwości, załączniki) — sam "itemId" się wtedy nie
   // zmienia, więc bez tego panel nie wiedziałby, kiedy doczytać świeże dane.
@@ -24,8 +28,14 @@ function ItemHistoryPanel({
 }) {
   const { t, language } = useLanguage()
   const [entries, setEntries] = useState<HistoryEntry[]>([])
-  const { languages } = useProjectLanguages()
-  const codeOf = (languageId: number) => languages.find((l) => l.id === languageId)?.code ?? `#${languageId}`
+  const describe = useHistoryDescriber()
+  const [problems, setProblems] = useState<ItemProblem[]>([])
+  // The graph or the plain list, as the person last chose (kept in this browser).
+  const [view, setView] = useState<"graph" | "list">(() => (localStorage.getItem("pdm_history_view") === "list" ? "list" : "graph"))
+  function choose(v: "graph" | "list") {
+    setView(v)
+    localStorage.setItem("pdm_history_view", v)
+  }
 
   useEffect(() => {
     // Dwie akcje wykonane szybko po sobie (np. blokada, zaraz potem zmiana właściwości)
@@ -45,57 +55,50 @@ function ItemHistoryPanel({
     }
   }, [itemId, refreshSignal])
 
-  function statusLabel(status: ItemStatus | null): string {
-    return status ? t(STATUS_LABEL_KEYS[status]) : "—"
-  }
-
-  // Nazwa elementu bywa długa: linia ma zostać czytelna.
-  function value(text: string | null): string {
-    if (text === null || text === "") return "—"
-    return text.length > 60 ? `${text.slice(0, 57)}…` : text
-  }
-
-  function describe(entry: HistoryEntry): string {
-    switch (entry.type) {
-      case "created":
-        return t("history.created")
-      case "status":
-        return t("history.statusChange", {
-          from: statusLabel(entry.fromStatus),
-          to: statusLabel(entry.toStatus),
-        })
-      case "revision": {
-        const label = entry.revisionLabel ?? "?"
-        return entry.comment
-          ? t("history.revisionWithComment", { label, comment: entry.comment })
-          : t("history.revision", { label })
-      }
-      case "attachment_added":
-        return t("history.attachmentAdded", { fileName: entry.fileName ?? "" })
-      case "attachment_removed":
-        return t("history.attachmentRemoved", { fileName: entry.fileName ?? "" })
-      case "owner_locked":
-        return t("history.ownerLocked")
-      case "owner_released":
-        return t("history.ownerReleased")
-      case "name_changed":
-        return t("history.nameChanged", { from: value(entry.oldValue), to: value(entry.newValue) })
-      case "property_set":
-        return describePropertySet(entry.key, entry.oldValue, entry.newValue, t, codeOf)
-      case "property_removed":
-        return describePropertyRemoved(entry.key, entry.oldValue, t, codeOf)
-      case "tag_added":
-        return t("history.tagAdded", { tag: entry.newValue ?? "" })
-      case "tag_removed":
-        return t("history.tagRemoved", { tag: entry.oldValue ?? "" })
+  // Problems have a signal of their own: reporting or deciding one changes nothing in the item.
+  const { version: problemsVersion } = useProblemCounts()
+  useEffect(() => {
+    let cancelled = false
+    api
+      .getProblems(itemId)
+      .then((result) => {
+        if (!cancelled) setProblems(result)
+      })
+      .catch(() => {
+        if (!cancelled) setProblems([])
+      })
+    return () => {
+      cancelled = true
     }
-  }
+  }, [itemId, problemsVersion])
 
   return (
     <>
-      <SectionLabel>{t("history.title")}</SectionLabel>
+      <div className="flex items-center justify-between gap-2">
+        <SectionLabel>{t("history.title")}</SectionLabel>
+        {entries.length > 0 && (
+          <div className="flex gap-0.5" role="group" aria-label={t("history.view.label")}>
+            {(["graph", "list"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                title={t(v === "graph" ? "history.view.graph" : "history.view.list")}
+                onClick={() => choose(v)}
+                className={`rounded p-1 ${view === v ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                {v === "graph" ? <GitCommitVertical className="size-3.5" /> : <List className="size-3.5" />}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       {entries.length === 0 ? (
         <Hint>{t("history.empty")}</Hint>
+      ) : view === "graph" ? (
+        <div className="max-h-[26rem] overflow-y-auto pr-1">
+          <ItemHistoryGraph history={entries} problems={problems} revisionNumber={revisionNumber} />
+        </div>
       ) : (
         // Wpisów historii z czasem przybywa dużo (każda zmiana statusu/właściwości/
         // załącznika dopisuje kolejny) — bez ograniczenia wysokości lista rozpychała panel

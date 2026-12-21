@@ -4,6 +4,9 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **An item's history as a graph.** The History under a Part or Assembly is now drawn as a line, newest at the top: it has the colour of the status in force, a circle with the letter marks each revision, and one person's changes made close together are a single row that opens on a click. A reported problem is a branch that leaves the line where it was reported and joins it again where it was fixed; a rejected one ends beside it and an unresolved one runs to the top. A revision started without a comment is shown too, which the list only gives as a status change. The list stays one click away, and the browser remembers which one you use.
+
 ## [26.12.20]
 
 **In short:** EasyPDM now works with MitCad, and Autodesk Inventor is no longer supported.

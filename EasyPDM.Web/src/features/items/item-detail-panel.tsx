@@ -746,7 +746,7 @@ function ItemDetailPanel({
 
       {(item.itemType === "part" || item.itemType === "assembly") && (
         <div className={PANEL_CARD}>
-          <ItemHistoryPanel itemId={item.id} refreshSignal={historyRefreshSignal} />
+          <ItemHistoryPanel itemId={item.id} revisionNumber={item.revisionNumber} refreshSignal={historyRefreshSignal} />
         </div>
       )}
     </div>

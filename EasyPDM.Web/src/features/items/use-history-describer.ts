@@ -1,0 +1,59 @@
+import { STATUS_LABEL_KEYS, type HistoryEntry, type ItemStatus } from "@/api/types"
+import { describePropertyRemoved, describePropertySet } from "@/features/items/history-values"
+import { useProjectLanguages } from "@/features/project-languages/use-project-languages"
+import { useLanguage } from "@/i18n/use-language"
+
+// The one sentence for a history entry, shared by the list and the graph.
+export function useHistoryDescriber() {
+  const { t } = useLanguage()
+  const { languages } = useProjectLanguages()
+  const codeOf = (languageId: number) => languages.find((l) => l.id === languageId)?.code ?? `#${languageId}`
+
+  function statusLabel(status: ItemStatus | null): string {
+    return status ? t(STATUS_LABEL_KEYS[status]) : "—"
+  }
+
+  // Nazwa elementu bywa długa: linia ma zostać czytelna.
+  function value(text: string | null): string {
+    if (text === null || text === "") return "—"
+    return text.length > 60 ? `${text.slice(0, 57)}…` : text
+  }
+
+  function describe(entry: HistoryEntry): string {
+    switch (entry.type) {
+      case "created":
+        return t("history.created")
+      case "status":
+        return t("history.statusChange", {
+          from: statusLabel(entry.fromStatus),
+          to: statusLabel(entry.toStatus),
+        })
+      case "revision": {
+        const label = entry.revisionLabel ?? "?"
+        return entry.comment
+          ? t("history.revisionWithComment", { label, comment: entry.comment })
+          : t("history.revision", { label })
+      }
+      case "attachment_added":
+        return t("history.attachmentAdded", { fileName: entry.fileName ?? "" })
+      case "attachment_removed":
+        return t("history.attachmentRemoved", { fileName: entry.fileName ?? "" })
+      case "owner_locked":
+        return t("history.ownerLocked")
+      case "owner_released":
+        return t("history.ownerReleased")
+      case "name_changed":
+        return t("history.nameChanged", { from: value(entry.oldValue), to: value(entry.newValue) })
+      case "property_set":
+        return describePropertySet(entry.key, entry.oldValue, entry.newValue, t, codeOf)
+      case "property_removed":
+        return describePropertyRemoved(entry.key, entry.oldValue, t, codeOf)
+      case "tag_added":
+        return t("history.tagAdded", { tag: entry.newValue ?? "" })
+      case "tag_removed":
+        return t("history.tagRemoved", { tag: entry.oldValue ?? "" })
+    }
+  }
+
+  return describe
+}
