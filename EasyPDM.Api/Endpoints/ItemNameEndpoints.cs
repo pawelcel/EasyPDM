@@ -91,8 +91,8 @@ static class ItemNameEndpoints
                 FROM items i LEFT JOIN projects p ON p.id = i.project_id
                 WHERE i.item_type = @itemType
                   AND (@search::text IS NULL
-                       OR position(lower(@search) in lower(i.file_name)) > 0
-                       OR position(lower(@search) in lower(COALESCE(i.properties ->> 'nameTexts', ''))) > 0);
+                       OR position(fold_case(@search) in fold_case(i.file_name)) > 0
+                       OR position(fold_case(@search) in fold_case(COALESCE(i.properties ->> 'nameTexts', ''))) > 0);
                 """, conn);
             cmd.Parameters.AddWithValue("itemType", itemType);
             cmd.Parameters.Add(new NpgsqlParameter("search", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)needle ?? DBNull.Value });

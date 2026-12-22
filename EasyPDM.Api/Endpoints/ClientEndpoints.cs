@@ -27,11 +27,11 @@ static class ClientEndpoints
                 FROM clients c
                 LEFT JOIN client_contacts cc ON cc.client_id = c.id
                 WHERE @search::text IS NULL
-                    OR c.name ILIKE '%' || @search || '%'
-                    OR c.location ILIKE '%' || @search || '%'
+                    OR fold_case(c.name) LIKE '%' || fold_case(@search) || '%'
+                    OR fold_case(c.location) LIKE '%' || fold_case(@search) || '%'
                     OR EXISTS (
                         SELECT 1 FROM client_name2 cn2
-                        WHERE cn2.client_id = c.id AND cn2.name2 ILIKE '%' || @search || '%'
+                        WHERE cn2.client_id = c.id AND fold_case(cn2.name2) LIKE '%' || fold_case(@search) || '%'
                     )
                 GROUP BY c.id
                 ORDER BY c.name;
@@ -772,7 +772,7 @@ static class ClientEndpoints
                     JOIN tree t ON cn.parent_id = t.id
                 )
                 SELECT id, path FROM tree
-                WHERE node_type = 'file' AND name ILIKE '%' || @query || '%'
+                WHERE node_type = 'file' AND fold_case(name) LIKE '%' || fold_case(@query) || '%'
                 ORDER BY path;
                 """;
             await using var cmd = new NpgsqlCommand(sql, conn);
@@ -1047,7 +1047,7 @@ static class ClientEndpoints
                     JOIN tree t ON cn.parent_id = t.id
                 )
                 SELECT id, path FROM tree
-                WHERE node_type = 'file' AND name ILIKE '%' || @query || '%'
+                WHERE node_type = 'file' AND fold_case(name) LIKE '%' || fold_case(@query) || '%'
                 ORDER BY path;
                 """;
             await using var cmd = new NpgsqlCommand(sql, conn);

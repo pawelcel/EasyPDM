@@ -19,7 +19,7 @@ static class ManufacturerEndpoints
                 SELECT m.id, m.name, COUNT(c.id) AS contact_count
                 FROM manufacturers m
                 LEFT JOIN manufacturer_contacts c ON c.manufacturer_id = m.id
-                WHERE @search::text IS NULL OR m.name ILIKE '%' || @search || '%'
+                WHERE @search::text IS NULL OR fold_case(m.name) LIKE '%' || fold_case(@search) || '%'
                 GROUP BY m.id
                 ORDER BY m.name;
                 """;

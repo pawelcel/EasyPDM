@@ -131,4 +131,23 @@ public class ItemSearchTests
 
         Assert.Equal(new[] { id }, Ids(await ItemsAsync(admin, $"projectId={project}&search={name[5000..5040]}")));
     }
+
+    // On a database created with the C locale lower() and ILIKE know only A-Z.
+    [Fact]
+    public async Task Search_IgnoresCase_AlsoOfPolishGermanAndCyrillicLetters()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var project = await ProjectAsync(admin, "Letters");
+        var screw = await NodeAsync(admin, project, "Śruba ŻÓŁTA", properties: new { rodzaj = "Wykonywana", note = "ÖLBEHÄLTER Вал" });
+
+        foreach (var search in new[] { "śruba", "ŚRUBA", "żółta", "ölbehälter", "ВАЛ" })
+            Assert.Contains(screw, Ids(await ItemsAsync(admin, $"projectId={project}&search={Uri.EscapeDataString(search)}")));
+        Assert.Empty(await ItemsAsync(admin, $"projectId={project}&search={Uri.EscapeDataString("sruba")}"));
+
+        (await admin.PostAsJsonAsync("/api/clients", new { name = "Łożyska Świdnik" })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync("/api/manufacturers", new { name = "Żuraw" })).EnsureSuccessStatusCode();
+        foreach (var url in new[] { "/api/clients?search=łożyska świdnik", "/api/manufacturers?search=żuRAW" })
+            Assert.Equal(1, (await admin.GetFromJsonAsync<JsonElement>(url)).GetArrayLength());
+    }
 }

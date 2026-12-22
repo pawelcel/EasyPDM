@@ -490,7 +490,7 @@ static class AttachmentEndpoints
         await using (var cmd = new NpgsqlCommand("""
             DELETE FROM item_attachments
             WHERE item_id = @itemId AND preview_role = @role
-              AND (@fileName::text IS NULL OR lower(file_name) = lower(@fileName))
+              AND (@fileName::text IS NULL OR fold_case(file_name) = fold_case(@fileName))
             RETURNING file_name, file_path;
             """, conn, tx))
         {

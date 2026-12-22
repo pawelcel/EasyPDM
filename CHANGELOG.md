@@ -4,6 +4,11 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Search and upper/lower case.** In a database created with the PostgreSQL locale `C`, searching for "śruba" did not find "Śruba": only the letters A–Z were compared without regard to case. Searching items, item names, clients, manufacturers and clients' files now treats every letter the same way in every database, and so does replacing an attachment whose name differs only in case. The database is updated by itself at the first start (migration 098).
+- **Choosing an item while the server does not answer.** The list in the window opened by a CAD program, and in "Existing item", said "No matching items" when it could not be loaded. It now says that loading failed, and asks again by itself every few seconds.
+- **Enter in that list** no longer wipes the typed number. It takes the item when it is the only match; with more matches, or before they arrive, the text and the list stay.
+
 ## [26.12.22]
 
 **In short:** fixes that protect files and released data, and large databases that open and search many times faster. Updating is recommended for everyone: before this version, files or items could be lost in rare cases when a file was replaced, the recycle bin emptied or a backup restored.

@@ -653,10 +653,10 @@ static class ItemEndpoints
             // Left of the name first, because that is what the index holds (idx_items_name).
             var orderBy = sort == "number"
                 ? """
-                  (@search::text IS NOT NULL AND lower(@search) IN (
+                  (@search::text IS NOT NULL AND fold_case(@search) IN (
                        i.item_number::text,
-                       lower(COALESCE(i.item_number_prefix, '') || i.item_number::text),
-                       lower(COALESCE(i.item_number_prefix, '') || lpad(i.item_number::text,
+                       fold_case(COALESCE(i.item_number_prefix, '') || i.item_number::text),
+                       fold_case(COALESCE(i.item_number_prefix, '') || lpad(i.item_number::text,
                            GREATEST(COALESCE(i.item_number_digits, 0), length(i.item_number::text)), '0')))) IS TRUE DESC,
                   i.item_number DESC NULLS LAST, i.file_name
                   """
@@ -673,8 +673,8 @@ static class ItemEndpoints
                 FROM items i
                 LEFT JOIN users u ON u.id = i.owner_id
                 -- search_text (migration 097): the name, the number as typed and as shown, and the
-                -- string values of the properties, lower-cased.
-                WHERE (@search::text IS NULL OR i.search_text LIKE '%' || lower(@search) || '%')
+                -- string values of the properties, lower-cased with the same rules as fold_case (migration 098).
+                WHERE (@search::text IS NULL OR i.search_text LIKE '%' || fold_case(@search) || '%')
                   AND (@treeIds::uuid[] IS NULL OR i.id = ANY(@treeIds))
                   AND (cardinality(@itemTypes) = 0 OR i.item_type = ANY(@itemTypes))
                   AND (cardinality(@tags) = 0 OR (

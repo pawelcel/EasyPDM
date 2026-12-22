@@ -224,7 +224,7 @@ view: `SELECT *` in a view is expanded once, when it is created. A database made
 
 ### Large databases
 
-Measured with 100 000 items. Three rules keep it usable, and each was broken once:
+Measured with 100 000 items. These rules keep it usable, and each was broken once:
 
 - **The browser never asks for the whole database.** A project's tree loads `treeOf` — the
   project's items and every component reachable from them, also those owned by other projects
@@ -237,6 +237,10 @@ Measured with 100 000 items. Three rules keep it usable, and each was broken onc
   `LIKE` over it, still a scan of the table but without unpacking each item's JSON. To
   make something else searchable, change `item_search_text()` **and** re-create the column:
   replacing the function alone leaves the stored values as they were.
+- **Case is folded by `fold_case()`, not by `lower()` or `ILIKE`** (migration 098). Those two
+  follow the locale the database was created with, and under `C` they know only A–Z.
+  `fold_case()` names a collation (`pg_c_utf8`, or ICU's `und-x-icu` before PostgreSQL 17).
+  `item_search_text()` names it itself, since `pg_restore` could not find `fold_case()`.
 - **Order by what the index holds.** `idx_items_name` is on `left(file_name, 200)`, because
   PostgreSQL refuses an index entry over about 2.7 kB and names have no limit; the list orders
   by that expression first, then by the whole name.

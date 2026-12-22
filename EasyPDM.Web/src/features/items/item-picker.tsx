@@ -14,6 +14,8 @@ import { useLanguage } from "@/i18n/use-language"
 
 // The list shows this many; typing narrows it down.
 const PICKER_LIMIT = 50
+// How long after a failed request the same question is asked again.
+const RETRY_MS = 5000
 
 // Picks one item out of the whole database. The server does the searching (name, number,
 // properties), so the browser never holds the whole database -- it used to, and with 100 000
@@ -42,12 +44,18 @@ export function ItemPicker({
   // The answer together with the question it belongs to. Until the answer to the CURRENT question
   // is here the list is empty: the previous one, still shown while the user types a number, let a
   // quick click or Enter pick an item that has nothing to do with it.
-  const [found, setFound] = useState<{ query: string; items: Item[] } | null>(null)
+  const [found, setFound] = useState<{ query: string; items: Item[]; failed?: boolean } | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const highlightedRef = useRef(false)
+  const [open, setOpen] = useState(false)
   const loading = found?.query !== query
-  const items = loading ? [] : found.items
+  const failed = !loading && !!found.failed
+  const items = (loading ? [] : found.items).filter((i) => i.id !== excludeId)
+  const truncated = !loading && found.items.length === PICKER_LIMIT
 
   useEffect(() => {
     let cancelled = false
+    let retry: number | undefined
     // A short wait while typing; nothing to wait for when the window has just opened.
     const timer = window.setTimeout(
       () => {
@@ -57,7 +65,10 @@ export function ItemPicker({
             if (!cancelled) setFound({ query, items })
           })
           .catch(() => {
-            if (!cancelled) setFound({ query, items: [] })
+            if (cancelled) return
+            // Not "no matching items": nobody knows that while the server does not answer.
+            setFound({ query, items: [], failed: true })
+            retry = window.setTimeout(() => setAttempt((n) => n + 1), RETRY_MS)
           })
       },
       search ? 200 : 0
@@ -65,8 +76,9 @@ export function ItemPicker({
     return () => {
       cancelled = true
       window.clearTimeout(timer)
+      window.clearTimeout(retry)
     }
-  }, [query, search, typesKey])
+  }, [query, search, typesKey, attempt])
 
   // A value set from outside (a suggestion, or a cleared form) shows in the field; a value
   // cleared by typing leaves the typed text alone.
@@ -77,9 +89,14 @@ export function ItemPicker({
 
   return (
     <Combobox
-      items={items.filter((i) => i.id !== excludeId)}
+      items={items}
       // Already filtered by the server, also by things the label does not show.
       filter={null}
+      open={open}
+      onOpenChange={setOpen}
+      onItemHighlighted={(item) => {
+        highlightedRef.current = item !== undefined
+      }}
       value={value}
       onValueChange={(v) => onChange(v as Item | null)}
       isItemEqualToValue={(a: Item, b: Item) => a.id === b.id}
@@ -96,9 +113,25 @@ export function ItemPicker({
         if (typed) onChange(null)
       }}
     >
-      <ComboboxInput placeholder={t("itemPicker.placeholder")} />
+      <ComboboxInput
+        placeholder={t("itemPicker.placeholder")}
+        onKeyDown={(e) => {
+          // With nothing pointed at, Enter would close the list and wipe the typed number.
+          if (e.key !== "Enter" || value || !text || highlightedRef.current) return
+          e.preventDefault()
+          e.preventBaseUIHandler()
+          // The only match is what was meant; among several the user points at one.
+          if (items.length !== 1) return
+          typedRef.current = false
+          setSearch("")
+          setOpen(false)
+          onChange(items[0])
+        }}
+      />
       <ComboboxContent>
-        <ComboboxEmpty>{t(loading ? "itemPicker.searching" : "addNode.noMatchingItems")}</ComboboxEmpty>
+        <ComboboxEmpty>
+          {t(loading ? "itemPicker.searching" : failed ? "itemPicker.failed" : "addNode.noMatchingItems")}
+        </ComboboxEmpty>
         <ComboboxList>
           {(item: Item) => (
             <ComboboxItem key={item.id} value={item}>
@@ -106,7 +139,7 @@ export function ItemPicker({
             </ComboboxItem>
           )}
         </ComboboxList>
-        {items.length === PICKER_LIMIT && (
+        {truncated && (
           <p className="border-t px-2 py-1.5 text-xs text-muted-foreground">
             {t("itemPicker.truncated", { limit: String(PICKER_LIMIT) })}
           </p>
