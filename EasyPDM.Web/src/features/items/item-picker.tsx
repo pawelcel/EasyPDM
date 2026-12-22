@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { api } from "@/api/client"
 import { itemDisplayLabel, type Item, type ItemType } from "@/api/types"
@@ -32,30 +32,32 @@ export function ItemPicker({
   itemLabel?: (item: Item) => string
 }) {
   const { t } = useLanguage()
+  // The field's text is kept here, not in the combobox: that one rewrites it whenever the value
+  // changes, and the first typed character clears the value (see below), so it would be lost.
+  const [text, setText] = useState(value ? itemLabel(value) : "")
   const [search, setSearch] = useState("")
-  const [items, setItems] = useState<Item[]>([])
-  const [truncated, setTruncated] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const typedRef = useRef(false)
   const typesKey = itemTypes.join(",")
+  const query = `${typesKey}\n${search}`
+  // The answer together with the question it belongs to. Until the answer to the CURRENT question
+  // is here the list is empty: the previous one, still shown while the user types a number, let a
+  // quick click or Enter pick an item that has nothing to do with it.
+  const [found, setFound] = useState<{ query: string; items: Item[] } | null>(null)
+  const loading = found?.query !== query
+  const items = loading ? [] : found.items
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
     // A short wait while typing; nothing to wait for when the window has just opened.
     const timer = window.setTimeout(
       () => {
         api
           .findItems({ search, itemTypes: typesKey.split(",") as ItemType[], limit: PICKER_LIMIT })
-          .then((found) => {
-            if (cancelled) return
-            setItems(found)
-            setTruncated(found.length === PICKER_LIMIT)
+          .then((items) => {
+            if (!cancelled) setFound({ query, items })
           })
           .catch(() => {
-            if (!cancelled) setItems([])
-          })
-          .finally(() => {
-            if (!cancelled) setLoading(false)
+            if (!cancelled) setFound({ query, items: [] })
           })
       },
       search ? 200 : 0
@@ -64,7 +66,14 @@ export function ItemPicker({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [search, typesKey])
+  }, [query, search, typesKey])
+
+  // A value set from outside (a suggestion, or a cleared form) shows in the field; a value
+  // cleared by typing leaves the typed text alone.
+  const valueLabel = value ? itemLabel(value) : ""
+  useEffect(() => {
+    if (valueLabel || !typedRef.current) setText(valueLabel)
+  }, [valueLabel])
 
   return (
     <Combobox
@@ -75,9 +84,16 @@ export function ItemPicker({
       onValueChange={(v) => onChange(v as Item | null)}
       isItemEqualToValue={(a: Item, b: Item) => a.id === b.id}
       itemToStringLabel={itemLabel}
-      onInputValueChange={(text, details) => {
+      inputValue={text}
+      onInputValueChange={(next, details) => {
         // Only what the user types is a search; the label put there after a choice is not.
-        setSearch(details.reason === "input-change" ? text.trim() : "")
+        const typed = details.reason === "input-change"
+        typedRef.current = typed
+        setText(next)
+        setSearch(typed ? next.trim() : "")
+        // Typing starts a new choice: the item picked (or suggested) before must not be sent
+        // while the field says something else.
+        if (typed) onChange(null)
       }}
     >
       <ComboboxInput placeholder={t("itemPicker.placeholder")} />
@@ -90,7 +106,7 @@ export function ItemPicker({
             </ComboboxItem>
           )}
         </ComboboxList>
-        {truncated && (
+        {items.length === PICKER_LIMIT && (
           <p className="border-t px-2 py-1.5 text-xs text-muted-foreground">
             {t("itemPicker.truncated", { limit: String(PICKER_LIMIT) })}
           </p>

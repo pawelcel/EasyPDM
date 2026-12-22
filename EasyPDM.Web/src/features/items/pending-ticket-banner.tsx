@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { api, ApiError } from "@/api/client"
 import { type Item } from "@/api/types"
@@ -44,6 +44,12 @@ function PendingTicketBanner() {
   const [creating, setCreating] = useState(false)
   const [duplicateSource, setDuplicateSource] = useState<Item | null>(null)
   const [item, setItem] = useState<Item | null>(null)
+  // The user has already typed or picked something, so a suggestion that arrives late is dropped.
+  const touchedRef = useRef(false)
+  function pickItem(next: Item | null) {
+    touchedRef.current = true
+    setItem(next)
+  }
   const [exportStep, setExportStep] = useState(true)
   const [exportPdf, setExportPdf] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -55,6 +61,7 @@ function PendingTicketBanner() {
     setCreating(false)
     setDuplicateSource(null)
     setItem(null)
+    touchedRef.current = false
     setError("")
     setScreen(pendingTicket?.mode === "download" ? "attach" : "choice")
   }, [pendingTicket])
@@ -71,9 +78,8 @@ function PendingTicketBanner() {
     let cancelled = false
     api
       .getItemByNumber(number)
-      // Only when nothing was picked in the meantime.
       .then((found) => {
-        if (!cancelled) setItem((current) => current ?? found)
+        if (!cancelled && !touchedRef.current) setItem(found)
       })
       .catch(() => {})
     return () => {
@@ -151,7 +157,7 @@ function PendingTicketBanner() {
               <div className="flex flex-col gap-2">
                 {screen === "duplicate" && <Hint>{t("addNode.duplicateSourceHint")}</Hint>}
 
-                <ItemPicker itemTypes={["part", "assembly"]} value={item} onChange={setItem} />
+                <ItemPicker itemTypes={["part", "assembly"]} value={item} onChange={pickItem} />
 
                 {screen === "attach" && !isDownload && (
                   <>
