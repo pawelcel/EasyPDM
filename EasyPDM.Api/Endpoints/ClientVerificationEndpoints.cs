@@ -232,11 +232,10 @@ static class ClientVerificationEndpoints
 
                     var attachmentId = Guid.NewGuid();
                     var dir = Path.Combine(storage.Path, "client-verifications", verificationId.ToString());
-                    Directory.CreateDirectory(dir);
                     var storedPath = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(FilenameSanitizing.Leaf(file.FileName))}");
 
-                    await using (var stream = File.Create(storedPath))
-                        await file.CopyToAsync(stream);
+                    using var incoming = await IncomingFile.ReceiveAsync(storage, file);
+                    await incoming.MoveToAsync(storedPath);
                     storedPaths.Add(storedPath);
 
                     const string attachmentSql = """
@@ -331,10 +330,7 @@ static class ClientVerificationEndpoints
             if (!await ItemEndpoints.HasProjectAccessAsync(conn, ctx, projectId))
                 return ItemEndpoints.ProjectAccessForbidden();
 
-            if (!File.Exists(filePath))
-                return Results.NotFound("The file does not exist in storage.");
-
-            return Results.File(filePath, "application/octet-stream", fileName);
+            return await StoredFiles.SendAsync(storage, filePath, fileName);
         });
 
         // DELETE /api/client-verifications/{id} — tylko administrator. Wpis weryfikacji to

@@ -72,6 +72,78 @@ static class ItemNameEndpoints
             return Results.Ok(new { updated });
         });
 
+        // PATCH /api/items/{id}/name-texts
+        //   body: { forName, changes: [{ languageId, name, was }] }
+        // Changes single translations of the name. Two people translating one item, each into
+        // another language, both keep theirs; sending the whole list (PATCH .../properties) put
+        // back what the other had just changed. "was" is what the window showed when it was opened:
+        // when the translation -- or the name it translates -- is another one by now, nothing is
+        // saved and 409 says how it stands.
+        app.MapPatch("/api/items/{id:guid}/name-texts", async (Guid id, NameTextsRequest body, HttpContext ctx) =>
+        {
+            var info = await ItemEndpoints.GetItemTypeAndStatus(connectionString, id);
+            if (info is null)
+                return Results.NotFound();
+            if (body.Changes is null || body.Changes.Select(c => c.LanguageId).Distinct().Count() != body.Changes.Count)
+                return Results.BadRequest("'changes' must be a list with each language at most once.");
+
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            if (!await ItemEndpoints.HasProjectAccessAsync(conn, ctx, info.Value.ProjectId))
+                return ItemEndpoints.ProjectAccessForbidden();
+
+            var user = (CurrentUser)ctx.Items["CurrentUser"]!;
+            await using var tx = await conn.BeginTransactionAsync();
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, id, user.Id, PropertyEndpoints.NotInProgress)).Refused is { } refused)
+                return refused;
+
+            string itemName;
+            string? before;
+            await using (var cmd = new NpgsqlCommand("SELECT file_name, properties -> 'nameTexts' FROM items WHERE id = @id;", conn, tx))
+            {
+                cmd.Parameters.AddWithValue("id", id);
+                await using var reader = await cmd.ExecuteReaderAsync();
+                await reader.ReadAsync();
+                itemName = reader.GetString(0);
+                before = reader.IsDBNull(1) ? null : reader.GetString(1);
+            }
+            var texts = ReadTexts(before);
+            string? Now(int languageId) => texts.GetValueOrDefault(languageId);
+            static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+            var changes = body.Changes.Select(c => c with { Name = Blank(c.Name), Was = Blank(c.Was) }).ToList();
+            var conflicts = changes.Where(c => Now(c.LanguageId) != c.Was && Now(c.LanguageId) != c.Name)
+                .Select(c => new { c.LanguageId, name = Now(c.LanguageId) }).ToList();
+            if (conflicts.Count > 0 || (body.ForName is not null && body.ForName != itemName))
+                return Results.Conflict(new { name = itemName, conflicts });
+
+            foreach (var change in changes)
+                if (change.Name is null)
+                    texts.Remove(change.LanguageId);
+                else
+                    texts[change.LanguageId] = change.Name;
+            var after = JsonSerializer.Serialize(texts.OrderBy(kv => kv.Key).Select(kv => new { languageId = kv.Key, name = kv.Value }));
+
+            await using (var cmd = new NpgsqlCommand("""
+                WITH old AS (SELECT properties -> 'nameTexts' AS value FROM items WHERE id = @id),
+                logged AS (
+                    INSERT INTO item_change_history (item_id, change, prop_key, old_value, new_value, user_id)
+                    SELECT @id, 'property_set', 'nameTexts', old.value #>> '{}', @texts::jsonb #>> '{}', @user FROM old
+                    WHERE COALESCE(old.value, '[]') IS DISTINCT FROM @texts::jsonb
+                )
+                UPDATE items SET properties = jsonb_set(COALESCE(properties, '{}'), '{nameTexts}', @texts::jsonb)
+                WHERE id = @id AND COALESCE(properties -> 'nameTexts', '[]') IS DISTINCT FROM @texts::jsonb;
+                """, conn, tx))
+            {
+                cmd.Parameters.AddWithValue("id", id);
+                cmd.Parameters.AddWithValue("texts", after);
+                cmd.Parameters.AddWithValue("user", user.Id);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await tx.CommitAsync();
+            return Results.Ok();
+        });
+
         // GET /api/item-names?languageId=2&itemType=part&search=kost
         // -> [{ name, texts: [{ languageId, name }] }], alfabetycznie, bez powtórzeń nazwy,
         // najwyżej MaxSuggestions pozycji. search zawęża już w bazie do elementów, które mają
@@ -209,3 +281,6 @@ static class ItemNameEndpoints
         return new(null, targets);
     }
 }
+
+record NameTextChange(int LanguageId, string? Name, string? Was);
+record NameTextsRequest(string? ForName, List<NameTextChange>? Changes);

@@ -178,20 +178,11 @@ static class ItemEndpoints
             var itemId = Guid.NewGuid();
             var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
             var projectStorageDir = Path.Combine(storage.Path, projectId.ToString());
-            Directory.CreateDirectory(projectStorageDir);
             var storedPath = Path.Combine(projectStorageDir, $"{itemId}{extension}");
 
-            await using (var stream = File.Create(storedPath))
-            {
-                await file.CopyToAsync(stream);
-            }
-
-            string hash;
-            using (var sha256 = SHA256.Create())
-            await using (var readStream = File.OpenRead(storedPath))
-            {
-                hash = Convert.ToHexString(await sha256.ComputeHashAsync(readStream));
-            }
+            using var incoming = await IncomingFile.ReceiveAsync(storage, file);
+            var hash = await incoming.HashAsync();
+            await incoming.MoveToAsync(storedPath);
 
             // show_in_tree=false gdy element od razu powstaje jako podelement (parentId podany) —
             // inaczej pokazywałby się PODWÓJNIE: jako korzeń projektu ORAZ zagnieżdżony pod
@@ -235,7 +226,7 @@ static class ItemEndpoints
             }
             catch
             {
-                File.Delete(storedPath); // nie zostawiamy sierocego pliku, jeśli zapis do bazy się nie uda
+                StoredFiles.Delete(storedPath); // nie zostawiamy sierocego pliku, jeśli zapis do bazy się nie uda
                 throw;
             }
 
@@ -600,10 +591,7 @@ static class ItemEndpoints
 
             // Odczyt pliku elementu — świadomie otwarty dla KAŻDEGO zalogowanego użytkownika,
             // zob. GET /api/items niżej.
-            if (!File.Exists(path))
-                return Results.NotFound("The file is missing from the server's storage.");
-
-            return Results.File(path, "application/octet-stream", fileName);
+            return await StoredFiles.SendAsync(storage, path, fileName);
         });
 
         // ============================================================

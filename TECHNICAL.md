@@ -1111,6 +1111,7 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | PUT/PATCH/GET/DELETE | `/api/progress` | the transfer list: a CAD program declares its files / marks them off / the browser polls / the person closes the list |
 | POST/GET | `/api/progress/finish` \| `/cancel` \| `/cancelled` | the run ended (leaves the report in notifications) / the person asks to stop / the CAD program asks whether to stop (flat `1`/`0`) |
 | GET | `/api/config` | file storage location (used by the SolidWorks macros) |
+| PATCH | `/api/items/{id}/name-texts` | changes single translations of the name: `{ forName, changes: [{ languageId, name, was }] }`, an empty `name` removes one. When a translation is no longer `was`, or the item no longer `forName`, nothing is saved and 409 returns `{ name, conflicts: [{ languageId, name }] }` as they are now |
 | GET/POST | `/api/items/{id}/name-texts/others` | the other items of the same project and kind with exactly this item's name that lack some of its name translations (`{ count }`), and POST gives them the missing ones (`{ updated }`) — their own translations stay, only items in progress and not locked by another owner, a history entry on each. The name translations dialog offers it after saving |
 | GET/PATCH | `/api/settings/bom` | the optional BOM columns and whether each is shown (`PATCH { hidden: [...] }`: administrator; migration 093 keeps the list of hidden ones, so a column added later shows up). Position, name, revision and quantity are always there; the item panel's BOM and both CSV exports follow it |
 | GET/POST | `/api/settings/storage`, `/storage/move`, `/backup`, `/restore` | storage location/stats, moving it, backup (pg_dump + files in a ZIP), restore from backup — **administrator only** |
@@ -1461,6 +1462,18 @@ right after logging in.
    `StoredFiles.Delete`, which waits while a backup is being made: so a file replaced meanwhile
    is still there to be copied. Code that deletes from the storage must go through it. A backup made without such
    files lists them in `missing-files.txt` and says so in the server log.
+   The storage may be a network share, and the folder under an unmounted share usually takes
+   files. `StorageSettings` therefore puts a mark (`.easypdm-storage`) in the storage and
+   remembers the marked folder in `system_state.storage_path`; without the mark every upload,
+   download of a missing file, backup, restore and move with files answers 503
+   (`StorageUnavailableException`, turned into the answer in `Program.cs`). A folder never marked
+   is marked at the first look, unless the database names files in it and none of them is there.
+   After replacing a lost storage with an empty disk under the same path, an administrator puts an
+   empty `.easypdm-storage` in it. Uploads go through `IncomingFile`: written to `.incoming/` in
+   the storage, moved to their place when whole, right before the row is saved. `StoredFiles`
+   clears `.incoming/` of what is over a day old and deletes what could not be deleted earlier
+   (kept in memory, so a restart forgets it); backups, statistics and clearing skip both names.
+   Stored files are sent with `StoredFiles.SendAsync`, which supports `Range`.
    One CAD file per revision comes from the file names the macros give
    (`record name.REVISION.ext`, in every CAD integration, uploaded over HTTP or, by the
    SolidWorks macros, registered in `storage/components/`): the same name replaces that revision's file and a new
@@ -1472,6 +1485,10 @@ right after logging in.
    BOM edits, structure moves and project or client changes do not. A property or name
    change is recorded only when the value really changes (compared as `jsonb`, so `1.50`
    equals `1.5`), so the mass and material a CAD macro sends on every save add nothing.
+   The time of an entry is `change_time()` (migration 099): when the transaction made its first
+   entry, so after it got hold of the item. `now()` is when it began, which put changes made at
+   once in the wrong order. Entries of one transaction share the time, and the history graph
+   relies on it.
 4. **In Docker, "Change location" for file storage (Settings -> File storage) does not
    survive an image rebuild** — this operation writes the new path into
    `appsettings.Local.json` inside the `api` container's application folder (outside the

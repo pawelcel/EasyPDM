@@ -35,8 +35,7 @@ var uploadPolicy = new UploadPolicy(connectionString);
 string storageRoot = app.Configuration["StorageRoot"] ?? "storage";
 if (!Path.IsPathRooted(storageRoot))
     storageRoot = Path.Combine(AppContext.BaseDirectory, storageRoot);
-Directory.CreateDirectory(storageRoot);
-var storage = new StorageSettings(storageRoot);
+var storage = new StorageSettings(storageRoot, connectionString);
 // CELOWO appsettings.Local.json, NIE appsettings.json — "Zmień lokalizację" (Ustawienia ->
 // Magazyn plików) zapisuje tu nowy StorageRoot na przyszłość (po restarcie). Local.json jest
 // dodany do konfiguracji (linia 8 wyżej) PO WSZYSTKICH domyślnych źródłach ASP.NET Core
@@ -69,6 +68,11 @@ app.Services.GetRequiredService<ILoggerFactory>().AddProvider(new FileLoggerProv
 // (Docker/Linux/Windows) sprowadza się do podmiany plików i restartu.
 await MigrationRunner.ApplyPendingMigrationsAsync(connectionString, app.Logger);
 
+// Creates and marks the storage of a new installation (StorageSettings). An unavailable one does
+// not stop the program: everything but the files works, and they do once the disk is back.
+if (!await storage.IsAvailableAsync())
+    app.Logger.LogWarning("The file storage {Path} is not available — is a network disk disconnected? No files are accepted until it is back.", storage.Path);
+
 await EnsureDefaultAdminAsync(connectionString);
 await EnsureSampleProjectAsync(connectionString, app.Logger);
 
@@ -83,6 +87,20 @@ app.Use(async (context, next) =>
     headers["X-Frame-Options"] = "SAMEORIGIN";
     headers["Referrer-Policy"] = "same-origin";
     await next();
+});
+
+// The storage out of reach, wherever in a request that came up (StorageSettings).
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (StorageUnavailableException ex) when (!context.Response.HasStarted)
+    {
+        app.Logger.LogError(ex.InnerException, "{Method} {Path}: {Message}", context.Request.Method, context.Request.Path, ex.Message);
+        await Results.Json(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
+    }
 });
 
 // Limit rozmiaru całego ciała żądania (zob. UploadPolicy): największy limit z listy dozwolonych
@@ -226,6 +244,7 @@ app.MapRecycleBinEndpoints(connectionString);
 
 // Bez rejestracji w DI (patrz komentarz w ScheduledBackupService.cs) — uruchamiane ręcznie,
 // z tokenem powiązanym z zamykaniem aplikacji, żeby pętla zatrzymała się razem z serwerem.
+_ = StoredFiles.RunCleanUpAsync(connectionString, storage, app.Logger);
 _ = new ScheduledBackupService(connectionString, storage, backupRoot, app.Logger)
     .RunAsync(app.Lifetime.ApplicationStopping);
 _ = new DiskSpaceMonitorService(connectionString, storage, app.Logger)

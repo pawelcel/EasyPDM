@@ -109,7 +109,7 @@ public class RecycleBinTests
         var part = await client.CreateNodeAsync(projectId, "Czesc", "part");
         using (var form = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes("cad")), "file", "czesc.step" } })
             (await client.PostAsync($"/api/items/{part}/attachments", form)).EnsureSuccessStatusCode();
-        var files = Directory.GetFiles(factory.StorageRoot, "*", SearchOption.AllDirectories);
+        var files = factory.FilesInStorage().ToList();
         Assert.Single(files);
 
         (await client.DeleteAsync($"/api/items/{part}")).EnsureSuccessStatusCode();

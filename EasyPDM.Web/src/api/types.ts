@@ -906,8 +906,17 @@ export interface ClientFileSearchResult {
   path: string
 }
 
+// What PATCH /api/items/{id}/name-texts answers with 409: the name and the translations as they
+// are now, only those that differ from what the window was opened with.
+export interface NameTextsConflict {
+  name: string
+  conflicts: { languageId: number; name: string | null }[]
+}
+
 export interface StorageInfo {
   path: string
+  // false: the server does not see its files (a network disk is disconnected) and takes none.
+  available: boolean
   fileCount: number
   totalSizeBytes: number
 }

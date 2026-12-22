@@ -9,6 +9,21 @@
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto"; -- dla gen_random_uuid()
 
+-- The time of a history entry: when its transaction made the first one, after it got hold of the
+-- item. now() is when the transaction began, and put changes made at once in the wrong order.
+CREATE OR REPLACE FUNCTION change_time() RETURNS timestamptz
+LANGUAGE plpgsql VOLATILE AS $$
+DECLARE
+    t text := current_setting('easypdm.change_time', true);
+BEGIN
+    IF t IS NULL OR t = '' THEN
+        t := clock_timestamp()::text;
+        PERFORM set_config('easypdm.change_time', t, true);
+    END IF;
+    RETURN t::timestamptz;
+END
+$$;
+
 -- ============================================================
 -- Użytkownicy
 -- ============================================================
@@ -176,7 +191,7 @@ CREATE VIEW items AS SELECT * FROM items_all WHERE deleted_at IS NULL;
 CREATE TABLE recycle_bin_batches (
     id            UUID PRIMARY KEY,
     root_item_id  UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
-    deleted_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at    TIMESTAMPTZ NOT NULL DEFAULT change_time(),
     deleted_by    UUID REFERENCES users(id) ON DELETE SET NULL
 );
 
@@ -625,7 +640,7 @@ CREATE TABLE item_revision_comments (
     item_id         UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     revision_number INTEGER NOT NULL,
     comment         TEXT NOT NULL,
-    created_at      TIMESTAMPTZ DEFAULT now(),
+    created_at      TIMESTAMPTZ DEFAULT change_time(),
     created_by      UUID REFERENCES users(id) ON DELETE SET NULL,
     PRIMARY KEY (item_id, revision_number)
 );
@@ -640,7 +655,7 @@ CREATE TABLE item_status_history (
     from_status TEXT,
     to_status   TEXT NOT NULL,
     changed_by  UUID REFERENCES users(id) ON DELETE SET NULL,
-    changed_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    changed_at  TIMESTAMPTZ NOT NULL DEFAULT change_time()
 );
 
 CREATE INDEX idx_item_status_history_item ON item_status_history (item_id);
@@ -654,7 +669,7 @@ CREATE TABLE item_attachment_history (
     file_name TEXT NOT NULL,
     action    TEXT NOT NULL CHECK (action IN ('added', 'removed')),
     user_id   UUID REFERENCES users(id) ON DELETE SET NULL,
-    at        TIMESTAMPTZ NOT NULL DEFAULT now()
+    at        TIMESTAMPTZ NOT NULL DEFAULT change_time()
 );
 
 CREATE INDEX idx_item_attachment_history_item ON item_attachment_history (item_id);
@@ -667,7 +682,7 @@ CREATE TABLE item_owner_history (
     item_id UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     action  TEXT NOT NULL CHECK (action IN ('locked', 'released')),
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
-    at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    at      TIMESTAMPTZ NOT NULL DEFAULT change_time()
 );
 
 CREATE INDEX idx_item_owner_history_item ON item_owner_history (item_id);
@@ -682,7 +697,7 @@ CREATE TABLE item_change_history (
     old_value TEXT,
     new_value TEXT,
     user_id   UUID REFERENCES users(id) ON DELETE SET NULL,
-    at        TIMESTAMPTZ NOT NULL DEFAULT now()
+    at        TIMESTAMPTZ NOT NULL DEFAULT change_time()
 );
 CREATE INDEX idx_item_change_history_item ON item_change_history (item_id);
 GRANT SELECT, INSERT ON item_change_history TO CURRENT_USER;
@@ -835,6 +850,8 @@ CREATE TABLE company_profile (
 
 CREATE TABLE system_state (
     id                     BOOLEAN PRIMARY KEY DEFAULT true CHECK (id),
+    -- The folder that has been marked as the file storage (StorageSettings.cs).
+    storage_path           TEXT,
     sample_project_seeded  BOOLEAN NOT NULL DEFAULT false,
     -- Minimalna liczba cyfr numeru elementu: 0 = bez dopełniania (1, 2, 3), 4 = 0001, 0002...
     -- Numer dłuższy niż ta wartość nie jest przycinany. W odróżnieniu od prefiksu (zamrażanego

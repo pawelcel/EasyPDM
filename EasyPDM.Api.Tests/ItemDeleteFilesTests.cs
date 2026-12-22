@@ -42,7 +42,7 @@ public class ItemDeleteFilesTests
     // chodzi: czy po usunięciu elementu zostaje coś, czego nikt już nigdy nie posprząta.
     private static int StoredFileCount(EasyPDMWebApplicationFactory factory) =>
         Directory.Exists(factory.StorageRoot)
-            ? Directory.GetFiles(factory.StorageRoot, "*", SearchOption.AllDirectories).Length
+            ? factory.FilesInStorage().Count()
             : 0;
 
     [Fact]

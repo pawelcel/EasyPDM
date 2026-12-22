@@ -12,7 +12,7 @@ static class SettingsEndpoints
         this WebApplication app, string connectionString, StorageSettings storage, string appSettingsPath)
     {
         // GET /api/settings/storage — bieżąca lokalizacja magazynu + podstawowe statystyki.
-        app.MapGet("/api/settings/storage", (HttpContext ctx) =>
+        app.MapGet("/api/settings/storage", async (HttpContext ctx) =>
         {
             if (!AuthEndpoints.IsAdmin(ctx))
                 return Forbidden();
@@ -24,12 +24,14 @@ static class SettingsEndpoints
             {
                 foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
                 {
+                    if (StoredFiles.IsInternal(path, file))
+                        continue;
                     fileCount++;
                     try { totalSizeBytes += new FileInfo(file).Length; } catch (IOException) { }
                 }
             }
 
-            return Results.Ok(new { path, fileCount, totalSizeBytes });
+            return Results.Ok(new { path, fileCount, totalSizeBytes, available = await storage.IsAvailableAsync() });
         });
 
         // POST /api/settings/storage/move   body: { newPath, migrateExisting }
@@ -58,6 +60,11 @@ static class SettingsEndpoints
 
             if (string.Equals(oldPath, newPath, StringComparison.Ordinal))
                 return Results.BadRequest("The new path is the same as the current one.");
+
+            // Without the files there is nothing to take along, and the paths would be rewritten to
+            // where the files are not. Only the place for new files can still be changed.
+            if (body.MigrateExisting && !await storage.IsAvailableAsync())
+                throw new StorageUnavailableException();
 
             try
             {
@@ -93,6 +100,7 @@ static class SettingsEndpoints
             }
 
             storage.Path = newPath;
+            await storage.EnsureAvailableAsync();   // marks it
             await PersistStorageRootAsync(appSettingsPath, newPath);
 
             return Results.Ok(new { path = newPath, migratedFiles });
@@ -114,6 +122,9 @@ static class SettingsEndpoints
             using var whole = StoredFiles.TryTakeWhole();
             if (whole is null)
                 return StoredFiles.Busy();
+
+            // Otherwise the files would stay behind, with nothing left that names them.
+            await storage.EnsureAvailableAsync();
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
@@ -207,7 +218,8 @@ static class SettingsEndpoints
             {
                 foreach (var entry in Directory.EnumerateFileSystemEntries(storage.Path))
                 {
-                    if (string.Equals(Path.GetFileName(entry), "clients", StringComparison.OrdinalIgnoreCase))
+                    if (StoredFiles.IsInternal(storage.Path, entry)
+                        || string.Equals(Path.GetFileName(entry), "clients", StringComparison.OrdinalIgnoreCase))
                         continue;
                     try
                     {
@@ -342,6 +354,9 @@ static class SettingsEndpoints
             if (whole is null)
                 return StoredFiles.Busy();
 
+            // Before the database is touched: its files have to have somewhere to go.
+            await storage.EnsureAvailableAsync();
+
             // Podmienić pliki także wtedy, gdy pg_restore zgłosi błędy (zob. niżej).
             var replaceFilesDespiteErrors = string.Equals(form["replaceFilesDespiteErrors"], "true", StringComparison.OrdinalIgnoreCase);
 
@@ -414,6 +429,7 @@ static class SettingsEndpoints
                 // magazyn plików. Jeśli restore naprawdę zawiódł, ten sanity-check to wykryje
                 // i magazyn zostaje nietknięty.
                 NpgsqlConnection.ClearAllPools();
+                storage.Forget();
 
                 bool databaseLooksRestored;
                 try
@@ -816,8 +832,16 @@ static class SettingsEndpoints
     internal static Task<List<string>> CreateBackupZipAsync(string connectionString, StorageSettings storage, string zipPath) =>
         StoredFiles.DuringBackupAsync(connectionString, () => WriteBackupZipAsync(connectionString, storage, zipPath));
 
+    //
+    // With the whole storage out of reach there is no backup at all. One without any files would
+    // look like the others, and push out the last complete one when old backups are removed.
+    private const string StorageGone = "The file storage is not available — the server does not see its files (a network disk may be disconnected). No backup was made.";
+
     private static async Task<List<string>> WriteBackupZipAsync(string connectionString, StorageSettings storage, string zipPath)
     {
+        if (!await storage.IsAvailableAsync())
+            throw new BackupFailedException(StorageGone);
+
         var tempDir = Path.Combine(Path.GetTempPath(), $"pdm_backup_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         try
@@ -882,6 +906,8 @@ static class SettingsEndpoints
                 {
                     foreach (var file in Directory.EnumerateFiles(storage.Path, "*", SearchOption.AllDirectories))
                     {
+                        if (StoredFiles.IsInternal(storage.Path, file))
+                            continue;
                         var relative = Path.GetRelativePath(storage.Path, file).Replace('\\', '/');
                         // One that cannot be read (taken away by hand, held open by a CAD program on
                         // a shared disk) is left out; if the database names it, it is listed below.
@@ -890,6 +916,10 @@ static class SettingsEndpoints
                         taken.Add(Path.GetFullPath(file));
                     }
                 }
+
+                // The storage may have gone away while it was being copied.
+                if (!await storage.IsAvailableAsync())
+                    throw new BackupFailedException(StorageGone);
 
                 var missing = named.Where(path => !taken.Contains(Path.GetFullPath(path))).ToList();
                 if (missing.Count > 0)
@@ -936,7 +966,7 @@ static class SettingsEndpoints
         var kept = 0;
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).ToList())
         {
-            if (File.Exists(Path.Combine(backupDir, Path.GetRelativePath(root, file))))
+            if (StoredFiles.IsInternal(root, file) || File.Exists(Path.Combine(backupDir, Path.GetRelativePath(root, file))))
                 continue;
             if (wanted.Contains(Path.GetFullPath(file)))
                 kept++;

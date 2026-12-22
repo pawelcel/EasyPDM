@@ -25,6 +25,11 @@ public sealed class EasyPDMWebApplicationFactory : WebApplicationFactory<Program
     public string BackupRoot { get; } = Path.Combine(Path.GetTempPath(), "easypdm-tests-backups-" + Guid.NewGuid().ToString("N"));
     public string LogRoot { get; } = Path.Combine(Path.GetTempPath(), "easypdm-tests-logs-" + Guid.NewGuid().ToString("N"));
 
+    // The stored files, without what the storage keeps for itself (its mark, unfinished uploads).
+    public IEnumerable<string> FilesInStorage() =>
+        Directory.EnumerateFiles(StorageRoot, "*", SearchOption.AllDirectories)
+            .Where(f => Path.GetRelativePath(StorageRoot, f).Split(Path.DirectorySeparatorChar)[0] is not (".easypdm-storage" or ".incoming"));
+
     // Dodatkowe ustawienia dla jednego testu, ponad powyższe.
     public Dictionary<string, string?> ExtraSettings { get; init; } = new();
 

@@ -169,7 +169,7 @@ public class ConsistencyFixesTests
         // And one that succeeds still takes its place, leaving no file behind.
         (await UploadAsync(admin, item, "better.pdf", "revised", "pdf")).EnsureSuccessStatusCode();
         Assert.Equal("better.pdf", Assert.Single(await AttachmentsAsync(admin, item)).GetProperty("fileName").GetString());
-        Assert.Single(Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories));
+        Assert.Single(factory.FilesInStorage());
     }
 
     [Fact]
@@ -261,7 +261,7 @@ public class ConsistencyFixesTests
         Assert.Equal(change == "price" ? HttpStatusCode.OK : HttpStatusCode.BadRequest, answer.StatusCode);
         if (change != "price")
             Assert.Equal(before, await StateAsync());
-        Assert.Single(Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories));
+        Assert.Single(factory.FilesInStorage());
     }
 
     // The other way round: the component is being added when the assembly is sent to review.
@@ -471,7 +471,7 @@ public class ConsistencyFixesTests
         }
         Assert.Equal(["gone.txt", "here.txt"], (await ZipAsync()).Keys.Order());
 
-        foreach (var file in Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories))
+        foreach (var file in factory.FilesInStorage())
             if (await File.ReadAllTextAsync(file) == "gone")
                 File.Delete(file);
         var archive = await ZipAsync();

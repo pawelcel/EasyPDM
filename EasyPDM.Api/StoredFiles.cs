@@ -10,6 +10,7 @@ static class StoredFiles
 {
     private static readonly Lock Sync = new();
     private static int _backups;
+    // Files to delete later: after the backup, or when the storage is within reach again.
     private static readonly HashSet<string> Waiting = new(StringComparer.Ordinal);
 
     // One at a time: a backup, a restore, moving the storage, clearing it.
@@ -25,7 +26,72 @@ static class StoredFiles
                 Waiting.Add(path);
                 return;
             }
+        DeleteOrWait(path);
+    }
+
+    private static void DeleteOrWait(string path)
+    {
         TempFiles.TryDelete(path);
+        // Still there: the storage refused. Not there, but neither is the storage: the file is
+        // behind a share that is gone for now, and would be left on it for good.
+        if (File.Exists(path) || !InMarkedStorage(path))
+            lock (Sync)
+                Waiting.Add(path);
+    }
+
+    private static bool InMarkedStorage(string path)
+    {
+        for (var dir = Path.GetDirectoryName(path); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+            if (File.Exists(Path.Combine(dir, StorageSettings.MarkFile)))
+                return true;
+        return false;
+    }
+
+    // Sends a stored file, also from the middle: a large download that broke off goes on from
+    // where it stopped (Range). A file that is not there because the storage is not is another
+    // matter than one that is lost, and the answer says which.
+    public static async Task<IResult> SendAsync(StorageSettings storage, string path, string fileName)
+    {
+        if (File.Exists(path))
+            return Results.File(path, "application/octet-stream", fileName,
+                lastModified: File.GetLastWriteTimeUtc(path), enableRangeProcessing: true);
+        await storage.EnsureAvailableAsync();
+        return Results.NotFound("The file is missing from the server's storage.");
+    }
+
+    // Every hour: what waits to be deleted, and the remains of uploads that never finished. A day
+    // old at least, so that no upload still under way is taken for one.
+    public static async Task RunCleanUpAsync(string connectionString, StorageSettings storage, ILogger logger)
+    {
+        while (true)
+        {
+            try { await CleanUpAsync(connectionString, storage, TimeSpan.FromDays(1)); }
+            catch (Exception e) { logger.LogWarning(e, "File storage: clearing up failed."); }
+            await Task.Delay(TimeSpan.FromHours(1));
+        }
+    }
+
+    internal static async Task CleanUpAsync(string connectionString, StorageSettings storage, TimeSpan unfinishedFor)
+    {
+        if (!await storage.IsAvailableAsync())
+            return;
+        // Not during a backup, which needs the files that wait.
+        if (TryTakeWhole() is { } whole)
+            using (whole)
+                await DeleteWaitingAsync(connectionString, backupEnded: false);
+
+        var incoming = Path.Combine(storage.Path, IncomingFile.Folder);
+        if (Directory.Exists(incoming))
+            foreach (var file in Directory.EnumerateFiles(incoming).ToList())
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) >= unfinishedFor)
+                    TempFiles.TryDelete(file);
+    }
+
+    // The storage's own files, which are nobody's data: not counted, backed up or cleared.
+    public static bool IsInternal(string root, string path)
+    {
+        var first = Path.GetRelativePath(root, path).Split(Path.DirectorySeparatorChar)[0];
+        return first is StorageSettings.MarkFile or IncomingFile.Folder;
     }
 
     // For restoring, moving and clearing the storage. Null while another of these or a backup is
@@ -46,12 +112,12 @@ static class StoredFiles
         }
         finally
         {
-            try { await DeleteWaitingAsync(connectionString); }
+            try { await DeleteWaitingAsync(connectionString, backupEnded: true); }
             finally { WholeStorage.Release(); }
         }
     }
 
-    private static async Task DeleteWaitingAsync(string connectionString)
+    private static async Task DeleteWaitingAsync(string connectionString, bool backupEnded)
     {
         // A CAD program may have put a new file under a name that waits here (shared storage), so
         // only what the database still does not name goes. Without an answer everything stays: a
@@ -68,13 +134,15 @@ static class StoredFiles
         List<string> paths;
         lock (Sync)
         {
-            _backups--;
+            if (backupEnded)
+                _backups--;
             paths = [.. Waiting];
-            Waiting.Clear();
+            if (named is not null)
+                Waiting.Clear();
         }
         if (named is not null)
             foreach (var path in paths.Where(p => !named.Contains(p)))
-                TempFiles.TryDelete(path);
+                DeleteOrWait(path);
     }
 
     private sealed class Release(Action action) : IDisposable

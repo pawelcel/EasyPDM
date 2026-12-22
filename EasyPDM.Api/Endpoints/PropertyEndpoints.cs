@@ -207,7 +207,7 @@ static class PropertyEndpoints
         });
     }
 
-    private static IResult NotInProgress() => Results.BadRequest(
+    internal static IResult NotInProgress() => Results.BadRequest(
         "Properties can only be changed while the item is In progress (except price, currency, gross/net).");
 
     // Rodzaj zapisany dziś na elemencie -- do porównania, czy PATCH faktycznie go zmienia.

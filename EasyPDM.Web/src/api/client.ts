@@ -526,6 +526,19 @@ export const api = {
       method: "DELETE",
     }).then((r) => handleResponse<void>(r)),
 
+  // Single translations of an item's name, each with what it was when the window was opened. 409
+  // (its body: NameTextsConflict as JSON) when someone has changed one of them, or the name, since.
+  updateNameTexts: (
+    itemId: string,
+    forName: string,
+    changes: { languageId: number; name: string; was: string }[]
+  ) =>
+    fetch(`${BASE}/items/${itemId}/name-texts`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ forName, changes }),
+    }).then((r) => handleResponse<void>(r)),
+
   updateProperties: (itemId: string, props: Record<string, unknown>) =>
     fetch(`${BASE}/items/${itemId}/properties`, {
       method: "PATCH",

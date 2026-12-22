@@ -1,8 +1,8 @@
 import { useState } from "react"
 import { Languages } from "lucide-react"
 
-import { api } from "@/api/client"
-import type { Item, ProjectLanguage } from "@/api/types"
+import { ApiError, api } from "@/api/client"
+import type { Item, NameTextsConflict, ProjectLanguage } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
@@ -44,6 +44,9 @@ function ItemNameTranslationsDialog({
   const { main, others } = useDocumentationLanguages()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Record<number, string>>({})
+  // What the draft started from: only what differs is saved, and the server refuses to write over
+  // a translation that is another one by now.
+  const [base, setBase] = useState<{ name: string; texts: Record<number, string> }>({ name: "", texts: {} })
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
@@ -61,26 +64,41 @@ function ItemNameTranslationsDialog({
     setPending(true)
     setError("")
     try {
-      // Języki spoza listy (np. usunięte z projektu wielojęzycznego) zostają, jak były.
-      const offered = new Set(others.map((l) => l.id))
-      const nameTexts = [
-        ...saved.filter((x) => !offered.has(x.languageId)),
-        ...others.flatMap((l) => (draft[l.id]?.trim() ? [{ languageId: l.id, name: draft[l.id].trim() }] : [])),
-      ]
-      await api.updateProperties(item.id, { nameTexts })
+      const textIn = (texts: Record<number, string>, id: number) => texts[id]?.trim() ?? ""
+      const changes = others
+        .filter((l) => textIn(draft, l.id) !== textIn(base.texts, l.id))
+        .map((l) => ({ languageId: l.id, name: textIn(draft, l.id), was: textIn(base.texts, l.id) }))
+      if (changes.length > 0) await api.updateNameTexts(item.id, base.name, changes)
       await onChanged()
       setOpen(false)
       // Translating one "Płyta" offers the same to its namesakes that lack it.
-      if (nameTexts.length > 0) {
+      if (others.some((l) => textIn(draft, l.id))) {
         const { count } = await api.getNamesakesWithoutTranslation(item.id).catch(() => ({ count: 0 }))
         setPassError("")
         setNamesakes(count)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("item.translationsSaveFailed"))
+      if (err instanceof ApiError && err.status === 409) await showConflict(JSON.parse(err.message))
+      else setError(err instanceof Error ? err.message : t("item.translationsSaveFailed"))
     } finally {
       setPending(false)
     }
+  }
+
+  // The draft stays, and now starts from what is there: saving once more replaces it knowingly.
+  async function showConflict({ name, conflicts }: NameTextsConflict) {
+    const texts = { ...base.texts }
+    for (const c of conflicts) texts[c.languageId] = c.name ?? ""
+    setBase({ name, texts })
+    const messages = conflicts.map((c) =>
+      t("item.translationsConflict", {
+        language: others.find((l) => l.id === c.languageId)?.code ?? "?",
+        name: c.name ?? "—",
+      })
+    )
+    if (name !== base.name) messages.unshift(t("item.translationsNameChanged", { name }))
+    setError(messages.join(" ") + " " + t("item.translationsConflictHint"))
+    await onChanged()
   }
 
   async function passOn() {
@@ -118,6 +136,7 @@ function ItemNameTranslationsDialog({
           if (next) {
             const initial = fromSaved()
             setDraft(initial)
+            setBase({ name: item.fileName, texts: initial })
             setSelectedId((others.find((l) => !initial[l.id]) ?? others[0])?.id ?? null)
             setError("")
           }

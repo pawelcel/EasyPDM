@@ -141,6 +141,7 @@ function StorageSettingsView() {
           {info.fileCount} {info.fileCount === 1 ? t("storage.fileSingular") : t("storage.filePlural")} ·{" "}
           {formatBytes(info.totalSizeBytes)}
         </p>
+        {!info.available && <FormError>{t("storage.unavailable")}</FormError>}
 
         <SectionLabel>{t("storage.newLocation")}</SectionLabel>
         <div className="flex flex-col gap-2">

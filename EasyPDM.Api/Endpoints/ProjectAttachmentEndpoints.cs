@@ -87,11 +87,12 @@ static class ProjectAttachmentEndpoints
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             var attachmentId = Guid.NewGuid();
             var dir = Path.Combine(storage.Path, "project-attachments", projectId.ToString());
-            Directory.CreateDirectory(dir);
             var storedPath = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(FilenameSanitizing.Leaf(file.FileName))}");
 
-            await using (var stream = File.Create(storedPath))
-                await file.CopyToAsync(stream);
+            using var incoming = await IncomingFile.ReceiveAsync(storage, file);
+            if (role is null && await SameFileAsync(conn, projectId, FilenameSanitizing.Leaf(file.FileName), file.Length, incoming) is { } same)
+                return Results.Ok(new { id = same, fileName = FilenameSanitizing.Leaf(file.FileName), role });
+            await incoming.MoveToAsync(storedPath);
 
             const string insertSql = """
                 INSERT INTO project_attachments (id, project_id, file_name, file_path, file_size, role, uploaded_by)
@@ -113,7 +114,7 @@ static class ProjectAttachmentEndpoints
             {
                 // Plik bez wiersza w bazie byłby sierotą w magazynie — nie do znalezienia
                 // przez aplikację, a zajmujący miejsce.
-                try { File.Delete(storedPath); } catch (IOException) { }
+                StoredFiles.Delete(storedPath);
                 throw;
             }
 
@@ -144,10 +145,7 @@ static class ProjectAttachmentEndpoints
             if (!await ItemEndpoints.HasProjectAccessAsync(conn, ctx, projectId))
                 return ItemEndpoints.ProjectAccessForbidden();
 
-            if (!File.Exists(filePath))
-                return Results.NotFound("The file does not exist in storage.");
-
-            return Results.File(filePath, "application/octet-stream", fileName);
+            return await StoredFiles.SendAsync(storage, filePath, fileName);
         });
 
         // DELETE /api/project-attachments/{id}
@@ -182,5 +180,38 @@ static class ProjectAttachmentEndpoints
 
             return Results.Ok();
         });
+    }
+
+    // The same file already attached: an upload sent again because its confirmation got lost. No
+    // hash is stored here, so the few of the same name and size are read.
+    private static async Task<Guid?> SameFileAsync(NpgsqlConnection conn, Guid projectId, string name, long size, IncomingFile incoming)
+    {
+        var candidates = new List<(Guid Id, string Path)>();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT id, file_path FROM project_attachments
+            WHERE project_id = @project AND role IS NULL AND file_name = @name AND file_size = @size;
+            """, conn))
+        {
+            cmd.Parameters.AddWithValue("project", projectId);
+            cmd.Parameters.AddWithValue("name", name);
+            cmd.Parameters.AddWithValue("size", size);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                candidates.Add((reader.GetGuid(0), reader.GetString(1)));
+        }
+        if (candidates.Count == 0)
+            return null;
+        var hash = await incoming.HashAsync();
+        foreach (var (id, path) in candidates)
+        {
+            try
+            {
+                await using var stream = File.OpenRead(path);
+                if (Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream)) == hash)
+                    return id;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return null;
     }
 }

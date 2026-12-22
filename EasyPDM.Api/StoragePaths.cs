@@ -117,7 +117,7 @@ public static class StoragePaths
     private static string[] Segments(string path) =>
         path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
 
-    private static bool IsUnder(string path, string root)
+    internal static bool IsUnder(string path, string root)
     {
         var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         return Path.GetFullPath(path).StartsWith(fullRoot, StringComparison.Ordinal);

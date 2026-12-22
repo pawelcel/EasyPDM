@@ -9,6 +9,23 @@ static class AttachmentEndpoints
 {
     // Załączniki dotyczą tylko Części/Złożenia/Pliku — Folder ma już swój sposób
     // (podpięcie pliku jako elementu podrzędnego w strukturze).
+    private static async Task<Guid?> SameAttachmentAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string fileName, string hash, int? revisionNumber)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            SELECT id, file_path FROM item_attachments
+            WHERE item_id = @item AND preview_role IS NULL AND file_name = @name AND file_hash = @hash
+              AND revision_number IS NOT DISTINCT FROM @revision
+            LIMIT 1;
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("item", itemId);
+        cmd.Parameters.AddWithValue("name", fileName);
+        cmd.Parameters.AddWithValue("hash", hash);
+        cmd.Parameters.Add(new NpgsqlParameter("revision", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)revisionNumber ?? DBNull.Value });
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() && File.Exists(reader.GetString(1)) ? reader.GetGuid(0) : null;
+    }
+
     private static bool AcceptsAttachments(string itemType) => itemType != "folder";
 
     public static void MapAttachmentEndpoints(this WebApplication app, string connectionString, StorageSettings storage, UploadPolicy uploads)
@@ -114,38 +131,27 @@ static class AttachmentEndpoints
             var storedFileName = FilenameSanitizing.Leaf(file.FileName);
             var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
             var attachmentDir = Path.Combine(storage.Path, "attachments", itemId.ToString());
-            Directory.CreateDirectory(attachmentDir);
             var storedPath = Path.Combine(attachmentDir, $"{attachmentId}{extension}");
 
-            await using (var stream = File.Create(storedPath))
-            {
-                await file.CopyToAsync(stream);
-            }
+            using var incoming = await IncomingFile.ReceiveAsync(storage, file);
 
             // An STL mesh becomes a GLB of the same name, stored and listed as .glb.
-            if (role == "mesh" && StlToGlb.LooksLikeStl(FilenameSanitizing.Leaf(file.FileName)))
+            if (role == "mesh" && StlToGlb.LooksLikeStl(storedFileName))
             {
-                var glb = StlToGlb.Convert(await File.ReadAllBytesAsync(storedPath));
-                File.Delete(storedPath);
+                var glb = StlToGlb.Convert(await File.ReadAllBytesAsync(incoming.Path));
                 if (glb is null)
                     return Results.BadRequest("The STL file holds no triangles that could be read.");
                 storedPath = Path.ChangeExtension(storedPath, ".glb");
-                storedFileName = Path.ChangeExtension(FilenameSanitizing.Leaf(file.FileName), ".glb");
-                await File.WriteAllBytesAsync(storedPath, glb);
+                storedFileName = Path.ChangeExtension(storedFileName, ".glb");
+                await File.WriteAllBytesAsync(incoming.Path, glb);
             }
 
             // The mesh of the 3D view is made smaller once, here, rather than by every add-on
             // (GlbQuantizer.cs); a file it cannot improve is kept as sent.
             if (role == "mesh")
-                GlbQuantizer.TryQuantizeFile(storedPath);
-            var storedSize = new FileInfo(storedPath).Length;
-
-            string hash;
-            using (var sha256 = SHA256.Create())
-            await using (var readStream = File.OpenRead(storedPath))
-            {
-                hash = Convert.ToHexString(await sha256.ComputeHashAsync(readStream));
-            }
+                GlbQuantizer.TryQuantizeFile(incoming.Path);
+            var storedSize = new FileInfo(incoming.Path).Length;
+            var hash = await incoming.HashAsync();
 
             const string insertSql = """
                 INSERT INTO item_attachments (id, item_id, file_name, file_path, file_hash, file_size, uploaded_at, uploaded_by, preview_role, revision_number, sheet_layout, content_version)
@@ -158,10 +164,12 @@ static class AttachmentEndpoints
                 // A long upload may end after the item went to review.
                 var (refusedNow, revisionNumber) = await ItemEndpoints.LockForEditAsync(conn, tx, itemId, user.Id, AddOnlyInProgress);
                 if (refusedNow is not null)
-                {
-                    File.Delete(storedPath);
                     return refusedNow;
-                }
+                // A plain attachment sent again because its confirmation got lost: the item has it.
+                // With a role the new file replaces the old one anyway.
+                if (role is null && await SameAttachmentAsync(conn, tx, itemId, storedFileName, hash, revisionNumber) is { } same)
+                    return Results.Ok(new { id = same, fileName = storedFileName, role });
+                await incoming.MoveToAsync(storedPath);
                 replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, role, storedFileName, user.Id);
 
                 await using var insertCmd = new NpgsqlCommand(insertSql, conn, tx);
@@ -184,7 +192,7 @@ static class AttachmentEndpoints
             }
             catch
             {
-                File.Delete(storedPath);
+                StoredFiles.Delete(storedPath);
                 throw;
             }
             DeleteStoredFiles(replaced, storedPath);
@@ -237,6 +245,7 @@ static class AttachmentEndpoints
             if (!fullPath.StartsWith(storageRootFull + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                 return Results.BadRequest("The path must be inside the server's file storage.");
 
+            await storage.EnsureAvailableAsync();
             if (!File.Exists(fullPath))
                 return Results.NotFound("No file exists at the given path.");
 
@@ -314,18 +323,14 @@ static class AttachmentEndpoints
                 role = reader.IsDBNull(2) ? null : reader.GetString(2);
             }
 
-            if (!File.Exists(path))
-                return Results.NotFound("The file is missing from the server's storage.");
-
             // The same URL can serve another file: an upload of the same revision replaces it, and
             // the drawing stamp rewrites the PDF on review and release. Browsers may otherwise keep
             // the old copy on their own heuristics; "no-cache" makes them ask first, and the file's
             // modification time answers with a 304 when nothing changed.
             ctx.Response.Headers.CacheControl = "no-cache";
-            if (role == "mesh" && AcceptsGzip(ctx.Request))
+            if (role == "mesh" && File.Exists(path) && AcceptsGzip(ctx.Request))
                 return await SendGzippedAsync(ctx, path, fileName);
-            return Results.File(path, "application/octet-stream", fileName,
-                lastModified: File.GetLastWriteTimeUtc(path));
+            return await StoredFiles.SendAsync(storage, path, fileName);
         });
 
         // DELETE /api/attachments/{id}

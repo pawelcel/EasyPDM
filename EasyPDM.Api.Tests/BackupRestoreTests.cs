@@ -169,7 +169,7 @@ public class BackupRestoreTests
             var (pdf, step, later) = (RandomNumberGenerator.GetBytes(700), RandomNumberGenerator.GetBytes(800), RandomNumberGenerator.GetBytes(900));
             var (_, pdfId) = await ItemWithFileAsync(admin, "Pdf", pdf);
             var (_, stepId) = await ItemWithFileAsync(admin, "Step", step);
-            string FileOf(int size) => Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories).Single(f => new FileInfo(f).Length == size);
+            string FileOf(int size) => factory.FilesInStorage().Single(f => new FileInfo(f).Length == size);
             var stepFile = FileOf(800);
 
             File.Move(stepFile, stepFile + ".away");
@@ -193,7 +193,7 @@ public class BackupRestoreTests
             if (backInPlace)
                 Assert.Equal(step, await admin.GetByteArrayAsync($"/api/attachments/{stepId}/file"));
             // What came after the backup is gone from the storage as well.
-            Assert.Equal(backInPlace ? 2 : 1, Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories).Count());
+            Assert.Equal(backInPlace ? 2 : 1, factory.FilesInStorage().Count());
         }
         finally { await DropDatabaseAsync(); }
     }
@@ -243,7 +243,7 @@ public class BackupRestoreTests
             var zip = await backup;
             Assert.Equal("after.step", (await StepAsync()).Name);
             // The old file has only waited for the backup.
-            Assert.Single(Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories));
+            Assert.Single(factory.FilesInStorage());
 
             Assert.Equal(0, (await RestoreAsync(admin, zip)).GetProperty("filesMissing").GetInt32());
             await admin.LoginAsync("admin", "admin");
@@ -333,7 +333,7 @@ public class BackupRestoreTests
                 Assert.Null(archive.GetEntry("missing-files.txt"));
             await ItemWithFileAsync(admin, "Later", RandomNumberGenerator.GetBytes(500));
             Assert.Equal(0, (await RestoreAsync(admin, zip)).GetProperty("filesMissing").GetInt32());
-            Assert.Empty(Directory.EnumerateFileSystemEntries(factory.StorageRoot));
+            Assert.Empty(factory.FilesInStorage());
         }
         finally { await DropDatabaseAsync(); }
     }
@@ -353,5 +353,35 @@ public class BackupRestoreTests
             archive.CreateEntry("readme.txt");
         using var foreignZip = new MultipartFormDataContent { { new ByteArrayContent(ms.ToArray()), "file", "other.zip" } };
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync("/api/settings/restore", foreignZip)).StatusCode);
+    }
+
+    // A file deleted while the share is away stays on it; it goes once the share is back. Neither
+    // that file nor an upload that never finished is in a backup.
+    [Fact]
+    public async Task FileDeletedWhileTheStorageWasAway_IsDeletedLater_AndUnfinishedUploadsAreNotBackedUp()
+    {
+        var connection = await FreshDatabaseAsync();
+        try
+        {
+            await using var factory = Factory(connection);
+            using var admin = factory.CreateClient();
+            await admin.LoginAsync("admin", "admin");
+            var (_, attachment) = await ItemWithFileAsync(admin, "Axle", [1, 2, 3]);
+            var root = factory.StorageRoot;
+            Directory.Move(root, root + "-share");
+            Directory.CreateDirectory(root);
+            (await admin.DeleteAsync($"/api/attachments/{attachment}")).EnsureSuccessStatusCode();
+            Directory.Delete(root);
+            Directory.Move(root + "-share", root);
+            var incoming = Directory.CreateDirectory(Path.Combine(root, ".incoming")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(incoming, "unfinished"), "half");
+            Assert.Single(Directory.GetFiles(Path.Combine(root, "attachments"), "*", SearchOption.AllDirectories));
+
+            (await admin.GetAsync("/api/settings/backup")).EnsureSuccessStatusCode();
+            Assert.Empty(Directory.GetFiles(Path.Combine(root, "attachments"), "*", SearchOption.AllDirectories));
+            using var zip = new ZipArchive(await admin.GetStreamAsync("/api/settings/backup"));
+            Assert.DoesNotContain(zip.Entries, e => e.FullName.StartsWith("storage/"));
+        }
+        finally { await DropDatabaseAsync(); }
     }
 }

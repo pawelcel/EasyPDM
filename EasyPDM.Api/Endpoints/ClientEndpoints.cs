@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Npgsql;
 
 // Katalog klientów (Nazwa/Lokalizacja + osoby kontaktowe + lista Nazw 2, wzorem
@@ -616,21 +615,15 @@ static class ClientEndpoints
 
             var nodeId = Guid.NewGuid();
             var clientDir = Path.Combine(storage.Path, "clients", id.ToString());
-            Directory.CreateDirectory(clientDir);
             var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
             var storedPath = Path.Combine(clientDir, $"{nodeId}{extension}");
 
-            await using (var stream = File.Create(storedPath))
-            {
-                await file.CopyToAsync(stream);
-            }
+            using var incoming = await IncomingFile.ReceiveAsync(storage, file);
+            var hash = await incoming.HashAsync();
 
-            string hash;
-            using (var sha256 = SHA256.Create())
-            await using (var readStream = File.OpenRead(storedPath))
-            {
-                hash = Convert.ToHexString(await sha256.ComputeHashAsync(readStream));
-            }
+            if (await SameFileAsync(conn, id, null, parentId, FilenameSanitizing.Leaf(file.FileName), hash) is { } same)
+                return Results.Ok(same);
+            await incoming.MoveToAsync(storedPath);
 
             const string sql = """
                 INSERT INTO client_nodes (id, client_id, name2_id, parent_id, node_type, name, file_path, file_size, file_hash)
@@ -654,7 +647,7 @@ static class ClientEndpoints
             }
             catch
             {
-                File.Delete(storedPath);
+                StoredFiles.Delete(storedPath);
                 throw;
             }
         });
@@ -745,10 +738,7 @@ static class ClientEndpoints
                 fileName = reader.GetString(1);
             }
 
-            if (!File.Exists(path))
-                return Results.NotFound("The file is missing from the server's storage.");
-
-            return Results.File(path, "application/octet-stream", fileName);
+            return await StoredFiles.SendAsync(storage, path, fileName);
         });
 
         // GET /api/clients/{id}/nodes/search?query=... — szuka plików po nazwie w całym
@@ -882,21 +872,15 @@ static class ClientEndpoints
 
             var nodeId = Guid.NewGuid();
             var clientDir = Path.Combine(storage.Path, "clients", id.ToString());
-            Directory.CreateDirectory(clientDir);
             var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
             var storedPath = Path.Combine(clientDir, $"{nodeId}{extension}");
 
-            await using (var stream = File.Create(storedPath))
-            {
-                await file.CopyToAsync(stream);
-            }
+            using var incoming = await IncomingFile.ReceiveAsync(storage, file);
+            var hash = await incoming.HashAsync();
 
-            string hash;
-            using (var sha256 = SHA256.Create())
-            await using (var readStream = File.OpenRead(storedPath))
-            {
-                hash = Convert.ToHexString(await sha256.ComputeHashAsync(readStream));
-            }
+            if (await SameFileAsync(conn, id, name2Id, parentId, FilenameSanitizing.Leaf(file.FileName), hash) is { } same)
+                return Results.Ok(same);
+            await incoming.MoveToAsync(storedPath);
 
             const string sql = """
                 INSERT INTO client_nodes (id, client_id, name2_id, parent_id, node_type, name, file_path, file_size, file_hash)
@@ -921,7 +905,7 @@ static class ClientEndpoints
             }
             catch
             {
-                File.Delete(storedPath);
+                StoredFiles.Delete(storedPath);
                 throw;
             }
         });
@@ -1020,10 +1004,7 @@ static class ClientEndpoints
                 fileName = reader.GetString(1);
             }
 
-            if (!File.Exists(path))
-                return Results.NotFound("The file is missing from the server's storage.");
-
-            return Results.File(path, "application/octet-stream", fileName);
+            return await StoredFiles.SendAsync(storage, path, fileName);
         });
 
         // GET /api/clients/{id}/name2/{name2Id}/nodes/search?query=... — szuka plików po
@@ -1068,6 +1049,25 @@ static class ClientEndpoints
 
             return Results.Ok(result);
         });
+    }
+
+    // The same file already in the same folder: an upload sent again because its confirmation got
+    // lost. It is answered with what is there instead of a second copy.
+    private static async Task<object?> SameFileAsync(NpgsqlConnection conn, int clientId, int? name2Id, Guid? parentId, string name, string hash)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            SELECT id, parent_id, node_type, name, file_size, created_at, file_path FROM client_nodes
+            WHERE client_id = @client AND name2_id IS NOT DISTINCT FROM @name2 AND parent_id IS NOT DISTINCT FROM @parent
+              AND node_type = 'file' AND name = @name AND file_hash = @hash
+            LIMIT 1;
+            """, conn);
+        cmd.Parameters.AddWithValue("client", clientId);
+        cmd.Parameters.Add(new NpgsqlParameter("name2", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)name2Id ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("parent", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)parentId ?? DBNull.Value });
+        cmd.Parameters.AddWithValue("name", name);
+        cmd.Parameters.AddWithValue("hash", hash);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() && File.Exists(reader.GetString(6)) ? ReadNode(reader) : null;
     }
 
     private static async Task<bool> ClientAndParentExistAsync(NpgsqlConnection conn, int clientId, Guid? parentId, int? name2Id = null)

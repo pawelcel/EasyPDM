@@ -158,6 +158,7 @@ static class ProblemEndpoints
             var me = (CurrentUser)ctx.Items["CurrentUser"]!;
             var problemId = Guid.NewGuid();
             var dir = Path.Combine(storage.Path, "problems", problemId.ToString());
+            var stored = new List<string>();
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
             try
@@ -180,10 +181,10 @@ static class ProblemEndpoints
                 {
                     var fileName = FilenameSanitizing.Leaf(file.FileName);
                     var attachmentId = Guid.NewGuid();
-                    Directory.CreateDirectory(dir);
                     var path = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(fileName)}");
-                    await using (var stream = File.Create(path))
-                        await file.CopyToAsync(stream);
+                    using var incoming = await IncomingFile.ReceiveAsync(storage, file);
+                    await incoming.MoveToAsync(path);
+                    stored.Add(path);
                     await using var cmd = new NpgsqlCommand("""
                         INSERT INTO item_problem_attachments (id, problem_id, file_name, file_path, file_size)
                         VALUES (@id, @problemId, @fileName, @path, @size);
@@ -199,7 +200,8 @@ static class ProblemEndpoints
             }
             catch
             {
-                try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); } catch (IOException) { }
+                foreach (var path in stored)
+                    StoredFiles.Delete(path);
                 throw;
             }
 
@@ -305,9 +307,7 @@ static class ProblemEndpoints
                     return Results.NotFound();
                 (fileName, path) = (r.GetString(0), r.GetString(1));
             }
-            return File.Exists(path)
-                ? Results.File(path, "application/octet-stream", fileName)
-                : Results.NotFound("The file does not exist in storage.");
+            return await StoredFiles.SendAsync(storage, path, fileName);
         });
     }
 
