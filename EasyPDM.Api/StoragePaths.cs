@@ -98,6 +98,14 @@ public static class StoragePaths
         return (rewritten, missing);
     }
 
+    // Whether the database names any file in the storage at all.
+    public static async Task<bool> AnyAsync(NpgsqlConnection conn)
+    {
+        var anywhere = string.Join(" OR ", FileTables.Select(table => $"EXISTS (SELECT 1 FROM {table} WHERE file_path IS NOT NULL)"));
+        await using var cmd = new NpgsqlCommand($"SELECT {anywhere};", conn);
+        return await cmd.ExecuteScalarAsync() is true;
+    }
+
     private static string[] Segments(string path) =>
         path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
 

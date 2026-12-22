@@ -57,7 +57,7 @@ static class RecycleBinEndpoints
             return Results.Ok(new { days, entries });
         });
 
-        // POST /api/recycle-bin/{id}/restore -- puts one deletion back.
+        // POST /api/recycle-bin/{id}/restore -> { linksLeftOut, releasedLinksLeftOut } (see RestoreAsync) -- puts one deletion back.
         app.MapPost("/api/recycle-bin/{id:guid}/restore", async (Guid id, HttpContext ctx) =>
         {
             if (!AuthEndpoints.IsAdmin(ctx))
@@ -65,7 +65,9 @@ static class RecycleBinEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
-            return await RecycleBin.RestoreAsync(conn, id) ? Results.Ok() : Results.NotFound();
+            return await RecycleBin.RestoreAsync(conn, id) is { } leftOut
+                ? Results.Ok(new { linksLeftOut = leftOut.Loops, releasedLinksLeftOut = leftOut.Released })
+                : Results.NotFound();
         });
 
         // DELETE /api/recycle-bin/{id} -- deletes one deletion for good, now.

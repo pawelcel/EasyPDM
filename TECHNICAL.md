@@ -207,7 +207,11 @@ as after a real delete without a filter anywhere; everything else (attachments, 
 tags, assignees, files) stays in place, which is what makes restoring exact. Restore puts
 each link back where both ends exist again, at the next free position if its old one was
 taken meanwhile; a link to an item still in the bin from another deletion is handed over
-to that deletion, so it comes back with it. Only three things deliberately read
+to that deletion, so it comes back with it. Two kinds of links are left out, and the page
+says how many: one that would close a loop in the structure as it is now, and one into an
+assembly that went to review or release without the item since the deletion and is not in
+progress (its approved BOM would change without a new revision). Restoring and emptying the
+bin both lock the deletion first, so neither can undo the other halfway. Only three things deliberately read
 `items_all`: the number-sequence rewind (a binned item still owns its number — the
 duplicate-number bug of the earlier recycle-bin pull request), moving the file storage
 (`StoragePaths.FileTables`, so a binned item's files move too — its other bug) and
@@ -1037,7 +1041,7 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | PATCH | `/api/projects/{projectId}/roots/reorder` | change the order of a project's tree roots |
 | GET | `/api/items/{id}/bom` \| `/bom/csv` \| `/bom/aggregated-csv` | nested BOM (JSON) / CSV export (full / aggregated) |
 | GET | `/api/items/{id}/used-in` | every assembly, at any depth, that contains this item — inverse of BOM |
-| GET | `/api/items/{id}/documentation/extensions`, `/documentation` | file extensions available to download / a ZIP with attachments (item + subtree) |
+| GET | `/api/items/{id}/documentation/extensions`, `/documentation` | file extensions available to download / a ZIP with attachments (item + subtree); files missing from the storage are listed in its `MISSING FILES.txt` |
 | GET | `/api/projects/{projectId}/documentation/extensions`, `/documentation` | the same, for a whole project |
 | GET | `/api/tags` | tag list |
 | POST/DELETE | `/api/items/{id}/tags[/{tagName}]` | tag management |
@@ -1067,7 +1071,7 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | GET/POST | `/api/create-tickets/{ticket}`, `/attach-existing` | CAD macro ↔ browser correlation (see the FreeCAD add-on's `docs/DEVELOPMENT.md`) |
 | GET/POST | `/api/drawing-tickets/{ticket}`, `/resolve` | SolidWorks macro ↔ browser correlation for "which item does this Drawing belong to" when its views reference more than one already-linked item |
 | PUT/GET/DELETE | `/api/cad-requests` | a CAD program leaves a form request for the open browser tab instead of opening a new one / the tab polls for it / handled or abandoned |
-| POST/GET | `/api/cad-requests/take` \| `/taken` | the tab claims a request / the CAD program asks whether it was claimed (flat `1`/`0`) |
+| POST/GET | `/api/cad-requests/take` \| `/taken` | the tab claims a request (`{ ticket, tab }`: the first tab gets it and may ask again) / the CAD program asks whether it was claimed (flat `1`/`0`) |
 | PUT/PATCH/GET/DELETE | `/api/progress` | the transfer list: a CAD program declares its files / marks them off / the browser polls / the person closes the list |
 | POST/GET | `/api/progress/finish` \| `/cancel` \| `/cancelled` | the run ended (leaves the report in notifications) / the person asks to stop / the CAD program asks whether to stop (flat `1`/`0`) |
 | GET | `/api/config` | file storage location (used by the SolidWorks macros) |

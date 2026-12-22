@@ -151,11 +151,13 @@ static class AttachmentEndpoints
                 INSERT INTO item_attachments (id, item_id, file_name, file_path, file_hash, file_size, uploaded_at, uploaded_by, preview_role, revision_number, sheet_layout, content_version)
                 VALUES (@id, @itemId, @fileName, @filePath, @hash, @size, now(), @uploadedBy, @role, @revisionNumber, @sheetLayout, @contentVersion);
                 """;
+            List<string> replaced;
             try
             {
-                await ReplaceExistingRoleAttachmentAsync(conn, itemId, role, storedFileName, storedPath, user.Id);
+                await using var tx = await conn.BeginTransactionAsync();
+                replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, role, storedFileName, user.Id);
 
-                await using var insertCmd = new NpgsqlCommand(insertSql, conn);
+                await using var insertCmd = new NpgsqlCommand(insertSql, conn, tx);
                 insertCmd.Parameters.AddWithValue("id", attachmentId);
                 insertCmd.Parameters.AddWithValue("itemId", itemId);
                 insertCmd.Parameters.AddWithValue("fileName", storedFileName);
@@ -169,15 +171,16 @@ static class AttachmentEndpoints
                 insertCmd.Parameters.AddWithValue("contentVersion", (object?)contentVersion ?? DBNull.Value);
                 await insertCmd.ExecuteNonQueryAsync();
                 if (role == "cad")
-                    await CadVersionEndpoints.RecordAsync(conn, itemId, attachmentId, FilenameSanitizing.Leaf(file.FileName), contentVersion, hash, info.Value.RevisionNumber, user.Id);
+                    await CadVersionEndpoints.RecordAsync(conn, tx, itemId, attachmentId, FilenameSanitizing.Leaf(file.FileName), contentVersion, hash, info.Value.RevisionNumber, user.Id);
+                await LogAttachmentHistoryAsync(conn, tx, itemId, storedFileName, "added", user.Id);
+                await tx.CommitAsync();
             }
             catch
             {
                 File.Delete(storedPath);
                 throw;
             }
-
-            await LogAttachmentHistoryAsync(conn, itemId, storedFileName, "added", user.Id);
+            DeleteStoredFiles(replaced, storedPath);
 
             return Results.Created($"/api/attachments/{attachmentId}", new { id = attachmentId, fileName = storedFileName, role });
         });
@@ -244,13 +247,14 @@ static class AttachmentEndpoints
                 hash = Convert.ToHexString(await sha256.ComputeHashAsync(readStream));
             }
 
-            await ReplaceExistingRoleAttachmentAsync(conn, itemId, body.Role, fileName, fullPath, user.Id);
+            await using var tx = await conn.BeginTransactionAsync();
+            var replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, body.Role, fileName, user.Id);
 
             const string insertSql = """
                 INSERT INTO item_attachments (id, item_id, file_name, file_path, file_hash, file_size, uploaded_at, uploaded_by, preview_role, revision_number)
                 VALUES (@id, @itemId, @fileName, @filePath, @hash, @size, now(), @uploadedBy, @role, @revisionNumber);
                 """;
-            await using var insertCmd = new NpgsqlCommand(insertSql, conn);
+            await using var insertCmd = new NpgsqlCommand(insertSql, conn, tx);
             insertCmd.Parameters.AddWithValue("id", attachmentId);
             insertCmd.Parameters.AddWithValue("itemId", itemId);
             insertCmd.Parameters.AddWithValue("fileName", fileName);
@@ -262,10 +266,12 @@ static class AttachmentEndpoints
             insertCmd.Parameters.AddWithValue("revisionNumber", (object?)info.Value.RevisionNumber ?? DBNull.Value);
             await insertCmd.ExecuteNonQueryAsync();
             if (body.Role == "cad")
-                await CadVersionEndpoints.RecordAsync(conn, itemId, attachmentId, fileName,
+                await CadVersionEndpoints.RecordAsync(conn, tx, itemId, attachmentId, fileName,
                     CadVersionEndpoints.CleanContentVersion(body.Role, body.ContentVersion), hash, info.Value.RevisionNumber, user.Id);
 
-            await LogAttachmentHistoryAsync(conn, itemId, fileName, "added", user.Id);
+            await LogAttachmentHistoryAsync(conn, tx, itemId, fileName, "added", user.Id);
+            await tx.CommitAsync();
+            DeleteStoredFiles(replaced, fullPath);
 
             return Results.Created($"/api/attachments/{attachmentId}", new { id = attachmentId, fileName, role = body.Role });
         });
@@ -325,7 +331,7 @@ static class AttachmentEndpoints
             string? status;
             Guid? ownerId;
             bool ownerLocked;
-            Guid projectId;
+            Guid? projectId;   // null: an item in no project
             string? role;
             await using (var selectCmd = new NpgsqlCommand(
                 """
@@ -345,7 +351,7 @@ static class AttachmentEndpoints
                 status = reader.IsDBNull(4) ? null : reader.GetString(4);
                 ownerId = reader.IsDBNull(5) ? (Guid?)null : reader.GetGuid(5);
                 ownerLocked = reader.GetBoolean(6);
-                projectId = reader.GetGuid(7);
+                projectId = reader.IsDBNull(7) ? null : reader.GetGuid(7);
                 role = reader.IsDBNull(8) ? null : reader.GetString(8);
             }
 
@@ -360,15 +366,15 @@ static class AttachmentEndpoints
                 return ItemEndpoints.OwnerLockedForbidden();
             var userId = user.Id;
 
-            await using (var deleteCmd = new NpgsqlCommand("DELETE FROM item_attachments WHERE id = @id;", conn))
+            var files = new List<string> { filePath };
+            await using var tx = await conn.BeginTransactionAsync();
+            await using (var deleteCmd = new NpgsqlCommand("DELETE FROM item_attachments WHERE id = @id;", conn, tx))
             {
                 deleteCmd.Parameters.AddWithValue("id", id);
                 await deleteCmd.ExecuteNonQueryAsync();
             }
 
-            await LogAttachmentHistoryAsync(conn, itemId, fileName, "removed", userId);
-
-            try { File.Delete(filePath); } catch (IOException) { /* magazyn i tak jest sierocy — nie blokujemy usunięcia rekordu */ }
+            await LogAttachmentHistoryAsync(conn, tx, itemId, fileName, "removed", userId);
 
             // Zrzut modelu (rola "image") istnieje WYŁĄCZNIE po to, żeby pokazać ten model —
             // powstaje razem ze STEP-em przy wysyłce z CAD-a i bez niego nie ma czego
@@ -378,9 +384,11 @@ static class AttachmentEndpoints
             // same upload, and nothing to show without it.
             if (role == "step")
             {
-                await DeleteRoleAttachmentsAsync(conn, itemId, "image", userId);
-                await DeleteRoleAttachmentsAsync(conn, itemId, "mesh", userId);
+                files.AddRange(await DeleteAttachmentsAsync(conn, tx, itemId, "image", null, userId));
+                files.AddRange(await DeleteAttachmentsAsync(conn, tx, itemId, "mesh", null, userId));
             }
+            await tx.CommitAsync();
+            DeleteStoredFiles(files, keepPath: null);
 
             return Results.Ok();
         });
@@ -406,19 +414,28 @@ static class AttachmentEndpoints
     // file, and SolidWorks reports one or the other depending on where the path came from (the
     // part itself, or the assembly it was sent with), which left two copies of revision A.
     //
-    // newFilePath to ścieżka, pod którą leży NOWY plik: przy /register makro kopiuje go w
-    // miejsce starego (ta sama ścieżka), więc stary wiersz znika, ale pliku nie wolno ruszyć.
-    private static async Task ReplaceExistingRoleAttachmentAsync(
-        NpgsqlConnection conn, Guid itemId, string? role, string fileName, string newFilePath, Guid userId)
+    // Only the rows go here, in the caller's transaction together with the new row. The files are
+    // returned, to be deleted once that is committed: when saving the new attachment failed, the
+    // old one used to be gone already, row and file.
+    private static async Task<List<string>> ReplaceExistingRoleAttachmentAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string? role, string fileName, Guid userId)
     {
+        // Two uploads to one slot at the same moment take turns, so that the second replaces the first.
+        await using (var lockCmd = new NpgsqlCommand("SELECT 1 FROM items_all WHERE id = @id FOR UPDATE;", conn, tx))
+        {
+            lockCmd.Parameters.AddWithValue("id", itemId);
+            await lockCmd.ExecuteNonQueryAsync();
+        }
+
         // "image" dochodzi do jednoslotowych: zrzut przedstawia BIEŻĄCĄ postać modelu, więc
         // kolejna wysyłka ma go zastąpić, a nie odkładać obok (inaczej każdy upload zostawiałby
         // nieosiągalny plik na dysku -- RoleSlot i podgląd biorą pierwszy znaleziony).
         // "mesh" likewise: the GLB of the 3D view depicts the current model.
         if (role is "pdf" or "step" or "image" or "mesh")
-            await DeleteRoleAttachmentsAsync(conn, itemId, role, userId, newFilePath);
-        else if (role is "cad" or "drawing")
-            await DeleteSameNameAttachmentsAsync(conn, itemId, role, fileName, newFilePath, userId);
+            return await DeleteAttachmentsAsync(conn, tx, itemId, role, null, userId);
+        if (role is "cad" or "drawing")
+            return await DeleteAttachmentsAsync(conn, tx, itemId, role, fileName, userId);
+        return [];
     }
 
     // The 3D view's mesh goes out gzipped: its quantized integers shrink by about half again, and
@@ -451,87 +468,56 @@ static class AttachmentEndpoints
     private static bool IsGlb(string fileName) =>
         string.Equals(Path.GetExtension(fileName), ".glb", StringComparison.OrdinalIgnoreCase);
 
-    private static async Task DeleteSameNameAttachmentsAsync(
-        NpgsqlConnection conn, Guid itemId, string role, string fileName, string newFilePath, Guid userId)
+    // Removes the item's attachments of one role -- those of one name when `fileName` is given --
+    // and says so in the history. Returns where their files are (see ReplaceExistingRole...).
+    // Used for replacing, and for the picture and the mesh that go with a deleted STEP.
+    private static async Task<List<string>> DeleteAttachmentsAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string role, string? fileName, Guid userId)
     {
-        var existing = new List<string>();
-        await using (var deleteCmd = new NpgsqlCommand("""
+        var removed = new List<(string FileName, string FilePath)>();
+        await using (var cmd = new NpgsqlCommand("""
             DELETE FROM item_attachments
-            WHERE item_id = @itemId AND preview_role = @role AND lower(file_name) = lower(@fileName)
-            RETURNING file_path;
-            """, conn))
+            WHERE item_id = @itemId AND preview_role = @role
+              AND (@fileName::text IS NULL OR lower(file_name) = lower(@fileName))
+            RETURNING file_name, file_path;
+            """, conn, tx))
         {
-            deleteCmd.Parameters.AddWithValue("itemId", itemId);
-            deleteCmd.Parameters.AddWithValue("role", role);
-            deleteCmd.Parameters.AddWithValue("fileName", fileName);
-            await using var reader = await deleteCmd.ExecuteReaderAsync();
+            cmd.Parameters.AddWithValue("itemId", itemId);
+            cmd.Parameters.AddWithValue("role", role);
+            cmd.Parameters.Add(new NpgsqlParameter("fileName", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)fileName ?? DBNull.Value });
+            await using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
-                existing.Add(reader.GetString(0));
+                removed.Add((reader.GetString(0), reader.GetString(1)));
         }
-
-        if (existing.Count == 0)
-            return;
-
-        await LogAttachmentHistoryAsync(conn, itemId, fileName, "removed", userId);
-        foreach (var path in existing.Distinct())
-            DeleteStoredFileUnlessSame(path, newFilePath);
+        // Several rows of one name are one entry: they were the same file sent again.
+        foreach (var name in fileName is not null && removed.Count > 0 ? [fileName] : removed.Select(r => r.FileName))
+            await LogAttachmentHistoryAsync(conn, tx, itemId, name, "removed", userId);
+        return removed.Select(r => r.FilePath).Distinct().ToList();
     }
 
-    private static void DeleteStoredFileUnlessSame(string path, string keepPath)
+    // After the commit. keepPath is where the NEW file lies: with /register the macro copies it
+    // over the old one, so the old row goes but the file must stay.
+    private static void DeleteStoredFiles(List<string> paths, string? keepPath)
     {
-        if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(keepPath), StringComparison.Ordinal))
-            return;
-        try { File.Delete(path); } catch (IOException) { /* magazyn i tak jest sierocy — nie blokujemy zastąpienia */ }
-    }
-
-    // Kasuje WSZYSTKIE załączniki danej roli na elemencie -- wiersze, pliki w magazynie i wpis
-    // w historii. Używane w dwóch miejscach: przy zastępowaniu slotu nowym plikiem (wyżej)
-    // oraz przy usuwaniu STEP-a, które zabiera ze sobą zrzut modelu (zob. MapDelete).
-    private static async Task DeleteRoleAttachmentsAsync(
-        NpgsqlConnection conn, Guid itemId, string role, Guid userId, string? keepPath = null)
-    {
-        var existing = new List<(Guid Id, string FileName, string FilePath)>();
-        await using (var selectCmd = new NpgsqlCommand(
-            "SELECT id, file_name, file_path FROM item_attachments WHERE item_id = @itemId AND preview_role = @role;", conn))
+        foreach (var path in paths)
         {
-            selectCmd.Parameters.AddWithValue("itemId", itemId);
-            selectCmd.Parameters.AddWithValue("role", role);
-            await using var reader = await selectCmd.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
-                existing.Add((reader.GetGuid(0), reader.GetString(1), reader.GetString(2)));
-        }
-
-        if (existing.Count == 0)
-            return;
-
-        await using (var deleteCmd = new NpgsqlCommand(
-            "DELETE FROM item_attachments WHERE item_id = @itemId AND preview_role = @role;", conn))
-        {
-            deleteCmd.Parameters.AddWithValue("itemId", itemId);
-            deleteCmd.Parameters.AddWithValue("role", role);
-            await deleteCmd.ExecuteNonQueryAsync();
-        }
-
-        foreach (var (_, fileName, filePath) in existing)
-        {
-            await LogAttachmentHistoryAsync(conn, itemId, fileName, "removed", userId);
-            if (keepPath is not null)
-                DeleteStoredFileUnlessSame(filePath, keepPath);
-            else
-                try { File.Delete(filePath); } catch (IOException) { /* magazyn i tak jest sierocy — nie blokujemy zastąpienia */ }
+            if (keepPath is not null && string.Equals(Path.GetFullPath(path), Path.GetFullPath(keepPath), StringComparison.Ordinal))
+                continue;
+            // A file left behind in the storage is not worth failing for: the change is saved.
+            try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 
     // Wpis do panelu "Historia" Części/Złożenia — osobna tabela, bo usunięty załącznik
     // znika z item_attachments, więc samo to nie wystarczy do zachowania śladu kto/kiedy.
     private static async Task LogAttachmentHistoryAsync(
-        NpgsqlConnection conn, Guid itemId, string fileName, string action, Guid userId)
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string fileName, string action, Guid userId)
     {
         const string sql = """
             INSERT INTO item_attachment_history (item_id, file_name, action, user_id)
             VALUES (@itemId, @fileName, @action, @userId);
             """;
-        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var cmd = new NpgsqlCommand(sql, conn, tx);
         cmd.Parameters.AddWithValue("itemId", itemId);
         cmd.Parameters.AddWithValue("fileName", fileName);
         cmd.Parameters.AddWithValue("action", action);

@@ -42,11 +42,17 @@ class CadRequestStore
     // że ktoś naprawdę patrzy -- bez niego nie da się odróżnić otwartej karty od zamkniętej
     // przeglądarki, a różnica jest zasadnicza: w drugim przypadku makro MUSI wrócić do
     // otwierania karty, inaczej czekałoby na formularz, którego nikt nigdy nie zobaczy.
-    public bool MarkTaken(Guid userId, string ticket)
+    //
+    // The first tab to ask gets it: two tabs of one run (a duplicated tab carries the same run id)
+    // would otherwise both show the form. `tab` tells them apart, so the tab that already has the
+    // request may ask again -- its first answer can get lost on the way. Without it (a page loaded
+    // before this) the request goes to whoever asks, as before.
+    public bool MarkTaken(Guid userId, string ticket, string? tab = null)
     {
         // TryUpdate replaces only the very request read here: one published in between stays.
         return _byUser.TryGetValue(userId, out var request) && request.Ticket == ticket
-            && _byUser.TryUpdate(userId, request with { TakenAt = DateTime.UtcNow }, request);
+            && (request.TakenAt is null || request.TakenBy == tab)
+            && _byUser.TryUpdate(userId, request with { TakenAt = DateTime.UtcNow, TakenBy = tab }, request);
     }
 
     public void Clear(Guid userId, string? ticket = null)
@@ -95,4 +101,6 @@ record CadRequest(
     int? SuggestedItemNumber,
     // Komponent zlozenia, a nie element glowny wysylki: przegladarka nie pokazuje dla niego
     // wyboru projektu ani rodzica, bo jego miejsce w strukturze wynika z drzewa CAD.
-    bool Component = false);
+    bool Component = false,
+    // The browser tab that took it, see MarkTaken.
+    string? TakenBy = null);

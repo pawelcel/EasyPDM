@@ -454,18 +454,8 @@ static class SettingsEndpoints
                 var storageBackupDir = Path.Combine(extractDir, "storage");
                 if (Directory.Exists(storageBackupDir))
                 {
-                    if (Directory.Exists(storage.Path))
-                    {
-                        foreach (var entry in Directory.EnumerateFileSystemEntries(storage.Path))
-                        {
-                            if (Directory.Exists(entry)) Directory.Delete(entry, recursive: true);
-                            else File.Delete(entry);
-                        }
-                    }
-                    else
-                    {
-                        Directory.CreateDirectory(storage.Path);
-                    }
+                    EmptyDirectory(storage.Path);
+                    Directory.CreateDirectory(storage.Path);
                     filesRestored = CopyDirectoryRecursive(storageBackupDir, storage.Path);
                 }
 
@@ -496,6 +486,13 @@ static class SettingsEndpoints
                     (pathsRewritten, filesMissing) = await StoragePaths.RelocateAllAsync(
                         pathConn, pathTx, string.IsNullOrEmpty(oldRoot) ? null : oldRoot, storage.Path, File.Exists);
                     await pathTx.CommitAsync();
+
+                    // A backup with no files. If the restored database names none either, the storage
+                    // was empty then, and what is in it now belongs to nothing. If it does name some,
+                    // they were out of reach when the backup was made (a disk not mounted), and the
+                    // ones here may well be them: they stay.
+                    if (!Directory.Exists(storageBackupDir) && !await StoragePaths.AnyAsync(pathConn))
+                        EmptyDirectory(storage.Path);
                 }
 
                 return Results.Ok(new { success = process.ExitCode == 0, warnings = stderr, filesRestored, filesReplaced = true, pathsRewritten, filesMissing });
@@ -885,6 +882,17 @@ static class SettingsEndpoints
             Minute: reader.GetInt32(5),
             LastRunAt: reader.IsDBNull(6) ? null : reader.GetDateTime(6),
             RetentionCount: reader.GetInt32(7));
+    }
+
+    private static void EmptyDirectory(string dir)
+    {
+        if (!Directory.Exists(dir))
+            return;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
+        {
+            if (Directory.Exists(entry)) Directory.Delete(entry, recursive: true);
+            else File.Delete(entry);
+        }
     }
 
     private static int CopyDirectoryRecursive(string sourceDir, string destDir)

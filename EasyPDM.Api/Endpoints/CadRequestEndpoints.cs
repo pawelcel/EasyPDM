@@ -62,7 +62,7 @@ static class CadRequestEndpoints
         app.MapPost("/api/cad-requests/take", (TicketRequest body, HttpContext ctx) =>
         {
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
-            return Results.Ok(new { matched = store.MarkTaken(user.Id, body.Ticket ?? "") });
+            return Results.Ok(new { matched = store.MarkTaken(user.Id, body.Ticket ?? "", body.Tab) });
         });
 
         // GET /api/cad-requests/taken?ticket=... — odpytywane przez MAKRO, nie przeglądarkę.
@@ -90,5 +90,5 @@ static class CadRequestEndpoints
         string RunId, string Ticket, string Mode, string? Name, string? ItemType,
         string? Material, long? DocumentSize, int? SuggestedItemNumber, bool? Component = null);
 
-    record TicketRequest(string? Ticket);
+    record TicketRequest(string? Ticket, string? Tab = null);
 }

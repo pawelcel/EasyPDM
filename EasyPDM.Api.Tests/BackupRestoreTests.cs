@@ -153,6 +153,37 @@ public class BackupRestoreTests
         finally { await DropDatabaseAsync(); }
     }
 
+    // A backup of an empty storage removes the files added since. But when its database names files
+    // it did not bring along, they were out of reach at the time: then what is here stays.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_backup_without_files_empties_the_storage_only_when_its_database_names_none(bool namesFiles)
+    {
+        var connection = await FreshDatabaseAsync();
+        try
+        {
+            await using var factory = Factory(connection);
+            using var admin = factory.CreateClient();
+            await admin.LoginAsync("admin", "admin");
+            var bytes = RandomNumberGenerator.GetBytes(500);
+            int Stored() => Directory.Exists(factory.StorageRoot)
+                ? Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories).Count() : 0;
+            if (namesFiles)
+            {
+                await ItemWithFileAsync(admin, "Unreachable", bytes);
+                Directory.Delete(factory.StorageRoot, recursive: true);
+            }
+            var zip = await admin.GetByteArrayAsync("/api/settings/backup");
+            await ItemWithFileAsync(admin, "Later", bytes);
+            Assert.Equal(1, Stored());
+
+            await RestoreAsync(admin, zip);
+            Assert.Equal(namesFiles ? 1 : 0, Stored());
+        }
+        finally { await DropDatabaseAsync(); }
+    }
+
     [Fact]
     public async Task Something_that_is_not_an_EasyPDM_backup_is_refused_and_changes_nothing()
     {

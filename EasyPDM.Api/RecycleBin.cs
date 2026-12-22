@@ -120,14 +120,20 @@ static class RecycleBin
         return batchId;
     }
 
-    // Takes one deletion out of the bin. False when there is no such deletion.
+    // Takes one deletion out of the bin. Null when there is no such deletion, otherwise how many
+    // structure links were left out, for two reasons; the items come back either way:
+    //   Loops     the link would have closed a loop: while B (in A, holding C) was in the bin, A
+    //             may have been put under C.
+    //   Released  the assembly was reviewed or released without the item since, and is not in
+    //             progress now: its approved BOM would change without a new revision. One that was
+    //             released already when the item was deleted gets it back, as it was approved.
     //
     // Its items become visible again, and its structure links go back where both ends now exist.
     // A link whose other end sits in the bin from ANOTHER deletion is handed over to that deletion,
     // so it comes back with it (delete a part, then its folder, restore the part, then the folder:
     // the part ends up in the folder again). A link whose other end was deleted for good is
     // dropped. A position the parent has given to something else meanwhile becomes the next free one.
-    public static async Task<bool> RestoreAsync(NpgsqlConnection conn, Guid batchId)
+    public static async Task<(int Loops, int Released)?> RestoreAsync(NpgsqlConnection conn, Guid batchId)
     {
         await using var tx = await conn.BeginTransactionAsync();
 
@@ -135,14 +141,32 @@ static class RecycleBin
         {
             cmd.Parameters.AddWithValue("b", batchId);
             if (await cmd.ExecuteScalarAsync() is null)
-                return false;
+                return null;
         }
+        await StructureEndpoints.LockStructureAsync(conn, tx);
 
         await using (var cmd = new NpgsqlCommand(
             "UPDATE items_all SET deleted_at = NULL, deleted_by = NULL, deleted_batch = NULL WHERE deleted_batch = @b;", conn, tx))
         {
             cmd.Parameters.AddWithValue("b", batchId);
             await cmd.ExecuteNonQueryAsync();
+        }
+
+        // Before the hand-over below, so that a link given to another deletion was checked as well.
+        int released;
+        await using (var cmd = new NpgsqlCommand(
+            """
+            DELETE FROM recycle_bin_relations r
+            USING recycle_bin_batches b, items_all p
+            WHERE r.batch_id = @b AND b.id = r.batch_id AND p.id = r.parent_id
+              AND p.item_type = 'assembly' AND p.status <> 'w_pracy'
+              AND EXISTS (SELECT 1 FROM item_status_history h
+                          WHERE h.item_id = p.id AND h.changed_at > b.deleted_at
+                            AND h.to_status IN ('sprawdzany', 'wydany'));
+            """, conn, tx))
+        {
+            cmd.Parameters.AddWithValue("b", batchId);
+            released = await cmd.ExecuteNonQueryAsync();
         }
 
         await using (var cmd = new NpgsqlCommand(
@@ -177,8 +201,14 @@ static class RecycleBin
                 links.Add((reader.GetGuid(0), reader.GetGuid(1), reader.IsDBNull(2) ? null : reader.GetDecimal(2), reader.GetInt32(3)));
         }
 
+        var loops = 0;
         foreach (var (parent, child, quantity, position) in links)
         {
+            if (await StructureEndpoints.WouldCloseLoopAsync(conn, tx, parent, child))
+            {
+                loops++;
+                continue;
+            }
             await using var cmd = new NpgsqlCommand(
                 """
                 INSERT INTO item_relations (parent_id, child_id, quantity, position)
@@ -202,15 +232,25 @@ static class RecycleBin
         }
 
         await tx.CommitAsync();
-        return true;
+        return (loops, released);
     }
 
     // Deletes the given items for good -- rows, cascades and files -- whether in the bin or not.
     // Returns how many items went.
     public static async Task<int> PurgeAsync(NpgsqlConnection conn, List<Guid> ids)
     {
+        await using var tx = await conn.BeginTransactionAsync();
+        var (deleted, files) = await DeleteRowsAsync(conn, tx, ids);
+        await tx.CommitAsync();
+        DeleteFiles(files);
+        return deleted;
+    }
+
+    // The rows only; the files go after the commit (DeleteFiles), when nothing can bring the rows back.
+    private static async Task<(int Deleted, List<string> Files)> DeleteRowsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, List<Guid> ids)
+    {
         if (ids.Count == 0)
-            return 0;
+            return (0, []);
 
         // A part's or assembly's CAD file (and its STEP/PDF/model previews) lives in
         // item_attachments, not items_all.file_path (that is only for Files), and client
@@ -232,7 +272,7 @@ static class RecycleBin
             FROM item_problem_attachments a
             JOIN item_problems p ON p.id = a.problem_id
             WHERE p.item_id = ANY(@ids);
-            """, conn))
+            """, conn, tx))
         {
             cmd.Parameters.AddWithValue("ids", ids.ToArray());
             await using var reader = await cmd.ExecuteReaderAsync();
@@ -241,36 +281,47 @@ static class RecycleBin
         }
 
         int deleted;
-        await using (var cmd = new NpgsqlCommand("DELETE FROM items_all WHERE id = ANY(@ids);", conn))
+        await using (var cmd = new NpgsqlCommand("DELETE FROM items_all WHERE id = ANY(@ids);", conn, tx))
         {
             cmd.Parameters.AddWithValue("ids", ids.ToArray());
             deleted = await cmd.ExecuteNonQueryAsync();
         }
+        return (deleted, filePaths);
+    }
 
-        foreach (var path in filePaths)
+    private static void DeleteFiles(List<string> paths)
+    {
+        foreach (var path in paths)
         {
             // An orphaned file in the storage is not worth failing the delete for.
             try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
-        return deleted;
     }
 
     // Deletes for good the items of the given deletions (null = every deletion in the bin).
+    //
+    // The deletions are locked before their items are read, as RestoreAsync locks the one it
+    // restores: whichever comes second waits, and then finds what the first one left. Reading the
+    // items first and deleting them afterwards used to delete an item restored in between.
     public static async Task<int> PurgeBatchesAsync(NpgsqlConnection conn, Guid[]? batchIds)
     {
-        var ids = new List<Guid>();
-        await using (var cmd = new NpgsqlCommand(
-            batchIds is null
-                ? "SELECT id FROM items_all WHERE deleted_batch IS NOT NULL;"
-                : "SELECT id FROM items_all WHERE deleted_batch = ANY(@b);", conn))
+        await using var tx = await conn.BeginTransactionAsync();
+        async Task<List<Guid>> IdsAsync(string sql, Guid[]? batches)
         {
-            if (batchIds is not null)
-                cmd.Parameters.AddWithValue("b", batchIds);
+            var found = new List<Guid>();
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
+            if (batches is not null)
+                cmd.Parameters.AddWithValue("b", batches);
             await using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
-                ids.Add(reader.GetGuid(0));
+                found.Add(reader.GetGuid(0));
+            return found;
         }
-        var deleted = await PurgeAsync(conn, ids);
+
+        var locked = await IdsAsync(
+            $"SELECT id FROM recycle_bin_batches {(batchIds is null ? "" : "WHERE id = ANY(@b)")} ORDER BY id FOR UPDATE;", batchIds);
+        var ids = await IdsAsync("SELECT id FROM items_all WHERE deleted_batch = ANY(@b);", locked.ToArray());
+        var (deleted, files) = await DeleteRowsAsync(conn, tx, ids);
 
         // A deletion whose items are all gone has nothing left to restore. Its row normally goes
         // with its root item (ON DELETE CASCADE); this covers one whose items were removed some
@@ -278,9 +329,14 @@ static class RecycleBin
         await using (var cmd = new NpgsqlCommand(
             """
             DELETE FROM recycle_bin_batches b
-            WHERE NOT EXISTS (SELECT 1 FROM items_all i WHERE i.deleted_batch = b.id);
-            """, conn))
+            WHERE b.id = ANY(@b) AND NOT EXISTS (SELECT 1 FROM items_all i WHERE i.deleted_batch = b.id);
+            """, conn, tx))
+        {
+            cmd.Parameters.AddWithValue("b", locked.ToArray());
             await cmd.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
+        DeleteFiles(files);
         return deleted;
     }
 

@@ -258,6 +258,7 @@ static class DocumentationEndpoints
 
         var zipPath = TempFiles.NewPath("pdm_docs", ".zip");
         var wroteAny = false;
+        var missing = new List<string>();
         try
         {
             await using (var zipFile = new FileStream(zipPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous))
@@ -282,8 +283,16 @@ static class DocumentationEndpoints
                     var extension = Path.GetExtension(attachmentFileName).TrimStart('.').ToLowerInvariant();
                     if (wantedExtensions is not null && !wantedExtensions.Contains(extension))
                         continue;
-                    if (!File.Exists(attachmentPath))
+                    // Opened before its entry is made: a file gone from the storage is listed
+                    // instead (below), not left in the archive as an empty one.
+                    FileStream fileStream;
+                    try { fileStream = File.OpenRead(attachmentPath); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        missing.Add(attachmentFileName);
                         continue;
+                    }
+                    await using var closeFile = fileStream;
 
                     // Everything on one level: the files the CAD add-ons upload already carry the
                     // record name ("13(Assem1).A.pdf"), and a folder per item made people dig.
@@ -292,8 +301,18 @@ static class DocumentationEndpoints
 
                     var entry = archive.CreateEntry(entryName, CompressionLevel.Fastest);
                     await using var entryStream = entry.Open();
-                    await using var fileStream = File.OpenRead(attachmentPath);
                     await fileStream.CopyToAsync(entryStream);
+                    wroteAny = true;
+                }
+
+                // Documentation goes out to a workshop or a client: an archive that lacks files must
+                // not look complete.
+                if (missing.Count > 0)
+                {
+                    var note = archive.CreateEntry(MakeUniqueEntryName("MISSING FILES.txt", usedEntryNames), CompressionLevel.Fastest);
+                    await using var writer = new StreamWriter(note.Open(), new System.Text.UTF8Encoding(true));
+                    await writer.WriteAsync("These attachments are in EasyPDM, but their files could not be read from the server's storage,\r\nso they are not in this archive:\r\n\r\n"
+                        + string.Concat(missing.Select(name => $"- {name}\r\n")));
                     wroteAny = true;
                 }
             }

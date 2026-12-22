@@ -42,7 +42,8 @@ static partial class ProjectLanguageEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
-            if (await NameTakenAsync(conn, name, exceptId: null))
+            await using var tx = await conn.BeginTransactionAsync();
+            if (await NameTakenAsync(conn, tx, name, exceptId: null))
                 return Conflict();
             // Pierwszy język na pustej liście od razu zostaje domyślnym (lista startuje z English,
             // więc to tylko zabezpieczenie dla bazy, w której domyślnego z jakiegoś powodu brak).
@@ -50,12 +51,13 @@ static partial class ProjectLanguageEndpoints
                 INSERT INTO project_languages (name, code, is_default)
                 VALUES (@name, @code, NOT EXISTS (SELECT 1 FROM project_languages WHERE is_default))
                 RETURNING id;
-                """, conn);
+                """, conn, tx);
             cmd.Parameters.AddWithValue("name", name);
             cmd.Parameters.AddWithValue("code", code);
             try
             {
                 var id = (int)(await cmd.ExecuteScalarAsync())!;
+                await tx.CommitAsync();
                 return Results.Created($"/api/project-languages/{id}", new { id });
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -75,16 +77,19 @@ static partial class ProjectLanguageEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
-            if (await NameTakenAsync(conn, name, exceptId: id))
+            await using var tx = await conn.BeginTransactionAsync();
+            if (await NameTakenAsync(conn, tx, name, exceptId: id))
                 return Conflict();
             await using var cmd = new NpgsqlCommand(
-                "UPDATE project_languages SET name = @name, code = @code WHERE id = @id;", conn);
+                "UPDATE project_languages SET name = @name, code = @code WHERE id = @id;", conn, tx);
             cmd.Parameters.AddWithValue("id", id);
             cmd.Parameters.AddWithValue("name", name);
             cmd.Parameters.AddWithValue("code", code);
             try
             {
-                return await cmd.ExecuteNonQueryAsync() == 0 ? Results.NotFound() : Results.Ok();
+                var changed = await cmd.ExecuteNonQueryAsync();
+                await tx.CommitAsync();
+                return changed == 0 ? Results.NotFound() : Results.Ok();
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
             {
@@ -202,11 +207,13 @@ static partial class ProjectLanguageEndpoints
 
     // "Polski" and "POLSKI" are one language. The unique index on lower(name) says so only where
     // the database's locale knows the letters: under the C locale lower('JĘZYK') is 'jĘzyk', and
-    // Ę would slip through. Compared here as well, whatever the database was created with; the
-    // index stays for two saves at the same moment.
-    private static async Task<bool> NameTakenAsync(NpgsqlConnection conn, string name, int? exceptId)
+    // Ę would slip through. Compared here as well, whatever the database was created with.
+    // The lock makes two saves at the same moment take turns, until the transaction ends.
+    private static async Task<bool> NameTakenAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string name, int? exceptId)
     {
-        await using var cmd = new NpgsqlCommand("SELECT id, name FROM project_languages;", conn);
+        await using (var lockCmd = new NpgsqlCommand("LOCK TABLE project_languages IN SHARE ROW EXCLUSIVE MODE;", conn, tx))
+            await lockCmd.ExecuteNonQueryAsync();
+        await using var cmd = new NpgsqlCommand("SELECT id, name FROM project_languages;", conn, tx);
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
             if (reader.GetInt32(0) != exceptId && string.Equals(reader.GetString(1), name, StringComparison.OrdinalIgnoreCase))

@@ -20,6 +20,7 @@ function RecycleBinSettingsView() {
   const [bin, setBin] = useState<RecycleBin | null>(null)
   const [daysDraft, setDaysDraft] = useState("")
   const [error, setError] = useState("")
+  const [notice, setNotice] = useState("")
   const [busyId, setBusyId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<RecycleBinEntry | null>(null)
   const [emptying, setEmptying] = useState(false)
@@ -57,9 +58,18 @@ function RecycleBinSettingsView() {
 
   async function restore(entry: RecycleBinEntry) {
     setError("")
+    setNotice("")
     setBusyId(entry.id)
     try {
-      await api.restoreRecycleBinEntry(entry.id)
+      const { linksLeftOut, releasedLinksLeftOut } = await api.restoreRecycleBinEntry(entry.id)
+      setNotice(
+        [
+          linksLeftOut > 0 && t("recycleBin.linksLeftOut", { name: entry.label, count: linksLeftOut }),
+          releasedLinksLeftOut > 0 && t("recycleBin.releasedLinksLeftOut", { name: entry.label, count: releasedLinksLeftOut }),
+        ]
+          .filter(Boolean)
+          .join(" ")
+      )
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -169,6 +179,7 @@ function RecycleBinSettingsView() {
           </div>
         )}
         <FormError>{error}</FormError>
+        {notice && <p role="status" className="text-sm">{notice}</p>}
       </div>
 
       {deleting && (

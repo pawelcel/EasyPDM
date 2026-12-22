@@ -490,6 +490,18 @@ static class ItemEndpoints
 
                 if (relation is not null)
                 {
+                    // The copy is a new line in the parent's BOM, so the parent has to allow it as
+                    // it does for any other (POST .../children): a released assembly was changed
+                    // this way without a new revision.
+                    if (await GetItemTypeAndStatus(connectionString, body.ParentId.Value) is not { } parentInfo)
+                        return Results.NotFound("The parent item does not exist.");
+                    if (!await HasProjectAccessAsync(conn, ctx, parentInfo.ProjectId))
+                        return ProjectAccessForbidden();
+                    if (!CanEditOwnerLocked(currentUser.Id, parentInfo.OwnerId, parentInfo.OwnerLocked))
+                        return OwnerLockedForbidden();
+                    if (IsLocked(parentInfo.ItemType, parentInfo.Status))
+                        return StructureEndpoints.StructureLocked();
+
                     await using (var shiftCmd = new NpgsqlCommand(
                         "UPDATE item_relations SET position = position + 1 WHERE parent_id = @parentId AND position > @position;", conn, tx))
                     {
@@ -521,7 +533,7 @@ static class ItemEndpoints
 
             if (body?.InsertAfterOriginal is true)
             {
-                Guid projectId;
+                Guid? projectId;   // null: an item in no project, among the others that are in none
                 int sourceRootPosition;
                 await using (var infoCmd = new NpgsqlCommand(
                     "SELECT project_id, root_position FROM items WHERE id = @id;", conn, tx))
@@ -529,14 +541,14 @@ static class ItemEndpoints
                     infoCmd.Parameters.AddWithValue("id", id);
                     await using var reader = await infoCmd.ExecuteReaderAsync();
                     await reader.ReadAsync();
-                    projectId = reader.GetGuid(0);
+                    projectId = reader.IsDBNull(0) ? null : reader.GetGuid(0);
                     sourceRootPosition = reader.GetInt32(1);
                 }
 
                 await using (var shiftCmd = new NpgsqlCommand(
-                    "UPDATE items SET root_position = root_position + 1 WHERE project_id = @projectId AND root_position > @rootPosition;", conn, tx))
+                    "UPDATE items SET root_position = root_position + 1 WHERE project_id IS NOT DISTINCT FROM @projectId AND root_position > @rootPosition;", conn, tx))
                 {
-                    shiftCmd.Parameters.AddWithValue("projectId", projectId);
+                    shiftCmd.Parameters.Add(new NpgsqlParameter("projectId", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)projectId ?? DBNull.Value });
                     shiftCmd.Parameters.AddWithValue("rootPosition", sourceRootPosition);
                     await shiftCmd.ExecuteNonQueryAsync();
                 }
@@ -626,7 +638,12 @@ static class ItemEndpoints
                                                -- kluczy i zwracały prawie każdy element.
                                                OR EXISTS (SELECT 1 FROM jsonb_path_query(COALESCE(i.properties, '{}'::jsonb), 'strict $.**') v
                                                           WHERE jsonb_typeof(v) = 'string' AND v #>> '{}' ILIKE '%' || @search || '%')
-                                               OR (COALESCE(i.item_number_prefix, '') || i.item_number::text) ILIKE '%' || @search || '%')
+                                               OR (COALESCE(i.item_number_prefix, '') || i.item_number::text) ILIKE '%' || @search || '%'
+                                               -- And the number as it is shown, with the zeros frozen on the
+                                               -- item (ItemNumbering.Label): C000014, not only C14.
+                                               OR (COALESCE(i.item_number_prefix, '') || lpad(i.item_number::text,
+                                                      GREATEST(COALESCE(i.item_number_digits, 0), length(i.item_number::text)), '0'))
+                                                  ILIKE '%' || @search || '%')
                   AND (cardinality(@tags) = 0 OR (
                         SELECT count(DISTINCT t.name) FROM item_tags it
                         JOIN tags t ON t.id = it.tag_id

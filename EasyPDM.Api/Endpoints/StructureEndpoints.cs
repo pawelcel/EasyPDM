@@ -16,6 +16,32 @@ static class StructureEndpoints
     internal static IResult StructureLocked() => Results.BadRequest(
         "The structure of this assembly can only be changed while it is In progress — set it back to In progress first.");
 
+    // Taken by everything that adds structure links, so that two of them cannot each pass the loop
+    // check before the other has written its link. Held until the transaction ends.
+    internal static async Task LockStructureAsync(NpgsqlConnection conn, NpgsqlTransaction tx)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@key);", conn, tx);
+        cmd.Parameters.AddWithValue("key", StructureLockKey);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // Whether putting `child` under `parent` would close a loop: the parent is the child itself or
+    // already somewhere below it.
+    internal static async Task<bool> WouldCloseLoopAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid parent, Guid child)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            WITH RECURSIVE below AS (
+                SELECT @child::uuid AS id
+                UNION
+                SELECT ir.child_id FROM item_relations ir JOIN below b ON ir.parent_id = b.id
+            )
+            SELECT 1 FROM below WHERE id = @parent;
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("child", child);
+        cmd.Parameters.AddWithValue("parent", parent);
+        return await cmd.ExecuteScalarAsync() is not null;
+    }
+
     public static void MapStructureEndpoints(this WebApplication app, string connectionString)
     {
         // GET /api/items/{id}/children — bezpośrednie dzieci (item_relations, depth=1) tego
@@ -278,33 +304,14 @@ static class StructureEndpoints
 
             // Zapobiega cyklowi: odrzuć, jeśli parentId jest już potomkiem childId
             // (czyli dodanie tej krawędzi zamknęłoby pętlę w strukturze).
-            const string cycleCheckSql = """
-                WITH RECURSIVE descendants AS (
-                    SELECT child_id FROM item_relations WHERE parent_id = @childId
-                    UNION
-                    SELECT ir.child_id FROM item_relations ir
-                    JOIN descendants d ON ir.parent_id = d.child_id
-                )
-                SELECT 1 FROM descendants WHERE child_id = @parentId;
-                """;
             // Sprawdzenie cyklu, dopięcie i przejęcie projektu w jednej transakcji, pod blokadą
             // wspólną dla wszystkich dopięć. Bez niej dwa równoległe żądania (A pod B i B pod A)
             // przechodziły sprawdzenie, zanim któreś zapisało krawędź, i razem tworzyły cykl,
             // na którym zapętlały się zapytania rekurencyjne po strukturze.
             await using var tx = await conn.BeginTransactionAsync();
-            await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@key);", conn, tx))
-            {
-                lockCmd.Parameters.AddWithValue("key", StructureLockKey);
-                await lockCmd.ExecuteNonQueryAsync();
-            }
-
-            await using (var cycleCmd = new NpgsqlCommand(cycleCheckSql, conn, tx))
-            {
-                cycleCmd.Parameters.AddWithValue("childId", body.ChildId);
-                cycleCmd.Parameters.AddWithValue("parentId", parentId);
-                if (await cycleCmd.ExecuteScalarAsync() is not null)
-                    return Results.BadRequest("Cannot add — it would create a cycle in the structure.");
-            }
+            await LockStructureAsync(conn, tx);
+            if (await WouldCloseLoopAsync(conn, tx, parentId, body.ChildId))
+                return Results.BadRequest("Cannot add — it would create a cycle in the structure.");
 
             // Nowa relacja trafia na koniec BOM-u rodzica (position = max + 1); przy aktualizacji
             // samej ilości (ON CONFLICT) pozycja zostaje bez zmian — nie miesza kolejności BOM-u.

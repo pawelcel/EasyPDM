@@ -109,6 +109,36 @@ function currentRunId(): string | null {
   }
 }
 
+// Which tab this is, for the server to give each request to one tab only: a duplicated tab carries
+// the run id over (sessionStorage is copied), and both would show the same form.
+//
+// A reload has to keep the id, or a tab reloaded with the form open could not take its request
+// again; a duplicate must not. Leaving the page puts the id away for the next load to pick up, and
+// a tab being duplicated has not left: its copy finds nothing put away and gets an id of its own.
+const TAB_ID_KEY = "pdm_cad_tab_id"
+
+const tabId = (() => {
+  const fresh = Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join("")
+  try {
+    const kept = sessionStorage.getItem(TAB_ID_KEY)
+    sessionStorage.removeItem(TAB_ID_KEY)
+    window.addEventListener("pagehide", () => {
+      try {
+        sessionStorage.setItem(TAB_ID_KEY, tabId)
+      } catch {
+        // Without it the reloaded tab is simply a new one.
+      }
+    })
+    // Back from the browser's page cache: in use again, so not there to be copied.
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) sessionStorage.removeItem(TAB_ID_KEY)
+    })
+    return kept ?? fresh
+  } catch {
+    return fresh
+  }
+})()
+
 let current: PendingTicket = readFromUrl()
 const listeners = new Set<() => void>()
 
@@ -144,9 +174,13 @@ function acceptPendingCreateTicket(next: NonNullable<PendingTicket>): boolean {
   return true
 }
 
+function hasPendingCreateTicket(): boolean {
+  return current !== null
+}
+
 function usePendingCreateTicket(): PendingTicket {
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
-export { acceptPendingCreateTicket, clearPendingCreateTicket, currentRunId, usePendingCreateTicket }
+export { acceptPendingCreateTicket, clearPendingCreateTicket, currentRunId, hasPendingCreateTicket, tabId, usePendingCreateTicket }
 export type { PendingTicket }

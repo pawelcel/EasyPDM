@@ -322,7 +322,7 @@ export const api = {
   getRecycleBin: () => fetch(`${BASE}/recycle-bin`).then((r) => handleResponse<RecycleBin>(r)),
 
   restoreRecycleBinEntry: (entryId: string) =>
-    fetch(`${BASE}/recycle-bin/${entryId}/restore`, { method: "POST" }).then((r) => handleResponse<void>(r)),
+    fetch(`${BASE}/recycle-bin/${entryId}/restore`, { method: "POST" }).then((r) => handleResponse<{ linksLeftOut: number; releasedLinksLeftOut: number }>(r)),
 
   deleteRecycleBinEntry: (entryId: string) =>
     fetch(`${BASE}/recycle-bin/${entryId}`, { method: "DELETE" }).then((r) => handleResponse<{ deletedCount: number }>(r)),
@@ -1325,11 +1325,11 @@ export const api = {
   getCadRequest: () =>
     fetch(`${BASE}/cad-requests`).then((r) => handleResponse<{ request: CadRequest | null }>(r)),
 
-  takeCadRequest: (ticket: string) =>
+  takeCadRequest: (ticket: string, tab: string) =>
     fetch(`${BASE}/cad-requests/take`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ticket }),
+      body: JSON.stringify({ ticket, tab }),
     }).then((r) => handleResponse<{ matched: boolean }>(r)),
 
   clearCadRequest: (ticket: string) =>

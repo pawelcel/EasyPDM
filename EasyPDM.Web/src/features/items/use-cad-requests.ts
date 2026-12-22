@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react"
 
 import { api } from "@/api/client"
 import { showCadFormNotice } from "@/features/items/cad-form-notice"
-import { acceptPendingCreateTicket, currentRunId } from "@/features/items/pending-create-ticket"
+import { acceptPendingCreateTicket, currentRunId, hasPendingCreateTicket, tabId } from "@/features/items/pending-create-ticket"
 import { useLanguage } from "@/i18n/use-language"
 
 // Podejmowanie próśb, które makro CAD zostawia na serwerze zamiast otwierać nową kartę.
@@ -50,13 +50,17 @@ export function useCadRequests() {
         const mine = currentRunId()
         if (!mine || request.runId !== mine) return
 
+        // Inny formularz jest otwarty: nie potwierdzamy, bo makro uznałoby prośbę za podjętą i
+        // czekało na formularz, którego nikt nie widzi. Bez potwierdzenia otworzy własną kartę.
+        if (hasPendingCreateTicket()) return
+
         handled.current.add(request.ticket)
         // Najpierw bierzemy na siebie, potem pokazujemy. Odwrotna kolejność znaczyłaby, że
         // przy nieudanym "take" użytkownik widzi formularz, a makro i tak otwiera kartę —
         // czyli dwa formularze na jeden komponent.
         let taken: { matched: boolean }
         try {
-          taken = await api.takeCadRequest(request.ticket)
+          taken = await api.takeCadRequest(request.ticket, tabId)
         } catch {
           // Nie doszło do serwera: następne odpytanie spróbuje jeszcze raz.
           handled.current.delete(request.ticket)
@@ -64,7 +68,7 @@ export function useCadRequests() {
         }
         if (cancelled) return
         // Serwer nie ma już tej prośby (makro zgłosiło następną albo przestało czekać i samo
-        // otworzyło kartę): formularz dotyczyłby nie tego komponentu albo byłby drugi.
+        // otworzyło kartę) albo podjęła ją inna karta: formularz dotyczyłby nie tego komponentu albo byłby drugi.
         if (!taken.matched) return
 
         const accepted = acceptPendingCreateTicket({

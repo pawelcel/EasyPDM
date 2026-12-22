@@ -123,6 +123,13 @@ function ItemList({
   // zamiast tego, na który użytkownik faktycznie czeka.
   const selectChildRequestId = useRef(0)
 
+  // Choosing something else also calls off an answer still on its way: it would otherwise arrive
+  // later and take the panel over from what was chosen since.
+  function leaveExternalItem() {
+    selectChildRequestId.current++
+    setExternalItem(null)
+  }
+
   async function handleSelectChild(childId: string) {
     setSelection(null)
     const requestId = ++selectChildRequestId.current
@@ -146,13 +153,11 @@ function ItemList({
   // elemencie pokazanym przez "Przejdź" nie byłyby widoczne w panelu, dopóki ktoś nie
   // zaznaczyłby czegoś innego i nie wrócił.
   async function refetchItemsAndExternal() {
+    const requestId = selectChildRequestId.current
     await onItemsRefetch()
-    if (externalItem) {
-      try {
-        setExternalItem(await api.getItem(externalItem.id))
-      } catch {
-        setExternalItem(null)
-      }
+    if (externalItem && selectChildRequestId.current === requestId) {
+      const fresh = await api.getItem(externalItem.id).catch(() => null)
+      if (selectChildRequestId.current === requestId) setExternalItem(fresh)
     }
   }
 
@@ -224,7 +229,7 @@ function ItemList({
       await api.deleteItem(confirmingDeleteId)
       setConfirmingDeleteId(null)
       setSelection(null)
-      setExternalItem(null)
+      leaveExternalItem()
       await onItemsRefetch()
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : t("item.deleteFailed"))
@@ -239,7 +244,7 @@ function ItemList({
     try {
       const { id: newItemId } = await api.duplicateItem(selectedItem.id)
       await refetchItemsAndExternal()
-      setExternalItem(null)
+      leaveExternalItem()
       setSelection({ kind: "item", id: newItemId })
     } catch (err) {
       setItemActionError(err instanceof Error ? err.message : t("item.duplicateFailed"))
@@ -493,7 +498,7 @@ function ItemList({
                 project={project}
                 selected={!externalItem && selection?.kind === "project" && selection.id === project.id}
                 onSelect={() => {
-                  setExternalItem(null)
+                  leaveExternalItem()
                   setSelection({ kind: "project", id: project.id })
                 }}
               />
@@ -505,7 +510,7 @@ function ItemList({
                 projectName={projects.find((p) => p.id === item.projectId)?.name}
                 selected={!externalItem && selection?.kind === "item" && selection.id === item.id}
                 onSelect={() => {
-                  setExternalItem(null)
+                  leaveExternalItem()
                   setSelection({ kind: "item", id: item.id })
                 }}
               />

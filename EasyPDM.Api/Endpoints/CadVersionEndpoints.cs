@@ -32,13 +32,13 @@ static partial class CadVersionEndpoints
     public static string? CleanContentVersion(string? role, string? value) =>
         role == "cad" && value is not null && ContentVersionPattern().IsMatch(value) ? value : null;
 
-    public static async Task RecordAsync(NpgsqlConnection conn, Guid itemId, Guid attachmentId, string fileName,
+    public static async Task RecordAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, Guid attachmentId, string fileName,
         string? contentVersion, string hash, int? revisionNumber, Guid userId)
     {
         await using var cmd = new NpgsqlCommand("""
             INSERT INTO item_cad_versions (item_id, attachment_id, file_name, content_version, file_hash, revision_number, uploaded_by)
             VALUES (@itemId, @attachmentId, @fileName, @contentVersion, @hash, @revisionNumber, @userId);
-            """, conn);
+            """, conn, tx);
         cmd.Parameters.AddWithValue("itemId", itemId);
         cmd.Parameters.AddWithValue("attachmentId", attachmentId);
         cmd.Parameters.AddWithValue("fileName", fileName);
@@ -53,7 +53,7 @@ static partial class CadVersionEndpoints
     public sealed record CheckRequest(List<LocalCopy>? Components);
 
     private sealed record Version(string FileName, string? ContentVersion, string? FileHash, int? RevisionNumber,
-        DateTime UploadedAt, string? UploadedBy);
+        DateTime UploadedAt, string? UploadedBy, bool StillThere);
 
     public static void MapCadVersionEndpoints(this WebApplication app, string connectionString)
     {
@@ -87,12 +87,14 @@ static partial class CadVersionEndpoints
                         reader.IsDBNull(4) ? null : reader.GetString(4));
             }
 
-            // Every known version, newest first; the first per item is the current file.
+            // Every known version, newest first; the first per item whose attachment is still there is
+            // the current file. A version outlives its attachment so that a copy of it is recognised.
             var versions = new Dictionary<Guid, List<Version>>();
             await using (var cmd = new NpgsqlCommand($"""
                 SELECT v.item_id, v.file_name, v.content_version, v.file_hash, v.revision_number, v.uploaded_at,
-                       {UserNames.FullNameSql("u")}
+                       {UserNames.FullNameSql("u")}, a.id IS NOT NULL
                 FROM item_cad_versions v LEFT JOIN users u ON u.id = v.uploaded_by
+                LEFT JOIN item_attachments a ON a.id = v.attachment_id
                 WHERE v.item_id = ANY(@ids)
                 ORDER BY v.uploaded_at DESC, v.id;
                 """, conn))
@@ -110,7 +112,8 @@ static partial class CadVersionEndpoints
                         reader.IsDBNull(3) ? null : reader.GetString(3),
                         reader.IsDBNull(4) ? null : reader.GetInt32(4),
                         reader.GetDateTime(5),
-                        reader.IsDBNull(6) ? null : reader.GetString(6)));
+                        reader.IsDBNull(6) ? null : reader.GetString(6),
+                        reader.GetBoolean(7)));
                 }
             }
 
@@ -119,7 +122,7 @@ static partial class CadVersionEndpoints
                 if (!items.TryGetValue(c.ItemId, out var item))
                     return (object)new { itemId = c.ItemId, found = false };
                 var known = versions.GetValueOrDefault(c.ItemId) ?? [];
-                var current = known.FirstOrDefault();
+                var current = known.FirstOrDefault(v => v.StillThere);
                 var (local, matched) = Classify(c, known);
                 return new
                 {
@@ -139,13 +142,15 @@ static partial class CadVersionEndpoints
         });
     }
 
-    // "current" when the copy matches the newest file, "older" when it matches an earlier one,
-    // "unknown" when it matches none, "none" when the item has no CAD file at all. The stamp
+    // "current" when the copy matches the item's file, "older" when it matches an earlier one,
+    // "unknown" when it matches none -- or only a newer one that was deleted since, which the
+    // server no longer has -- "none" when the item has no CAD file (left). The stamp
     // decides when the client sent one; the hash only for copies without a stamp, so a stamped
     // file re-saved by the CAD program is not taken for a changed one.
     private static (string Local, Version? Matched) Classify(LocalCopy copy, List<Version> known)
     {
-        if (known.Count == 0)
+        var currentIndex = known.FindIndex(v => v.StillThere);
+        if (currentIndex < 0)
             return ("none", null);
         Func<Version, bool>? same = null;
         if (!string.IsNullOrEmpty(copy.ContentVersion))
@@ -154,13 +159,10 @@ static partial class CadVersionEndpoints
             same = v => string.Equals(v.FileHash, copy.FileHash, StringComparison.OrdinalIgnoreCase);
         if (same is null)
             return ("unknown", null);
+        if (same(known[currentIndex]))
+            return ("current", known[currentIndex]);
         var index = known.FindIndex(v => same(v));
-        return index switch
-        {
-            < 0 => ("unknown", null),
-            0 => ("current", known[0]),
-            _ => ("older", known[index]),
-        };
+        return index > currentIndex ? ("older", known[index]) : ("unknown", null);
     }
 
     private static object Describe(Version v) => new
