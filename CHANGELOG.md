@@ -4,6 +4,12 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.23]
+
+**In short:** a file storage on a network disk that gets disconnected no longer loses uploads, and people translating the same item no longer undo each other's changes. Updating is recommended above all when the files are on a NAS or another network disk.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. When the storage is on a network disk, have it connected at the first start. The database is brought up to date by itself then, which can take a little longer when it holds very many items. This version does not need new CAD add-ons.
+
 ### Fixed
 - **A file storage on a network disk that gets disconnected.** The empty folder left in its place was taken for the storage: uploads were confirmed and saved on the server's own disk, and neither the new nor the previous file could be downloaded once the network disk was back. The storage is now marked with a small file (`.easypdm-storage`), and while the server does not see it, uploads and downloads answer that the storage is not available and nothing is saved. It goes on by itself when the disk is back. Settings → File storage says so too.
 - **Backups while the storage is disconnected.** No backup is made then, and an automatic one is reported as failed and tried again. Before, a backup without any files was saved like the others, and could push out the last complete one.
