@@ -310,6 +310,8 @@ static class StructureEndpoints
             // na którym zapętlały się zapytania rekurencyjne po strukturze.
             await using var tx = await conn.BeginTransactionAsync();
             await LockStructureAsync(conn, tx);
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, parentId, user.Id, StructureLocked)).Refused is { } refused)
+                return refused;
             if (await WouldCloseLoopAsync(conn, tx, parentId, body.ChildId))
                 return Results.BadRequest("Cannot add — it would create a cycle in the structure.");
 
@@ -391,13 +393,17 @@ static class StructureEndpoints
             // próbujące nadać ten sam numer dwóm różnym podelementom kończą się dla DRUGIEGO
             // z nich naruszeniem ograniczenia (23505) zamiast cichej kolizji L.p. w bazie.
             const string sql = "UPDATE item_relations SET position = @position WHERE parent_id = @parentId AND child_id = @childId;";
-            await using var cmd = new NpgsqlCommand(sql, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, parentId, user.Id, StructureLocked)).Refused is { } refused)
+                return refused;
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("parentId", parentId);
             cmd.Parameters.AddWithValue("childId", childId);
             cmd.Parameters.AddWithValue("position", body.Position);
             try
             {
                 var affected = await cmd.ExecuteNonQueryAsync();
+                await tx.CommitAsync();   // the unique constraint is checked here (deferred)
                 return affected == 0 ? Results.NotFound() : Results.Ok();
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -428,6 +434,8 @@ static class StructureEndpoints
                 return StructureLocked();
 
             await using var tx = await conn.BeginTransactionAsync();
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, parentId, user.Id, StructureLocked)).Refused is { } refused)
+                return refused;
 
             var existingIds = new List<Guid>();
             await using (var selectCmd = new NpgsqlCommand(
@@ -480,10 +488,14 @@ static class StructureEndpoints
                 return StructureLocked();
 
             const string sql = "DELETE FROM item_relations WHERE parent_id = @parentId AND child_id = @childId;";
-            await using var cmd = new NpgsqlCommand(sql, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, parentId, user.Id, StructureLocked)).Refused is { } refused)
+                return refused;
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("parentId", parentId);
             cmd.Parameters.AddWithValue("childId", childId);
             await cmd.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
 
             return Results.Ok();
         });

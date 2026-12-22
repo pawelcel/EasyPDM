@@ -105,7 +105,7 @@ static class TagEndpoints
                 return ItemEndpoints.ProjectAccessForbidden();
 
             if (ItemEndpoints.IsLocked(info.Value.ItemType, info.Value.Status))
-                return Results.BadRequest("Tags can only be changed while the item is In progress.");
+                return NotInProgress();
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             if (!ItemEndpoints.CanEditOwnerLocked(user.Id, info.Value.OwnerId, info.Value.OwnerLocked))
                 return ItemEndpoints.OwnerLockedForbidden();
@@ -115,7 +115,10 @@ static class TagEndpoints
                 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
                 RETURNING id;
                 """;
-            await using var cmd = new NpgsqlCommand(sql, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, id, user.Id, NotInProgress)).Refused is { } refused)
+                return refused;
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("name", name);
             var tagId = (int)(await cmd.ExecuteScalarAsync())!;
 
@@ -129,12 +132,13 @@ static class TagEndpoints
                 INSERT INTO item_change_history (item_id, change, new_value, user_id)
                 SELECT item_id, 'tag_added', @name, @userId FROM linked;
                 """;
-            await using var linkCmd = new NpgsqlCommand(linkSql, conn);
+            await using var linkCmd = new NpgsqlCommand(linkSql, conn, tx);
             linkCmd.Parameters.AddWithValue("itemId", id);
             linkCmd.Parameters.AddWithValue("tagId", tagId);
             linkCmd.Parameters.AddWithValue("name", name);
             linkCmd.Parameters.AddWithValue("userId", user.Id);
             await linkCmd.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
 
             return Results.Ok();
         });
@@ -155,7 +159,7 @@ static class TagEndpoints
                 return ItemEndpoints.ProjectAccessForbidden();
 
             if (ItemEndpoints.IsLocked(info.Value.ItemType, info.Value.Status))
-                return Results.BadRequest("Tags can only be changed while the item is In progress.");
+                return NotInProgress();
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             if (!ItemEndpoints.CanEditOwnerLocked(user.Id, info.Value.OwnerId, info.Value.OwnerLocked))
                 return ItemEndpoints.OwnerLockedForbidden();
@@ -170,15 +174,21 @@ static class TagEndpoints
                 INSERT INTO item_change_history (item_id, change, old_value, user_id)
                 SELECT item_id, 'tag_removed', @tagName, @userId FROM removed;
                 """;
-            await using var cmd = new NpgsqlCommand(sql, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, id, user.Id, NotInProgress)).Refused is { } refused)
+                return refused;
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("itemId", id);
             cmd.Parameters.AddWithValue("tagName", DecodeTagName(tagName));
             cmd.Parameters.AddWithValue("userId", user.Id);
             await cmd.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
 
             return Results.Ok();
         });
     }
+
+    private static IResult NotInProgress() => Results.BadRequest("Tags can only be changed while the item is In progress.");
 
     // Routing zostawia ukośnik w wartości ścieżki zakodowany ("a%2Fb"), więc tag z "/" w nazwie
     // nie trafiał w żaden wiersz: usunięcie z całej bazy kończyło się 404, a zdjęcie z elementu

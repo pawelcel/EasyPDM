@@ -241,7 +241,8 @@ static class SettingsEndpoints
             var zipPath = TempFiles.NewPath("pdm_backup_download", ".zip");
             try
             {
-                await CreateBackupZipAsync(connectionString, storage, zipPath);
+                if (await CreateBackupZipAsync(connectionString, storage, zipPath) is { Count: > 0 } missing)
+                    app.Logger.LogWarning("Backup: {Count} file(s) named by the database are not in the storage; they are listed in {Entry} in the backup.", missing.Count, MissingFilesEntry);
             }
             catch (BackupFailedException ex)
             {
@@ -447,17 +448,15 @@ static class SettingsEndpoints
                         filesReplaced = false,
                         pathsRewritten = 0,
                         filesMissing = 0,
+                        filesKept = 0,
                     });
                 }
 
-                var filesRestored = 0;
+                // The files of the backup go over the ones here. Nothing is deleted yet: a file the
+                // backup lacks may still be needed (below).
                 var storageBackupDir = Path.Combine(extractDir, "storage");
-                if (Directory.Exists(storageBackupDir))
-                {
-                    EmptyDirectory(storage.Path);
-                    Directory.CreateDirectory(storage.Path);
-                    filesRestored = CopyDirectoryRecursive(storageBackupDir, storage.Path);
-                }
+                Directory.CreateDirectory(storage.Path);
+                var filesRestored = Directory.Exists(storageBackupDir) ? CopyDirectoryRecursive(storageBackupDir, storage.Path) : 0;
 
                 // Kopia mogła powstać w starszej wersji programu. Migracje wykonuje się przy starcie,
                 // więc bez tego baza zostawała ze starym schematem aż do restartu i program sypał
@@ -478,7 +477,7 @@ static class SettingsEndpoints
                 // 404. Po migracjach, bo dopiero wtedy istnieją wszystkie tabele ze ścieżkami.
                 var rootEntryPath = Path.Combine(extractDir, StorageRootEntry);
                 var oldRoot = File.Exists(rootEntryPath) ? (await File.ReadAllTextAsync(rootEntryPath)).Trim() : null;
-                int pathsRewritten, filesMissing;
+                int pathsRewritten, filesMissing, filesKept;
                 await using (var pathConn = new NpgsqlConnection(connectionString))
                 {
                     await pathConn.OpenAsync();
@@ -487,15 +486,14 @@ static class SettingsEndpoints
                         pathConn, pathTx, string.IsNullOrEmpty(oldRoot) ? null : oldRoot, storage.Path, File.Exists);
                     await pathTx.CommitAsync();
 
-                    // A backup with no files. If the restored database names none either, the storage
-                    // was empty then, and what is in it now belongs to nothing. If it does name some,
-                    // they were out of reach when the backup was made (a disk not mounted), and the
-                    // ones here may well be them: they stay.
-                    if (!Directory.Exists(storageBackupDir) && !await StoragePaths.AnyAsync(pathConn))
-                        EmptyDirectory(storage.Path);
+                    // What the restored database does not name is from after the backup and goes. A file
+                    // it does name stays even when the backup lacks it: it was out of reach when the
+                    // backup was made (a disk not mounted, a file held open), and this may be its only
+                    // copy. Emptying the storage first used to delete it, and said nothing.
+                    filesKept = DeleteFilesNobodyNames(storage.Path, storageBackupDir, await StoragePaths.AllAsync(pathConn));
                 }
 
-                return Results.Ok(new { success = process.ExitCode == 0, warnings = stderr, filesRestored, filesReplaced = true, pathsRewritten, filesMissing });
+                return Results.Ok(new { success = process.ExitCode == 0, warnings = stderr, filesRestored, filesReplaced = true, pathsRewritten, filesMissing, filesKept });
             }
             finally
             {
@@ -797,7 +795,10 @@ static class SettingsEndpoints
     // ScheduledBackupService (kopia automatyczna wg harmonogramu, zapisywana na dysku).
     // Zapisuje kopię (pg_dump + magazyn plików) jako ZIP pod zipPath. Do pliku, nie do pamięci:
     // magazyn plików potrafi ważyć gigabajty.
-    internal static async Task CreateBackupZipAsync(string connectionString, StorageSettings storage, string zipPath)
+    // Returns the files the database names that were not in the storage. The backup is made
+    // without them -- a file lost long ago must not stop every backup since -- and lists them in
+    // MissingFilesEntry; whoever asked for it says so.
+    internal static async Task<List<string>> CreateBackupZipAsync(string connectionString, StorageSettings storage, string zipPath)
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"pdm_backup_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
@@ -840,6 +841,7 @@ static class SettingsEndpoints
 
             using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
             {
+                var taken = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                 zip.CreateEntryFromFile(dumpPath, "database.dump");
                 // Katalog magazynu w chwili kopii — ścieżki plików w bazie są bezwzględne, więc
                 // przywrócenie na serwerze z innym katalogiem magazynu musi wiedzieć, jaki
@@ -853,10 +855,21 @@ static class SettingsEndpoints
                     {
                         var relative = Path.GetRelativePath(storage.Path, file).Replace('\\', '/');
                         zip.CreateEntryFromFile(file, $"storage/{relative}");
+                        taken.Add(Path.GetFullPath(file));
                     }
                 }
-            }
 
+                await using var conn = new NpgsqlConnection(connectionString);
+                await conn.OpenAsync();
+                var missing = (await StoragePaths.AllAsync(conn)).Where(path => !taken.Contains(Path.GetFullPath(path)) && !File.Exists(path)).ToList();
+                if (missing.Count > 0)
+                {
+                    await using var list = new StreamWriter(zip.CreateEntry(MissingFilesEntry).Open());
+                    await list.WriteAsync("Files the database names that were not in the storage when this backup was made:\n"
+                        + string.Join("\n", missing) + "\n");
+                }
+                return missing;
+            }
         }
         finally
         {
@@ -884,15 +897,26 @@ static class SettingsEndpoints
             RetentionCount: reader.GetInt32(7));
     }
 
-    private static void EmptyDirectory(string dir)
+    // Deletes from `root` every file that is neither in the backup nor named by the database, and
+    // the directories left empty. Returns how many were kept for the database alone.
+    private static int DeleteFilesNobodyNames(string root, string backupDir, IEnumerable<string> named)
     {
-        if (!Directory.Exists(dir))
-            return;
-        foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
+        var names = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var wanted = named.Select(Path.GetFullPath).ToHashSet(names);
+        var kept = 0;
+        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).ToList())
         {
-            if (Directory.Exists(entry)) Directory.Delete(entry, recursive: true);
-            else File.Delete(entry);
+            if (File.Exists(Path.Combine(backupDir, Path.GetRelativePath(root, file))))
+                continue;
+            if (wanted.Contains(Path.GetFullPath(file)))
+                kept++;
+            else
+                File.Delete(file);
         }
+        foreach (var dir in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).ToList())
+            if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                Directory.Delete(dir);
+        return kept;
     }
 
     private static int CopyDirectoryRecursive(string sourceDir, string destDir)
@@ -922,6 +946,7 @@ static class SettingsEndpoints
     }
 
     private const string StorageRootEntry = "storage-root.txt";
+    internal const string MissingFilesEntry = "missing-files.txt";
 
     private static IResult Forbidden() => Results.Text("Administrator rights required.", statusCode: StatusCodes.Status403Forbidden);
 }

@@ -336,6 +336,12 @@ turns the history and the item's problems into rows, in the browser. It takes a 
 the status change that starts it (released or cancelled → in progress), because the history has a
 `revision` entry only when a comment was given, and counts back from the item's current revision.
 
+**What was approved stays as approved.** Every endpoint that changes an item or its BOM checks
+the status first, for a quick answer, and again in its transaction with the item's row held
+(`ItemEndpoints.LockForEditAsync`, `FOR NO KEY UPDATE`); `PATCH /status` holds the same row before
+it looks at the BOM. A new endpoint that changes an item has to do the same, or its change can
+land in an item released between its check and its write.
+
 **Owner and lock** (`owner_id`/`owner_locked`) — independent of status. The creator of a
 Part/Assembly immediately becomes its owner and the item is locked: while the lock
 lasts, only the owner can edit it (properties, name, visibility, moving to another
@@ -963,7 +969,8 @@ revision (`new_revision`), a client verification result on an item you created
 CAD upload or download (`cad_transfer_finished`), being assigned to or removed from a project
 (`project_assigned`/`project_unassigned`), an assigned project being deleted
 (`project_deleted`), your password being changed by an admin (`password_changed`), low
-disk space on the storage (`low_disk_space`, administrators only), and the one-time
+disk space on the storage (`low_disk_space`, administrators only), an automatic backup made
+without some files (`backup_incomplete`, administrators only, once per missing file), and the one-time
 sample-project notice (`sample_project`, fired when a genuinely empty database seeds one
 demo project/assembly/two parts on first startup — gated by
 `system_state.sample_project_seeded`, so it never re-fires, even after a manual Danger
@@ -1417,7 +1424,11 @@ right after logging in.
    `storage-root.txt` and the restore rewrites every path column listed in
    `StoragePaths.FileTables` onto this server's storage; for older backups without that
    file each path is found by its tail inside the restored storage. Moving the storage
-   uses the same table list.
+   uses the same table list. The backup's files go over the ones in the storage; what
+   neither the backup nor the restored database knows is deleted. A file the database names
+   but the backup lacks (out of reach when it was made) stays if it is in the storage
+   (`filesKept`) and is counted if it is not (`filesMissing`). A backup made without such
+   files lists them in `missing-files.txt` and says so in the server log.
    One CAD file per revision comes from the file names the macros give
    (`record name.REVISION.ext`, in every CAD integration, uploaded over HTTP or, by the
    SolidWorks macros, registered in `storage/components/`): the same name replaces that revision's file and a new

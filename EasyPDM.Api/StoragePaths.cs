@@ -51,7 +51,8 @@ public static class StoragePaths
     }
 
     // Przepisuje ścieżki we wszystkich tabelach z FileTables. Zwraca liczbę zmienionych wierszy
-    // i tych, których pliku nie udało się znaleźć (zostają nietknięte).
+    // i tych, których pliku nie ma: przepisanych, gdy wiadomo, gdzie powinien leżeć, inaczej
+    // nietkniętych.
     public static async Task<(int Rewritten, int Missing)> RelocateAllAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, string? oldRoot, string newRoot, Func<string, bool> fileExists)
     {
@@ -85,6 +86,9 @@ public static class StoragePaths
                     missing++;
                     continue;
                 }
+                // Where it belongs is known from the old root alone; whether it is there is not.
+                if (!fileExists(relocated))
+                    missing++;
                 if (relocated == storedPath)
                     continue;
 
@@ -98,12 +102,16 @@ public static class StoragePaths
         return (rewritten, missing);
     }
 
-    // Whether the database names any file in the storage at all.
-    public static async Task<bool> AnyAsync(NpgsqlConnection conn)
+    // Every file the database names.
+    public static async Task<List<string>> AllAsync(NpgsqlConnection conn)
     {
-        var anywhere = string.Join(" OR ", FileTables.Select(table => $"EXISTS (SELECT 1 FROM {table} WHERE file_path IS NOT NULL)"));
-        await using var cmd = new NpgsqlCommand($"SELECT {anywhere};", conn);
-        return await cmd.ExecuteScalarAsync() is true;
+        var paths = new List<string>();
+        await using var cmd = new NpgsqlCommand(
+            string.Join(" UNION ", FileTables.Select(table => $"SELECT file_path FROM {table} WHERE file_path IS NOT NULL")) + ";", conn);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            paths.Add(reader.GetString(0));
+        return paths;
     }
 
     private static string[] Segments(string path) =>

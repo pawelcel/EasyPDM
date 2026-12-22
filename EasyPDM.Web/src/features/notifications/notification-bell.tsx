@@ -46,7 +46,7 @@ function NotificationBell({
     } else if (entry.projectId && onNavigateToProject) {
       onNavigateToProject(entry.projectId)
       setOpen(false)
-    } else if (entry.type === "low_disk_space" && onNavigateToSettings) {
+    } else if ((entry.type === "low_disk_space" || entry.type === "backup_incomplete") && onNavigateToSettings) {
       onNavigateToSettings()
       setOpen(false)
     }
@@ -206,6 +206,8 @@ function describe(entry: NotificationEntry, t: LanguageContextValue["t"]): strin
       return t("notifications.passwordChanged")
     case "low_disk_space":
       return t("notifications.lowDiskSpace", { freeGb: data.freeGb, totalGb: data.totalGb })
+    case "backup_incomplete":
+      return t("notifications.backupIncomplete", { count: data.count, fileName: data.fileName })
     case "sample_project":
       return t("notifications.sampleProject", { projectName: data.projectName })
     case "client_verification_needs_work":

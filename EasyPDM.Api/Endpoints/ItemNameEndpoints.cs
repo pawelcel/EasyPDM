@@ -39,8 +39,13 @@ static class ItemNameEndpoints
             if (found.Refusal is { } refused) return refused;
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             await using var tx = await conn.BeginTransactionAsync();
-            foreach (var (targetId, oldTexts, newTexts) in found.Targets)
+            var updated = 0;
+            foreach (var (targetId, oldTexts, newTexts) in found.Targets.OrderBy(t => t.Item1))
             {
+                // One sent to review or taken over since the list was made is left alone.
+                if ((await ItemEndpoints.LockForEditAsync(conn, tx, targetId, user.Id, () => Results.BadRequest())).Refused is not null)
+                    continue;
+                updated++;
                 await using (var history = new NpgsqlCommand("""
                     INSERT INTO item_change_history (item_id, change, prop_key, old_value, new_value, user_id)
                     VALUES (@id, 'property_set', 'nameTexts', @old, @new, @user);
@@ -59,7 +64,7 @@ static class ItemNameEndpoints
                 await update.ExecuteNonQueryAsync();
             }
             await tx.CommitAsync();
-            return Results.Ok(new { updated = found.Targets.Count });
+            return Results.Ok(new { updated });
         });
 
         // GET /api/item-names?languageId=2&itemType=part&search=kost

@@ -32,6 +32,7 @@ const ACCOUNT_TYPES: { type: NotificationType; labelKey: TranslationKey }[] = [
 ]
 const ADMIN_TYPES: { type: NotificationType; labelKey: TranslationKey }[] = [
   { type: "low_disk_space", labelKey: "notifications.pref.lowDiskSpace" },
+  { type: "backup_incomplete", labelKey: "notifications.pref.backupIncomplete" },
 ]
 
 function NotificationSettingsView({ isAdmin }: { isAdmin: boolean }) {

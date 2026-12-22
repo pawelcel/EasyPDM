@@ -95,9 +95,13 @@ class ScheduledBackupService(
             // przycinaniu starszej, prawdziwej kopii.
             var finalPath = Path.Combine(backupRoot, fileName);
             var partialPath = finalPath + ".partial";
+            List<string> missing;
             try
             {
-                await SettingsEndpoints.CreateBackupZipAsync(connectionString, storage, partialPath);
+                missing = await SettingsEndpoints.CreateBackupZipAsync(connectionString, storage, partialPath);
+                if (missing.Count > 0)
+                    logger.LogWarning("Automatic backup: {Count} file(s) named by the database are not in the storage; they are listed in {Entry} in the backup.",
+                        missing.Count, SettingsEndpoints.MissingFilesEntry);
                 File.Move(partialPath, finalPath, overwrite: true);
             }
             catch
@@ -121,6 +125,7 @@ class ScheduledBackupService(
 
             _lastFailedAttemptAt = null;
             logger.LogInformation("Automatyczna kopia zapasowa: zapisano {FileName}.", fileName);
+            await NotifyIncompleteAsync(conn, missing, fileName);
         }
         catch (Exception ex)
         {
@@ -129,6 +134,20 @@ class ScheduledBackupService(
                 "Automatic backup: it failed — retrying in {Minutes} min " +
                 "(unless the day changes).", RetryInterval.TotalMinutes);
         }
+    }
+
+    // The missing files administrators have been told about, so that a file lost for good is not
+    // reported again with every backup. Kept in memory: after a restart they are told once more.
+    private HashSet<string> _reportedMissing = [];
+
+    private async Task NotifyIncompleteAsync(NpgsqlConnection conn, List<string> missing, string fileName)
+    {
+        var news = missing.Any(path => !_reportedMissing.Contains(path));
+        _reportedMissing = [.. missing];   // one that is back and goes missing again is news again
+        if (!news)
+            return;
+        foreach (var adminId in await Notifications.AdminIdsAsync(conn))
+            await Notifications.NotifyAsync(conn, logger, adminId, "backup_incomplete", new { count = missing.Count, fileName });
     }
 
     private void PruneOldBackups(int retentionCount)

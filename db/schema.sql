@@ -451,7 +451,7 @@ CREATE TABLE notifications (
     type       TEXT NOT NULL CHECK (type IN (
         'status_review', 'status_released', 'status_regressed', 'new_revision',
         'project_assigned', 'project_unassigned', 'project_deleted',
-        'password_changed', 'low_disk_space', 'sample_project',
+        'password_changed', 'low_disk_space', 'backup_incomplete', 'sample_project',
         'client_verification_needs_work', 'client_verification_verified',
         -- Raport z biegu makra CAD (wysyłka albo pobieranie -- rozróżnia data->>'kind').
         -- Zastąpił blokujące okno w CAD-zie, które po oddaniu fokusu przeglądarce wisiało

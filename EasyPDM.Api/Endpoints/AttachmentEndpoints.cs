@@ -105,7 +105,7 @@ static class AttachmentEndpoints
             if (!AcceptsAttachments(info.Value.ItemType))
                 return Results.BadRequest("This item type does not take attachments.");
             if (ItemEndpoints.IsLocked(info.Value.ItemType, info.Value.Status))
-                return Results.BadRequest("Attachments can only be added while the item is In progress.");
+                return AddOnlyInProgress();
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             if (!ItemEndpoints.CanEditOwnerLocked(user.Id, info.Value.OwnerId, info.Value.OwnerLocked))
                 return ItemEndpoints.OwnerLockedForbidden();
@@ -155,6 +155,13 @@ static class AttachmentEndpoints
             try
             {
                 await using var tx = await conn.BeginTransactionAsync();
+                // A long upload may end after the item went to review.
+                var (refusedNow, revisionNumber) = await ItemEndpoints.LockForEditAsync(conn, tx, itemId, user.Id, AddOnlyInProgress);
+                if (refusedNow is not null)
+                {
+                    File.Delete(storedPath);
+                    return refusedNow;
+                }
                 replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, role, storedFileName, user.Id);
 
                 await using var insertCmd = new NpgsqlCommand(insertSql, conn, tx);
@@ -166,12 +173,12 @@ static class AttachmentEndpoints
                 insertCmd.Parameters.AddWithValue("uploadedBy", user.Id);
                 insertCmd.Parameters.AddWithValue("size", storedSize);
                 insertCmd.Parameters.AddWithValue("role", (object?)role ?? DBNull.Value);
-                insertCmd.Parameters.AddWithValue("revisionNumber", (object?)info.Value.RevisionNumber ?? DBNull.Value);
+                insertCmd.Parameters.AddWithValue("revisionNumber", (object?)revisionNumber ?? DBNull.Value);
                 insertCmd.Parameters.AddWithValue("sheetLayout", (object?)sheetLayout ?? DBNull.Value);
                 insertCmd.Parameters.AddWithValue("contentVersion", (object?)contentVersion ?? DBNull.Value);
                 await insertCmd.ExecuteNonQueryAsync();
                 if (role == "cad")
-                    await CadVersionEndpoints.RecordAsync(conn, tx, itemId, attachmentId, FilenameSanitizing.Leaf(file.FileName), contentVersion, hash, info.Value.RevisionNumber, user.Id);
+                    await CadVersionEndpoints.RecordAsync(conn, tx, itemId, attachmentId, FilenameSanitizing.Leaf(file.FileName), contentVersion, hash, revisionNumber, user.Id);
                 await LogAttachmentHistoryAsync(conn, tx, itemId, storedFileName, "added", user.Id);
                 await tx.CommitAsync();
             }
@@ -210,7 +217,7 @@ static class AttachmentEndpoints
             if (!AcceptsAttachments(info.Value.ItemType))
                 return Results.BadRequest("This item type does not take attachments.");
             if (ItemEndpoints.IsLocked(info.Value.ItemType, info.Value.Status))
-                return Results.BadRequest("Attachments can only be added while the item is In progress.");
+                return AddOnlyInProgress();
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             if (!ItemEndpoints.CanEditOwnerLocked(user.Id, info.Value.OwnerId, info.Value.OwnerLocked))
                 return ItemEndpoints.OwnerLockedForbidden();
@@ -248,6 +255,9 @@ static class AttachmentEndpoints
             }
 
             await using var tx = await conn.BeginTransactionAsync();
+            var (refused, revisionNumber) = await ItemEndpoints.LockForEditAsync(conn, tx, itemId, user.Id, AddOnlyInProgress);
+            if (refused is not null)
+                return refused;
             var replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, body.Role, fileName, user.Id);
 
             const string insertSql = """
@@ -263,11 +273,11 @@ static class AttachmentEndpoints
             insertCmd.Parameters.AddWithValue("uploadedBy", user.Id);
             insertCmd.Parameters.AddWithValue("size", fileSize);
             insertCmd.Parameters.AddWithValue("role", (object?)body.Role ?? DBNull.Value);
-            insertCmd.Parameters.AddWithValue("revisionNumber", (object?)info.Value.RevisionNumber ?? DBNull.Value);
+            insertCmd.Parameters.AddWithValue("revisionNumber", (object?)revisionNumber ?? DBNull.Value);
             await insertCmd.ExecuteNonQueryAsync();
             if (body.Role == "cad")
                 await CadVersionEndpoints.RecordAsync(conn, tx, itemId, attachmentId, fileName,
-                    CadVersionEndpoints.CleanContentVersion(body.Role, body.ContentVersion), hash, info.Value.RevisionNumber, user.Id);
+                    CadVersionEndpoints.CleanContentVersion(body.Role, body.ContentVersion), hash, revisionNumber, user.Id);
 
             await LogAttachmentHistoryAsync(conn, tx, itemId, fileName, "added", user.Id);
             await tx.CommitAsync();
@@ -359,7 +369,7 @@ static class AttachmentEndpoints
                 return ItemEndpoints.ProjectAccessForbidden();
 
             if (ItemEndpoints.IsLocked(itemType, status))
-                return Results.BadRequest("Attachments can only be removed while the item is In progress.");
+                return RemoveOnlyInProgress();
 
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             if (!ItemEndpoints.CanEditOwnerLocked(user.Id, ownerId, ownerLocked))
@@ -368,6 +378,8 @@ static class AttachmentEndpoints
 
             var files = new List<string> { filePath };
             await using var tx = await conn.BeginTransactionAsync();
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, itemId, user.Id, RemoveOnlyInProgress)).Refused is { } refusedNow)
+                return refusedNow;
             await using (var deleteCmd = new NpgsqlCommand("DELETE FROM item_attachments WHERE id = @id;", conn, tx))
             {
                 deleteCmd.Parameters.AddWithValue("id", id);
@@ -416,17 +428,11 @@ static class AttachmentEndpoints
     //
     // Only the rows go here, in the caller's transaction together with the new row. The files are
     // returned, to be deleted once that is committed: when saving the new attachment failed, the
-    // old one used to be gone already, row and file.
+    // old one used to be gone already, row and file. The caller holds the item (LockForEditAsync),
+    // so two uploads to one slot take turns and the second replaces the first.
     private static async Task<List<string>> ReplaceExistingRoleAttachmentAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string? role, string fileName, Guid userId)
     {
-        // Two uploads to one slot at the same moment take turns, so that the second replaces the first.
-        await using (var lockCmd = new NpgsqlCommand("SELECT 1 FROM items_all WHERE id = @id FOR UPDATE;", conn, tx))
-        {
-            lockCmd.Parameters.AddWithValue("id", itemId);
-            await lockCmd.ExecuteNonQueryAsync();
-        }
-
         // "image" dochodzi do jednoslotowych: zrzut przedstawia BIEŻĄCĄ postać modelu, więc
         // kolejna wysyłka ma go zastąpić, a nie odkładać obok (inaczej każdy upload zostawiałby
         // nieosiągalny plik na dysku -- RoleSlot i podgląd biorą pierwszy znaleziony).
@@ -464,6 +470,9 @@ static class AttachmentEndpoints
             await source.CopyToAsync(gzip);
         return Results.Empty;
     }
+
+    private static IResult AddOnlyInProgress() => Results.BadRequest("Attachments can only be added while the item is In progress.");
+    private static IResult RemoveOnlyInProgress() => Results.BadRequest("Attachments can only be removed while the item is In progress.");
 
     private static bool IsGlb(string fileName) =>
         string.Equals(Path.GetExtension(fileName), ".glb", StringComparison.OrdinalIgnoreCase);

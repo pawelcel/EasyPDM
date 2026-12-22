@@ -194,6 +194,98 @@ public class ConsistencyFixesTests
         (await admin.PostAsJsonAsync($"/api/items/{shaft}/duplicate", new { })).EnsureSuccessStatusCode();
     }
 
+    // Every change of an item or its BOM, started while the item is being released: the release is
+    // held open with the row changed, as the server does it, and committed once the change waits.
+    [Theory]
+    [InlineData("add")]
+    [InlineData("create")]
+    [InlineData("duplicate")]
+    [InlineData("remove")]
+    [InlineData("position")]
+    [InlineData("reorder")]
+    [InlineData("upload")]
+    [InlineData("delete attachment")]
+    [InlineData("name")]
+    [InlineData("property")]
+    [InlineData("delete property")]
+    [InlineData("tag")]
+    [InlineData("price")]
+    public async Task Nothing_gets_into_an_item_while_it_is_being_released(string change)
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var projectId = await admin.CreateProjectAsync($"Race {Guid.NewGuid()}");
+        var item = await admin.CreateNodeAsync(projectId, "Korpus", "assembly");
+        var first = await admin.CreateNodeAsync(projectId, "Os", "part");
+        var second = await admin.CreateNodeAsync(projectId, "Plyta", "part");
+        var outside = await admin.CreateNodeAsync(projectId, "Nowa", "part");
+        await AddChildAsync(admin, item, first);
+        await AddChildAsync(admin, item, second);
+        (await UploadAsync(admin, item, "note.txt", "note", null)).EnsureSuccessStatusCode();
+        (await admin.PatchAsJsonAsync($"/api/items/{item}/properties", new { note = "a" })).EnsureSuccessStatusCode();
+        var attachment = Assert.Single(await AttachmentsAsync(admin, item)).GetProperty("id").GetGuid();
+        async Task<string> StateAsync()
+        {
+            var read = await admin.GetFromJsonAsync<JsonElement>($"/api/items/{item}");
+            var bom = await admin.GetFromJsonAsync<JsonElement>($"/api/items/{item}/children");
+            return string.Join("|", read.GetProperty("fileName"), read.GetProperty("properties"), read.GetProperty("tags"),
+                string.Join(",", bom.EnumerateArray().Select(c => $"{c.GetProperty("item").GetProperty("id")}@{c.GetProperty("position")}")),
+                string.Join(",", (await AttachmentsAsync(admin, item)).Select(x => x.GetProperty("fileName"))));
+        }
+        var before = await StateAsync();
+
+        await using var conn = await OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await ExecuteAsync(conn, $"UPDATE items_all SET status = 'wydany', owner_id = NULL, owner_locked = false WHERE id = '{item}';", tx);
+        var asked = change switch
+        {
+            "add" => admin.PostAsJsonAsync($"/api/items/{item}/children", new { childId = outside, quantity = 1 }),
+            "create" => admin.PostAsJsonAsync($"/api/projects/{projectId}/nodes", new { name = "New", itemType = "part", properties = new { rodzaj = "Wykonywana" }, parentId = item }),
+            "duplicate" => admin.PostAsJsonAsync($"/api/items/{first}/duplicate", new { parentId = item, insertAfterOriginal = true }),
+            "remove" => admin.DeleteAsync($"/api/items/{item}/children/{first}"),
+            "position" => admin.PatchAsJsonAsync($"/api/items/{item}/children/{first}/position", new { position = 9 }),
+            "reorder" => admin.PatchAsJsonAsync($"/api/items/{item}/children/reorder", new { childIds = new[] { second, first } }),
+            "upload" => UploadAsync(admin, item, "late.step", "late", "step"),
+            "delete attachment" => admin.DeleteAsync($"/api/attachments/{attachment}"),
+            "name" => admin.PatchAsJsonAsync($"/api/items/{item}/name", new { name = "Renamed" }),
+            "property" => admin.PatchAsJsonAsync($"/api/items/{item}/properties", new { note = "b" }),
+            "delete property" => admin.DeleteAsync($"/api/items/{item}/properties/note"),
+            "tag" => admin.PostAsJsonAsync($"/api/items/{item}/tags", new { name = "late" }),
+            _ => admin.PatchAsJsonAsync($"/api/items/{item}/properties", new { price = 5 }),
+        };
+        await Task.Delay(500);
+        await tx.CommitAsync();
+        var answer = await asked;
+
+        // The price may change in any status; it has waited, and goes in.
+        Assert.Equal(change == "price" ? HttpStatusCode.OK : HttpStatusCode.BadRequest, answer.StatusCode);
+        if (change != "price")
+            Assert.Equal(before, await StateAsync());
+        Assert.Single(Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories));
+    }
+
+    // The other way round: the component is being added when the assembly is sent to review.
+    [Fact]
+    public async Task An_assembly_is_not_approved_with_a_component_added_meanwhile()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var projectId = await admin.CreateProjectAsync($"Race two {Guid.NewGuid()}");
+        var assembly = await admin.CreateNodeAsync(projectId, "Korpus", "assembly");
+        var part = await admin.CreateNodeAsync(projectId, "Os", "part");
+
+        await using var conn = await OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await ExecuteAsync(conn, $"SELECT 1 FROM items_all WHERE id = '{assembly}' FOR NO KEY UPDATE;", tx);
+        await ExecuteAsync(conn, $"INSERT INTO item_relations (parent_id, child_id, quantity, position) VALUES ('{assembly}', '{part}', 1, 1);", tx);
+        var review = admin.PatchAsJsonAsync($"/api/items/{assembly}/status", new { status = "sprawdzany" });
+        await Task.Delay(500);
+        await tx.CommitAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await review).StatusCode);
+        Assert.Equal("w_pracy", (await admin.GetFromJsonAsync<JsonElement>($"/api/items/{assembly}")).GetProperty("status").GetString());
+    }
+
     [Fact]
     public async Task An_archive_that_lacks_files_says_which()
     {

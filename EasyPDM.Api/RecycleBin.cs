@@ -152,6 +152,18 @@ static class RecycleBin
             await cmd.ExecuteNonQueryAsync();
         }
 
+        // Held as by every other change of a BOM (ItemEndpoints.LockForEditAsync): none of these
+        // assemblies is approved between the question below and the links put back after it.
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT 1 FROM items_all WHERE id IN (SELECT parent_id FROM recycle_bin_relations WHERE batch_id = @b)
+            ORDER BY id FOR NO KEY UPDATE;
+            """, conn, tx))
+        {
+            cmd.Parameters.AddWithValue("b", batchId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
         // Before the hand-over below, so that a link given to another deletion was checked as well.
         int released;
         await using (var cmd = new NpgsqlCommand(

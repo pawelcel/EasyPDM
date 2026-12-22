@@ -153,12 +153,12 @@ public class BackupRestoreTests
         finally { await DropDatabaseAsync(); }
     }
 
-    // A backup of an empty storage removes the files added since. But when its database names files
-    // it did not bring along, they were out of reach at the time: then what is here stays.
+    // A backup lacks a file when it was out of reach at the time (a disk not mounted). Restoring
+    // it used to delete that file, back in its place by then, and reported nothing missing.
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
-    public async Task A_backup_without_files_empties_the_storage_only_when_its_database_names_none(bool namesFiles)
+    [InlineData(false)]
+    public async Task A_file_the_backup_lacks_is_kept_when_it_is_here_and_counted_when_it_is_not(bool backInPlace)
     {
         var connection = await FreshDatabaseAsync();
         try
@@ -166,20 +166,85 @@ public class BackupRestoreTests
             await using var factory = Factory(connection);
             using var admin = factory.CreateClient();
             await admin.LoginAsync("admin", "admin");
-            var bytes = RandomNumberGenerator.GetBytes(500);
-            int Stored() => Directory.Exists(factory.StorageRoot)
-                ? Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories).Count() : 0;
-            if (namesFiles)
-            {
-                await ItemWithFileAsync(admin, "Unreachable", bytes);
-                Directory.Delete(factory.StorageRoot, recursive: true);
-            }
-            var zip = await admin.GetByteArrayAsync("/api/settings/backup");
-            await ItemWithFileAsync(admin, "Later", bytes);
-            Assert.Equal(1, Stored());
+            var (pdf, step, later) = (RandomNumberGenerator.GetBytes(700), RandomNumberGenerator.GetBytes(800), RandomNumberGenerator.GetBytes(900));
+            var (_, pdfId) = await ItemWithFileAsync(admin, "Pdf", pdf);
+            var (_, stepId) = await ItemWithFileAsync(admin, "Step", step);
+            string FileOf(int size) => Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories).Single(f => new FileInfo(f).Length == size);
+            var stepFile = FileOf(800);
 
-            await RestoreAsync(admin, zip);
-            Assert.Equal(namesFiles ? 1 : 0, Stored());
+            File.Move(stepFile, stepFile + ".away");
+            var away = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            File.Move(stepFile + ".away", away);
+            var zip = await admin.GetByteArrayAsync("/api/settings/backup");
+            using (var archive = new ZipArchive(new MemoryStream(zip)))
+            using (var list = new StreamReader(archive.GetEntry("missing-files.txt")!.Open()))
+                Assert.Contains(stepFile, await list.ReadToEndAsync());
+            if (backInPlace)
+                File.Move(away, stepFile);
+            else
+                File.Delete(away);
+            await ItemWithFileAsync(admin, "Later", later);
+
+            var body = await RestoreAsync(admin, zip);
+            Assert.Equal(backInPlace ? 0 : 1, body.GetProperty("filesMissing").GetInt32());
+            Assert.Equal(backInPlace ? 1 : 0, body.GetProperty("filesKept").GetInt32());
+            await admin.LoginAsync("admin", "admin");
+            Assert.Equal(pdf, await admin.GetByteArrayAsync($"/api/attachments/{pdfId}/file"));
+            if (backInPlace)
+                Assert.Equal(step, await admin.GetByteArrayAsync($"/api/attachments/{stepId}/file"));
+            // What came after the backup is gone from the storage as well.
+            Assert.Equal(backInPlace ? 2 : 1, Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories).Count());
+        }
+        finally { await DropDatabaseAsync(); }
+    }
+
+    [Fact]
+    public async Task Administrators_are_told_of_an_automatic_backup_made_without_some_files()
+    {
+        var connection = await FreshDatabaseAsync();
+        try
+        {
+            await using (var first = Factory(connection))
+            {
+                using var admin = first.CreateClient();
+                await admin.LoginAsync("admin", "admin");
+                await ItemWithFileAsync(admin, "Lost", RandomNumberGenerator.GetBytes(300));
+                (await admin.PatchAsJsonAsync("/api/settings/backup-schedule", new { enabled = true, frequency = "daily", hour = 0, minute = 0, retentionCount = 3 })).EnsureSuccessStatusCode();
+            }   // its storage goes with it; the file's row stays
+
+            // The backup is due, so the next server makes it as it starts.
+            await using var second = Factory(connection);
+            using var admin2 = second.CreateClient();
+            await admin2.LoginAsync("admin", "admin");
+            JsonElement? told = null;
+            for (var i = 0; i < 60 && told is null; i++)
+            {
+                await Task.Delay(500);
+                told = (await admin2.GetFromJsonAsync<JsonElement>("/api/notifications")).GetProperty("items").EnumerateArray()
+                    .Where(n => n.GetProperty("type").GetString() == "backup_incomplete").Cast<JsonElement?>().SingleOrDefault();
+            }
+            Assert.NotNull(told);
+            Assert.Equal(1, told.Value.GetProperty("data").GetProperty("count").GetInt32());
+            Assert.True(File.Exists(Path.Combine(second.BackupRoot, told.Value.GetProperty("data").GetProperty("fileName").GetString()!)));
+        }
+        finally { await DropDatabaseAsync(); }
+    }
+
+    [Fact]
+    public async Task A_backup_of_an_empty_storage_empties_it_again()
+    {
+        var connection = await FreshDatabaseAsync();
+        try
+        {
+            await using var factory = Factory(connection);
+            using var admin = factory.CreateClient();
+            await admin.LoginAsync("admin", "admin");
+            var zip = await admin.GetByteArrayAsync("/api/settings/backup");
+            using (var archive = new ZipArchive(new MemoryStream(zip)))
+                Assert.Null(archive.GetEntry("missing-files.txt"));
+            await ItemWithFileAsync(admin, "Later", RandomNumberGenerator.GetBytes(500));
+            Assert.Equal(0, (await RestoreAsync(admin, zip)).GetProperty("filesMissing").GetInt32());
+            Assert.Empty(Directory.EnumerateFileSystemEntries(factory.StorageRoot));
         }
         finally { await DropDatabaseAsync(); }
     }

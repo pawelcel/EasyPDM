@@ -67,17 +67,9 @@ class DiskSpaceMonitorService(string connectionString, StorageSettings storage, 
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(stoppingToken);
 
-        var adminIds = new List<Guid>();
-        await using (var cmd = new NpgsqlCommand("SELECT id FROM users WHERE role = 'admin';", conn))
-        await using (var reader = await cmd.ExecuteReaderAsync(stoppingToken))
-        {
-            while (await reader.ReadAsync(stoppingToken))
-                adminIds.Add(reader.GetGuid(0));
-        }
-
         var freeGb = Math.Round(freeBytes / 1024.0 / 1024.0 / 1024.0, 1);
         var totalGb = Math.Round(totalBytes / 1024.0 / 1024.0 / 1024.0, 1);
-        foreach (var adminId in adminIds)
+        foreach (var adminId in await Notifications.AdminIdsAsync(conn))
             await Notifications.NotifyAsync(conn, logger, adminId, "low_disk_space", new { freeGb, totalGb });
 
         _lastNotifiedDate = now;

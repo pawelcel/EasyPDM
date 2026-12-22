@@ -46,15 +46,9 @@ static class PropertyEndpoints
             var props = JsonNode.Parse(body.GetRawText())!.AsObject();
             props.Remove(PriceByKey);
 
-            if (ItemEndpoints.IsLocked(info.Value.ItemType, info.Value.Status))
-            {
-                foreach (var prop in props)
-                {
-                    if (!AlwaysEditableKeys.Contains(prop.Key))
-                        return Results.BadRequest(
-                            "Properties can only be changed while the item is In progress (except price, currency, gross/net).");
-                }
-            }
+            var anyStatus = props.All(prop => AlwaysEditableKeys.Contains(prop.Key));
+            if (!anyStatus && ItemEndpoints.IsLocked(info.Value.ItemType, info.Value.Status))
+                return NotInProgress();
 
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             if (!ItemEndpoints.CanEditOwnerLocked(user.Id, info.Value.OwnerId, info.Value.OwnerLocked))
@@ -96,6 +90,8 @@ static class PropertyEndpoints
                 props[PriceByKey] = await FullNameAsync(conn, user.Id);
 
             await using var tx = await conn.BeginTransactionAsync();
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, id, user.Id, NotInProgress, anyStatus)).Refused is { } refused)
+                return refused;
 
             // Historia najpierw, póki stare wartości są jeszcze na miejscu: jeden wpis na klucz,
             // którego wartość naprawdę się zmienia (porównanie jsonb, więc 1.50 i 1.5 to to samo).
@@ -178,8 +174,7 @@ static class PropertyEndpoints
                 return ItemEndpoints.ProjectAccessForbidden();
 
             if (ItemEndpoints.IsLocked(info.Value.ItemType, info.Value.Status) && !AlwaysEditableKeys.Contains(key))
-                return Results.BadRequest(
-                    "Properties can only be changed while the item is In progress (except price, currency, gross/net).");
+                return NotInProgress();
 
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             if (!ItemEndpoints.CanEditOwnerLocked(user.Id, info.Value.OwnerId, info.Value.OwnerLocked))
@@ -197,15 +192,22 @@ static class PropertyEndpoints
                 )
                 SELECT 1;
                 """;
-            await using var cmd = new NpgsqlCommand(sql, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, id, user.Id, NotInProgress, AlwaysEditableKeys.Contains(key))).Refused is { } refused)
+                return refused;
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("id", id);
             cmd.Parameters.AddWithValue("key", key);
             cmd.Parameters.AddWithValue("userId", user.Id);
             await cmd.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
 
             return Results.Ok();
         });
     }
+
+    private static IResult NotInProgress() => Results.BadRequest(
+        "Properties can only be changed while the item is In progress (except price, currency, gross/net).");
 
     // Rodzaj zapisany dziś na elemencie -- do porównania, czy PATCH faktycznie go zmienia.
     private static async Task<string?> GetCurrentRodzajAsync(NpgsqlConnection conn, Guid id)

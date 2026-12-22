@@ -359,6 +359,9 @@ static class ItemEndpoints
             // element z show_in_tree = false i bez rodzica -- niewidoczny w drzewie projektu,
             // a z zajętym numerem.
             await using var tx = await conn.BeginTransactionAsync();
+            if (body.ParentId is not null
+                && (await LockForEditAsync(conn, tx, body.ParentId.Value, user.Id, StructureEndpoints.StructureLocked)).Refused is { } refused)
+                return refused;
             await using var insertCmd = new NpgsqlCommand(insertSql, conn, tx);
             insertCmd.Parameters.AddWithValue("id", itemId);
             insertCmd.Parameters.AddWithValue("projectId", (object?)projectId ?? DBNull.Value);
@@ -497,10 +500,8 @@ static class ItemEndpoints
                         return Results.NotFound("The parent item does not exist.");
                     if (!await HasProjectAccessAsync(conn, ctx, parentInfo.ProjectId))
                         return ProjectAccessForbidden();
-                    if (!CanEditOwnerLocked(currentUser.Id, parentInfo.OwnerId, parentInfo.OwnerLocked))
-                        return OwnerLockedForbidden();
-                    if (IsLocked(parentInfo.ItemType, parentInfo.Status))
-                        return StructureEndpoints.StructureLocked();
+                    if ((await LockForEditAsync(conn, tx, body.ParentId.Value, currentUser.Id, StructureEndpoints.StructureLocked)).Refused is { } refused)
+                        return refused;
 
                     await using (var shiftCmd = new NpgsqlCommand(
                         "UPDATE item_relations SET position = position + 1 WHERE parent_id = @parentId AND position > @position;", conn, tx))
@@ -929,11 +930,11 @@ static class ItemEndpoints
             if (!await HasProjectAccessAsync(conn, ctx, info.Value.ProjectId))
                 return ProjectAccessForbidden();
 
-            if (IsLocked(info.Value.ItemType, info.Value.Status))
-                return Results.BadRequest("The name can only be changed while the item is In progress.");
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
-            if (!CanEditOwnerLocked(user.Id, info.Value.OwnerId, info.Value.OwnerLocked))
-                return OwnerLockedForbidden();
+            await using var tx = await conn.BeginTransactionAsync();
+            if ((await LockForEditAsync(conn, tx, id, user.Id,
+                    () => Results.BadRequest("The name can only be changed while the item is In progress."))).Refused is { } refused)
+                return refused;
 
             // Ta sama zasada co przy rodzaju (zob. PropertyEndpoints): makro CAD buduje nazwę
             // pliku z nazwy rekordu, "C0005(płyta).A.sldprt", więc gdy element ma już plik w
@@ -987,6 +988,7 @@ static class ItemEndpoints
             cmd.Parameters.AddWithValue("name", body.Name.Trim());
             cmd.Parameters.AddWithValue("userId", user.Id);
             var affected = (long)(await cmd.ExecuteScalarAsync())!;
+            await tx.CommitAsync();
 
             return affected == 0 ? Results.NotFound() : Results.Ok();
         });
@@ -1103,6 +1105,22 @@ static class ItemEndpoints
                 return Results.Text("Only an administrator can set the status \"Released\".",
                     statusCode: StatusCodes.Status403Forbidden);
 
+            // Transakcja obejmuje pociągnięcie komponentów RAZEM ze zmianą statusu złożenia —
+            // "połowa BOM-u wydana, a złożenie nie" byłaby gorsza niż nierobienie niczego.
+            // Powiadomienia wysyłamy dopiero PO zatwierdzeniu (niżej), żeby nikt nie dostał
+            // wiadomości o zmianie, która finalnie się wycofała.
+            //
+            // The item's row is held before the BOM is looked at: everything that changes the item
+            // or its BOM holds it too (LockForEditAsync), so what is checked here is what gets
+            // approved. A component added between the check and the change used to get in unseen.
+            await using var tx = await conn.BeginTransactionAsync();
+            await using (var lockCmd = new NpgsqlCommand("SELECT status FROM items WHERE id = @id FOR NO KEY UPDATE;", conn, tx))
+            {
+                lockCmd.Parameters.AddWithValue("id", id);
+                if (await lockCmd.ExecuteScalarAsync() as string != currentStatus)
+                    return Results.Conflict("The item's status changed in the meantime — refresh and try again.");
+            }
+
             // Złożenie z anulowanym elementem w BOM-ie (na dowolnej głębokości, nie tylko
             // bezpośrednie dzieci) nie może zostać wydane — komunikat wskazuje który
             // element trafia bezpośrednio do okna potwierdzenia zmiany statusu na froncie
@@ -1153,12 +1171,6 @@ static class ItemEndpoints
             }
 
             bool bumpRevision = (currentStatus == "wydany" || currentStatus == "anulowana") && body.Status == "w_pracy";
-
-            // Transakcja obejmuje pociągnięcie komponentów RAZEM ze zmianą statusu złożenia —
-            // "połowa BOM-u wydana, a złożenie nie" byłaby gorsza niż nierobienie niczego.
-            // Powiadomienia wysyłamy dopiero PO zatwierdzeniu (niżej), żeby nikt nie dostał
-            // wiadomości o zmianie, która finalnie się wycofała.
-            await using var tx = await conn.BeginTransactionAsync();
 
             foreach (var child in childrenToPromote)
             {
@@ -1867,6 +1879,28 @@ static class ItemEndpoints
         cmd.Parameters.AddWithValue("projectId", projectId.Value);
         cmd.Parameters.AddWithValue("userId", user.Id);
         return await cmd.ExecuteScalarAsync() is not null;
+    }
+
+    // Holds the item for the rest of the transaction and asks again whether it may be changed. Every
+    // endpoint checks that before it starts, for a quick answer, but by the time it writes someone
+    // may have sent the item to review or released it: a STEP or a component would then land in
+    // what was just approved. The status change holds the same row (PATCH .../status), so one of
+    // the two waits and sees what the other did. `anyStatus`: for what may be changed in any
+    // status (the price). Also returns the revision, which may have moved on as well.
+    internal static async Task<(IResult? Refused, int? RevisionNumber)> LockForEditAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid id, Guid userId, Func<IResult> notInProgress, bool anyStatus = false)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT item_type, status, owner_id, owner_locked, revision_number FROM items WHERE id = @id FOR NO KEY UPDATE;", conn, tx);
+        cmd.Parameters.AddWithValue("id", id);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return (Results.NotFound(), null);
+        if (!CanEditOwnerLocked(userId, reader.IsDBNull(2) ? null : reader.GetGuid(2), reader.GetBoolean(3)))
+            return (OwnerLockedForbidden(), null);
+        if (!anyStatus && IsLocked(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1)))
+            return (notInProgress(), null);
+        return (null, reader.IsDBNull(4) ? null : reader.GetInt32(4));
     }
 
     internal static IResult ProjectAccessForbidden() =>

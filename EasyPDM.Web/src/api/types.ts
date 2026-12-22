@@ -394,6 +394,7 @@ export type NotificationType =
   | "project_deleted"
   | "password_changed"
   | "low_disk_space"
+  | "backup_incomplete"
   | "sample_project"
   | "client_verification_needs_work"
   | "client_verification_verified"

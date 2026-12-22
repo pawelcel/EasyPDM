@@ -1162,7 +1162,7 @@ export const api = {
     formData.append("file", file)
     if (replaceFilesDespiteErrors) formData.append("replaceFilesDespiteErrors", "true")
     return fetch(`${BASE}/settings/restore`, { method: "POST", body: formData }).then((r) =>
-      handleResponse<{ success: boolean; warnings: string; filesRestored: number; filesReplaced: boolean }>(r)
+      handleResponse<{ success: boolean; warnings: string; filesRestored: number; filesReplaced: boolean; filesMissing: number; filesKept: number }>(r)
     )
   },
 

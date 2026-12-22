@@ -7,6 +7,16 @@ using Npgsql;
 // powiadomienia nie ma nigdy cofać właściwej akcji, która je wywołała.
 static class Notifications
 {
+    public static async Task<List<Guid>> AdminIdsAsync(NpgsqlConnection conn)
+    {
+        var ids = new List<Guid>();
+        await using var cmd = new NpgsqlCommand("SELECT id FROM users WHERE role = 'admin';", conn);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            ids.Add(reader.GetGuid(0));
+        return ids;
+    }
+
     public static async Task NotifyAsync(
         NpgsqlConnection conn, ILogger logger, Guid userId, string type, object data,
         Guid? itemId = null, Guid? projectId = null, NpgsqlTransaction? tx = null)
