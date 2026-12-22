@@ -43,6 +43,9 @@ public class ItemChangeHistoryTests
 
         var entry = Assert.Single(await HistoryAsync(client, itemId, "name_changed"));
         Assert.Equal($"Jan Testowy {username}", Str(entry, "userDisplayName"));
+        // And who it was as an id, since a name can be shared by two people.
+        var me = (await client.GetFromJsonAsync<JsonElement>("/api/auth/me")).GetProperty("id").GetString();
+        Assert.Equal(me, Str(entry, "userId"));
         Assert.Equal("Bracket", Str(entry, "oldValue"));
         Assert.Equal("Bracket left", Str(entry, "newValue"));
     }

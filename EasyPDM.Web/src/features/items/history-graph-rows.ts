@@ -11,7 +11,7 @@ export type HistoryRow = RowBase &
   (
     | { kind: "revision"; revision: number; comment: string | null; created: boolean }
     | { kind: "status" }
-    | { kind: "work"; entries: HistoryEntry[] }
+    | { kind: "work"; entries: HistoryEntry[]; userId: string | null }
     | { kind: "problem-start"; problem: ItemProblem; lane: number }
     | { kind: "problem-end"; problem: ItemProblem; lane: number }
   )
@@ -75,10 +75,11 @@ export function buildHistoryRows(history: HistoryEntry[], problems: ItemProblem[
         } else rows.push({ ...base, kind: "status", status, before })
       } else if (entry.type !== "revision") {
         const last = rows[rows.length - 1]
-        if (last?.kind === "work" && last.user === base.user && Date.parse(entry.at) - Date.parse(last.at) <= GROUP_WINDOW_MS) {
+        // By id, not by name: two people can have the same one.
+        if (last?.kind === "work" && last.userId === entry.userId && last.user === base.user && Date.parse(entry.at) - Date.parse(last.at) <= GROUP_WINDOW_MS) {
           last.entries.push(entry)
           last.at = entry.at
-        } else rows.push({ ...base, kind: "work", status, before: status, entries: [entry] })
+        } else rows.push({ ...base, kind: "work", status, before: status, entries: [entry], userId: entry.userId })
       }
     }
   }

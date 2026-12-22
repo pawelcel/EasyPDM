@@ -312,6 +312,8 @@ export interface HistoryEntry {
   type: HistoryEventType
   at: string
   userDisplayName: string | null
+  // Who did it, for telling apart two people with the same name (null: deleted user, old entry).
+  userId: string | null
   fromStatus: ItemStatus | null
   toStatus: ItemStatus | null
   revisionNumber: number | null

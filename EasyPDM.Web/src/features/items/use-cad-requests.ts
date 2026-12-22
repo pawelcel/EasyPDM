@@ -54,8 +54,18 @@ export function useCadRequests() {
         // Najpierw bierzemy na siebie, potem pokazujemy. Odwrotna kolejność znaczyłaby, że
         // przy nieudanym "take" użytkownik widzi formularz, a makro i tak otwiera kartę —
         // czyli dwa formularze na jeden komponent.
-        await api.takeCadRequest(request.ticket)
+        let taken: { matched: boolean }
+        try {
+          taken = await api.takeCadRequest(request.ticket)
+        } catch {
+          // Nie doszło do serwera: następne odpytanie spróbuje jeszcze raz.
+          handled.current.delete(request.ticket)
+          return
+        }
         if (cancelled) return
+        // Serwer nie ma już tej prośby (makro zgłosiło następną albo przestało czekać i samo
+        // otworzyło kartę): formularz dotyczyłby nie tego komponentu albo byłby drugi.
+        if (!taken.matched) return
 
         const accepted = acceptPendingCreateTicket({
           ticket: request.ticket,

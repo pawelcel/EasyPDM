@@ -42,6 +42,8 @@ static partial class ProjectLanguageEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            if (await NameTakenAsync(conn, name, exceptId: null))
+                return Conflict();
             // Pierwszy język na pustej liście od razu zostaje domyślnym (lista startuje z English,
             // więc to tylko zabezpieczenie dla bazy, w której domyślnego z jakiegoś powodu brak).
             await using var cmd = new NpgsqlCommand("""
@@ -73,6 +75,8 @@ static partial class ProjectLanguageEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            if (await NameTakenAsync(conn, name, exceptId: id))
+                return Conflict();
             await using var cmd = new NpgsqlCommand(
                 "UPDATE project_languages SET name = @name, code = @code WHERE id = @id;", conn);
             cmd.Parameters.AddWithValue("id", id);
@@ -194,6 +198,20 @@ static partial class ProjectLanguageEndpoints
         if (!CodePattern().IsMatch(code))
             return (name, code, Results.BadRequest("A language code is 1 to 3 letters A-Z."));
         return (name, code, null);
+    }
+
+    // "Polski" and "POLSKI" are one language. The unique index on lower(name) says so only where
+    // the database's locale knows the letters: under the C locale lower('JĘZYK') is 'jĘzyk', and
+    // Ę would slip through. Compared here as well, whatever the database was created with; the
+    // index stays for two saves at the same moment.
+    private static async Task<bool> NameTakenAsync(NpgsqlConnection conn, string name, int? exceptId)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT id, name FROM project_languages;", conn);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            if (reader.GetInt32(0) != exceptId && string.Equals(reader.GetString(1), name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
     }
 
     [GeneratedRegex("^[A-Z]{1,3}$")]

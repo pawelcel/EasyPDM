@@ -44,11 +44,9 @@ class CadRequestStore
     // otwierania karty, inaczej czekałoby na formularz, którego nikt nigdy nie zobaczy.
     public bool MarkTaken(Guid userId, string ticket)
     {
-        if (!_byUser.TryGetValue(userId, out var request) || request.Ticket != ticket)
-            return false;
-
-        _byUser[userId] = request with { TakenAt = DateTime.UtcNow };
-        return true;
+        // TryUpdate replaces only the very request read here: one published in between stays.
+        return _byUser.TryGetValue(userId, out var request) && request.Ticket == ticket
+            && _byUser.TryUpdate(userId, request with { TakenAt = DateTime.UtcNow }, request);
     }
 
     public void Clear(Guid userId, string? ticket = null)
@@ -61,8 +59,9 @@ class CadRequestStore
 
         // Kasujemy TYLKO wtedy, gdy to wciąż ta sama prośba -- inaczej sprzątanie po
         // poprzednim komponencie usunęłoby prośbę o następny, zgłoszoną w międzyczasie.
+        // Remove(pair) takes it out only if it is still that very request, in one step.
         if (_byUser.TryGetValue(userId, out var request) && request.Ticket == ticket)
-            _byUser.TryRemove(userId, out _);
+            ((ICollection<KeyValuePair<Guid, CadRequest>>)_byUser).Remove(new(userId, request));
     }
 
     private void Sweep()
@@ -71,7 +70,7 @@ class CadRequestStore
         foreach (var (key, value) in _byUser)
         {
             if (value.CreatedAt < cutoff)
-                _byUser.TryRemove(key, out _);
+                ((ICollection<KeyValuePair<Guid, CadRequest>>)_byUser).Remove(new(key, value));
         }
     }
 }

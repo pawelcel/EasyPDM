@@ -27,7 +27,7 @@ static class HistoryEndpoints
                 SELECT 'created' AS type, i.created_at AS at, {UserNames.FullNameSql("u")} AS user_display_name,
                        NULL::text AS from_status, NULL::text AS to_status,
                        NULL::int AS revision_number, NULL::text AS comment, NULL::text AS file_name,
-                       NULL::text AS prop_key, NULL::text AS old_value, NULL::text AS new_value
+                       NULL::text AS prop_key, NULL::text AS old_value, NULL::text AS new_value, i.created_by AS user_id
                 FROM items i
                 LEFT JOIN users u ON u.id = i.created_by
                 WHERE i.id = @id AND i.created_at IS NOT NULL
@@ -35,7 +35,7 @@ static class HistoryEndpoints
                 UNION ALL
 
                 SELECT 'status', sh.changed_at, {UserNames.FullNameSql("u")},
-                       sh.from_status, sh.to_status, NULL, NULL, NULL, NULL, NULL, NULL
+                       sh.from_status, sh.to_status, NULL, NULL, NULL, NULL, NULL, NULL, sh.changed_by
                 FROM item_status_history sh
                 LEFT JOIN users u ON u.id = sh.changed_by
                 WHERE sh.item_id = @id
@@ -43,7 +43,7 @@ static class HistoryEndpoints
                 UNION ALL
 
                 SELECT 'revision', rc.created_at, {UserNames.FullNameSql("u")},
-                       NULL, NULL, rc.revision_number, rc.comment, NULL, NULL, NULL, NULL
+                       NULL, NULL, rc.revision_number, rc.comment, NULL, NULL, NULL, NULL, rc.created_by
                 FROM item_revision_comments rc
                 LEFT JOIN users u ON u.id = rc.created_by
                 WHERE rc.item_id = @id
@@ -51,7 +51,7 @@ static class HistoryEndpoints
                 UNION ALL
 
                 SELECT CASE WHEN ah.action = 'added' THEN 'attachment_added' ELSE 'attachment_removed' END,
-                       ah.at, {UserNames.FullNameSql("u")}, NULL, NULL, NULL, NULL, ah.file_name, NULL, NULL, NULL
+                       ah.at, {UserNames.FullNameSql("u")}, NULL, NULL, NULL, NULL, ah.file_name, NULL, NULL, NULL, ah.user_id
                 FROM item_attachment_history ah
                 LEFT JOIN users u ON u.id = ah.user_id
                 WHERE ah.item_id = @id
@@ -59,7 +59,7 @@ static class HistoryEndpoints
                 UNION ALL
 
                 SELECT CASE WHEN oh.action = 'locked' THEN 'owner_locked' ELSE 'owner_released' END,
-                       oh.at, {UserNames.FullNameSql("u")}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+                       oh.at, {UserNames.FullNameSql("u")}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, oh.user_id
                 FROM item_owner_history oh
                 LEFT JOIN users u ON u.id = oh.user_id
                 WHERE oh.item_id = @id
@@ -68,7 +68,7 @@ static class HistoryEndpoints
 
                 SELECT CASE ch.change WHEN 'name' THEN 'name_changed' ELSE ch.change END,
                        ch.at, {UserNames.FullNameSql("u")}, NULL, NULL, NULL, NULL, NULL,
-                       ch.prop_key, ch.old_value, ch.new_value
+                       ch.prop_key, ch.old_value, ch.new_value, ch.user_id
                 FROM item_change_history ch
                 LEFT JOIN users u ON u.id = ch.user_id
                 WHERE ch.item_id = @id
@@ -96,6 +96,8 @@ static class HistoryEndpoints
                     key = reader.IsDBNull(8) ? null : reader.GetString(8),
                     oldValue = reader.IsDBNull(9) ? null : reader.GetString(9),
                     newValue = reader.IsDBNull(10) ? null : reader.GetString(10),
+                    // Who, as an id: names alone can be the same for two people (the graph groups by it).
+                    userId = reader.IsDBNull(11) ? (Guid?)null : reader.GetGuid(11),
                 });
             }
 

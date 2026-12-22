@@ -260,7 +260,11 @@ static class ProblemEndpoints
             // second is told instead of silently overwriting the first.
             await using (var cmd = new NpgsqlCommand($"""
                 UPDATE item_problems
-                SET status = @status, decision_comment = COALESCE(@comment, decision_comment),
+                SET status = @status,
+                    -- The comment is shown under the name of whoever decided last: an earlier
+                    -- one stays only when that is the same person, never under someone else's.
+                    decision_comment = CASE WHEN @comment IS NOT NULL THEN @comment
+                                            WHEN decided_by = @me THEN decision_comment END,
                     decided_by = @me, decided_at = now(), fixed_revision_number = @fixedRevision
                 WHERE id = @id AND status = @current AND status IN {Unresolved} AND status <> @status;
                 """, conn))

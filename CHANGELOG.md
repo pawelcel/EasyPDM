@@ -4,6 +4,13 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Forms asked for by the CAD program.** The browser tab opened the form for a component even when the server answered that the request was no longer there, so it could be about the wrong component or be a second one for the same. It opens it now only when the request is still waiting. And when the connection broke at that moment, the tab never took that request again; now it tries again two seconds later.
+- **A request replaced by an older one.** When the CAD program asked for the next form in the very moment the tab took or cleared the previous one, the new request could be lost. The two can no longer overwrite each other.
+- **A decision's comment under the wrong name.** When a problem was accepted with a comment and then someone else closed it without one, the first person's comment was shown under the second person's name. A comment now stays only with the person who wrote it.
+- **Two people with the same name in the history graph.** Their changes made close together were folded into one row; the graph now tells people apart by their account.
+- **Language names that differ only in case.** On a database created with the C locale, "Język" and "JĘZYK" could both be added under Settings → Language. They are now refused as duplicates whatever the database's locale.
+
 ## [26.12.21]
 
 **In short:** an item's history is drawn as a graph, with its revisions, statuses and problems on one line.

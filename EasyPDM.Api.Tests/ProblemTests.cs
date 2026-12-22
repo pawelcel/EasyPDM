@@ -134,6 +134,33 @@ public class ProblemTests
     }
 
     [Fact]
+    public async Task A_decision_comment_is_never_shown_under_someone_elses_name()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = factory.CreateClient();
+        await admin.LoginAsync("admin", "admin");
+        using var reporter = await UserAsync(factory, admin, "reporter");
+        var projectId = await admin.CreateProjectAsync($"Problems {Guid.NewGuid()}");
+        var itemId = await admin.CreateNodeAsync(projectId, "Wspornik", "part");
+        async Task<JsonElement> ProblemAsync(Guid id) =>
+            (await ListAsync(admin, $"/api/items/{itemId}/problems")).Single(p => p.GetProperty("id").GetGuid() == id);
+
+        // Accepted with a comment, then withdrawn by the reporter without one: the comment was the
+        // administrator's, and it is not left standing as the reporter's.
+        var first = await ReportedAsync(reporter, itemId, "Wrong diameter");
+        (await DecideAsync(admin, first, "to_fix", "Change the diameter")).EnsureSuccessStatusCode();
+        (await DecideAsync(reporter, first, "withdrawn")).EnsureSuccessStatusCode();
+        var withdrawn = await ProblemAsync(first);
+        Assert.Equal(JsonValueKind.Null, withdrawn.GetProperty("decisionComment").ValueKind);
+
+        // The same person deciding again without a comment keeps their own.
+        var second = await ReportedAsync(reporter, itemId, "Missing chamfer");
+        (await DecideAsync(admin, second, "to_fix", "Add 1x45")).EnsureSuccessStatusCode();
+        (await DecideAsync(admin, second, "fixed")).EnsureSuccessStatusCode();
+        Assert.Equal("Add 1x45", (await ProblemAsync(second)).GetProperty("decisionComment").GetString());
+    }
+
+    [Fact]
     public async Task A_report_needs_a_description_and_a_part_or_assembly()
     {
         await using var factory = new EasyPDMWebApplicationFactory();
