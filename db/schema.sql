@@ -79,6 +79,25 @@ GRANT SELECT, INSERT, DELETE ON project_users TO CURRENT_USER;
 -- ============================================================
 -- Elementy (pliki CAD i powiązane dokumenty)
 -- ============================================================
+-- Text GET /api/items searches in (migration 097); items_all.search_text below keeps it.
+-- One line per searchable value: the name, the number as typed (C14), the number as shown with
+-- the name (C000014(Shaft), ItemNumbering.RecordName) and every string VALUE in the properties, nested ones included -- never
+-- the keys, or "name" and "text" would find nearly every item.
+-- Only pg_catalog functions here: pg_restore runs it with an empty search_path.
+CREATE FUNCTION item_search_text(file_name text, prefix text, number integer, digits integer, properties jsonb)
+RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT lower(
+        COALESCE(file_name, '')
+        || COALESCE(E'\n' || COALESCE(prefix, '') || number::text, '')
+        || COALESCE(E'\n' || COALESCE(prefix, '')
+               || lpad(number::text, GREATEST(COALESCE(digits, 0), length(number::text)), '0')
+               || '(' || COALESCE(file_name, '') || ')', '')
+        || COALESCE(E'\n' || (
+               SELECT string_agg(v #>> '{}', E'\n')
+               FROM jsonb_path_query(COALESCE(properties, '{}'::jsonb), 'strict $.**') v
+               WHERE jsonb_typeof(v) = 'string'), ''))
+$$;
+
 -- Tabela nazywa się items_all, a `items` to widok elementów SPOZA kosza (migracja 089) --
 -- cały kod czyta i pisze `items`; items_all nazywa tylko to, co musi widzieć kosz.
 CREATE TABLE items_all (
@@ -109,7 +128,8 @@ CREATE TABLE items_all (
     -- Kosz (migracja 089): kiedy, kto i w którym usunięciu element trafił do kosza; NULL = nie w koszu.
     deleted_at          TIMESTAMPTZ,
     deleted_by          UUID REFERENCES users(id) ON DELETE SET NULL,
-    deleted_batch       UUID
+    deleted_batch       UUID,
+    search_text         TEXT GENERATED ALWAYS AS (item_search_text(file_name, item_number_prefix, item_number, item_number_digits, properties)) STORED
 );
 
 CREATE SEQUENCE item_number_seq START 1;
@@ -118,6 +138,10 @@ GRANT USAGE, SELECT ON SEQUENCE item_number_seq TO CURRENT_USER;
 CREATE INDEX idx_items_properties ON items_all USING GIN (properties);
 CREATE INDEX idx_items_file_type ON items_all (file_type);
 CREATE INDEX idx_items_project ON items_all (project_id);
+CREATE INDEX idx_items_item_number ON items_all (item_number);
+-- The first 200 characters only: a B-tree refuses a value over about 2.7 kB, and names have no
+-- limit. Queries order by the same expression first, then by the whole name.
+CREATE INDEX idx_items_name ON items_all (left(file_name, 200)) WHERE deleted_at IS NULL;
 CREATE INDEX idx_items_all_deleted_batch ON items_all (deleted_batch) WHERE deleted_batch IS NOT NULL;
 
 -- Widok elementów spoza kosza. Automatycznie aktualizowalny: INSERT/UPDATE/DELETE/RETURNING

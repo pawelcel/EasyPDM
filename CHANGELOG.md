@@ -8,6 +8,10 @@ All notable changes to EasyPDM are documented in this file.
 - **A warning before cancelling an item that is in released assemblies.** The confirmation lists them, at any depth, with their revision and project. Cancelling stays possible; the assemblies stay released, with a cancelled item in their BOM.
 - **A notification when the automatic backup fails.** Administrators get it with the first failure of the day and the reason; until now it was only in the server log. It can be switched off under Settings → Notifications.
 
+### Changed
+- **Much faster with large databases.** Opening a project loaded every item in the database; it now loads the project and the components it uses, also those shared from other projects. Searching unpacked the properties of every item; it now reads text prepared in advance. With 100 000 items, finding a number took about 3 seconds on our test machine and now takes 0.1, and opening a project of 1000 items fetches 0.8 MB instead of the whole database. Search finds the same things as before, and also the full name with the number, such as "C0014(Shaft)".
+- **Choosing an existing item.** "Existing item" in the Add window, and the window that opens for a CAD transfer, search on the server as you type, by number, name or properties, and show the first 50 matches: the item with exactly the typed number first, then the newest. They used to load the whole database first.
+
 ### Fixed
 - **Forms asked for by the CAD program.** The browser tab opened the form for a component even when the server answered that the request was no longer there, so it could be about the wrong component or be a second one for the same. It opens it now only when the request is still waiting. And when the connection broke at that moment, the tab never took that request again; now it tries again two seconds later.
 - **A request replaced by an older one.** When the CAD program asked for the next form in the very moment the tab took or cleared the previous one, the new request could be lost. The two can no longer overwrite each other.

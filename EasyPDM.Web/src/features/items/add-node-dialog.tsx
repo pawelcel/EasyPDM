@@ -12,14 +12,6 @@ import {
 } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox"
-import {
   Dialog,
   DialogContent,
   DialogFooter,
@@ -45,6 +37,7 @@ import {
   ProductTypeAndSubtypeFields,
   PropField,
 } from "@/features/items/property-fields"
+import { ItemPicker } from "@/features/items/item-picker"
 import { ASSEMBLY_KIND_FIELDS, PART_KIND_FIELDS } from "@/features/items/part-property-form"
 import { ProcessSelect } from "@/features/processes/process-select"
 import { DocumentationLanguageProvider } from "@/features/project-languages/documentation-language"
@@ -275,7 +268,6 @@ function AddNodeDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [availableModesKey, lockMode])
-  const [allItems, setAllItems] = useState<Item[]>([])
 
   // Folder / Część
   const [name, setName] = useState(initialName ?? "")
@@ -356,45 +348,29 @@ function AddNodeDialog({
   const [propsText, setPropsText] = useState("")
 
   // Istniejący element
-  const [childId, setChildId] = useState("")
+  const [child, setChild] = useState<Item | null>(null)
   const [quantity, setQuantity] = useState("1")
 
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
-  // Kandydaci do "Istniejący element" — pobierane leniwie z całej bazy, nie tylko z tego
-  // projektu, bo Część/Złożenie mogą być współdzielone jako komponent w wielu projektach.
-  useEffect(() => {
-    if (!open) return
-    api
-      .getItems({})
-      .then(setAllItems)
-      .catch(() => setAllItems([]))
-  }, [open])
-
-  const partsAndAssemblies = allItems.filter(
-    (i) => i.itemType === "part" || i.itemType === "assembly"
-  )
   // Pod folderem i w korzeniu dochodzą foldery i pliki z całej bazy (pod złożeniem nie
   // wolno -- BOM to tylko Części i Złożenia, zob. modesForParent i IsChildTypeAllowed). Są
   // współdzielone tak samo jak Część: ten sam folder albo plik może stać w wielu miejscach
   // i projektach (decyzja użytkownika). Wcześniej lista miała tylko Części i Złożenia, więc
   // folderu czy pliku po "Usuń ze struktury" nie dało się nigdzie wstawić z powrotem.
   // Wstawienie folderu do jego własnego podfolderu serwer odrzuca jako cykl.
-  const foldersAndFiles =
-    parentType === "assembly" ? [] : allItems.filter((i) => i.itemType === "folder" || i.itemType === "file")
+  const existingTypes: ItemType[] =
+    parentType === "assembly" ? ["part", "assembly"] : ["part", "assembly", "folder", "file"]
 
   // Dowolna Część/Złożenie z całej bazy (poza samym sobą, gdy dodajemy pod konkretnym
   // rodzicem) — ten sam komponent można wykorzystać w wielu złożeniach/projektach.
   // Na poziomie głównym (bez rodzica): wybór elementu z innego projektu przenosi go
   // (project_id) i pokazuje jako korzeń tego projektu; wybór elementu już należącego
   // do tego projektu po prostu przywraca go, jeśli był odpięty („Usuń ze struktury”).
-  const candidates = [...partsAndAssemblies, ...foldersAndFiles].filter((i) => i.id !== parentId)
-
   // Folder i plik nie mają numeru, więc sama nazwa nic nie mówi o typie -- dopisujemy go.
-  function existingLabel(item: Item | undefined): string | undefined {
-    if (!item) return undefined
-    const label = candidateLabel(item)
+  function existingLabel(item: Item): string {
+    const label = itemDisplayLabel(item)
     return item.itemType === "folder" || item.itemType === "file"
       ? `${label} — ${t(item.itemType === "folder" ? "itemType.folder" : "itemType.file")}`
       : label
@@ -410,7 +386,7 @@ function AddNodeDialog({
     setFile(null)
     setPropsText("")
     setProcesses([])
-    setChildId("")
+    setChild(null)
     setQuantity("1")
     setError("")
     if (needsProjectPicker) {
@@ -560,7 +536,7 @@ function AddNodeDialog({
   }
 
   async function handleLinkExisting() {
-    if (!childId) {
+    if (!child) {
       setError(t("addNode.selectItemRequired"))
       return
     }
@@ -575,15 +551,14 @@ function AddNodeDialog({
           setSubmitting(false)
           return
         }
-        await api.addChild(parentId, childId, qty)
+        await api.addChild(parentId, child.id, qty)
       } else {
         // Bez rodzica: element z innego projektu trzeba przenieść (project_id) i pokazać jako
         // korzeń; element już należący do tego projektu — po prostu przywracamy jego widoczność.
-        const target = candidates.find((c) => c.id === childId)
-        if (target && target.projectId !== projectId) {
-          await api.moveItemToProject(childId, projectId)
+        if (child.projectId !== projectId) {
+          await api.moveItemToProject(child.id, projectId)
         } else {
-          await api.setShowInTree(childId, true)
+          await api.setShowInTree(child.id, true)
         }
       }
       setOpen(false)
@@ -1087,44 +1062,25 @@ function AddNodeDialog({
             ) : (
               <Hint>{t("addNode.existingHintNoParent")}</Hint>
             )}
-            {candidates.length === 0 ? (
-              <Hint>{t("addNode.noCandidates")}</Hint>
-            ) : (
+            <Label>{t("addNode.elementLabel")}</Label>
+            <ItemPicker
+              itemTypes={existingTypes}
+              excludeId={parentId}
+              value={child}
+              onChange={setChild}
+              itemLabel={existingLabel}
+            />
+            {parentId && (
               <>
-                <Label>{t("addNode.elementLabel")}</Label>
-                <Combobox
-                  items={candidates.map((c) => c.id)}
-                  value={childId || null}
-                  onValueChange={(v) => setChildId((v as string | null) ?? "")}
-                  itemToStringLabel={(id: string) =>
-                    existingLabel(candidates.find((c) => c.id === id)) ?? ""
-                  }
-                >
-                  <ComboboxInput placeholder={t("part.searchPlaceholder")} />
-                  <ComboboxContent>
-                    <ComboboxEmpty>{t("addNode.noMatchingItems")}</ComboboxEmpty>
-                    <ComboboxList>
-                      {(id: string) => (
-                        <ComboboxItem key={id} value={id}>
-                          {existingLabel(candidates.find((c) => c.id === id))}
-                        </ComboboxItem>
-                      )}
-                    </ComboboxList>
-                  </ComboboxContent>
-                </Combobox>
-                {parentId && (
-                  <>
-                    <Label htmlFor="node-quantity">{t("common.quantity")}</Label>
-                    <Input
-                      id="node-quantity"
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={quantity}
-                      onChange={(e) => setQuantity(e.target.value)}
-                    />
-                  </>
-                )}
+                <Label htmlFor="node-quantity">{t("common.quantity")}</Label>
+                <Input
+                  id="node-quantity"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                />
               </>
             )}
             <FormError>{error}</FormError>

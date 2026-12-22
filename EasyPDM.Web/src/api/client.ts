@@ -201,11 +201,14 @@ export const api = {
     ),
 
   // Kilka tagów = element musi mieć wszystkie (zob. GET /api/items).
-  getItems: (params: { search?: string; tags?: string[]; projectId?: string }) => {
+  // treeOf: everything a project's tree can show -- its items and the components reachable from
+  // them, also those that belong to other projects.
+  getItems: (params: { search?: string; tags?: string[]; projectId?: string; treeOf?: string }) => {
     const query = new URLSearchParams()
     if (params.search) query.set("search", params.search)
     for (const tag of params.tags ?? []) query.append("tag", tag)
     if (params.projectId) query.set("projectId", params.projectId)
+    if (params.treeOf) query.set("treeOf", params.treeOf)
     const qs = query.toString()
     return fetch(`${BASE}/items${qs ? `?${qs}` : ""}`).then((r) => handleResponse<Item[]>(r))
   },
@@ -221,6 +224,17 @@ export const api = {
     const items = await handleResponse<Item[]>(res)
     return { items, truncated: res.headers.get("X-Truncated") === "true" }
   },
+
+  // The first matches for a picker: the item whose number was typed, then the newest ones.
+  findItems: (params: { search: string; itemTypes: ItemType[]; limit: number }) => {
+    const query = new URLSearchParams({ sort: "number", limit: String(params.limit) })
+    if (params.search) query.set("search", params.search)
+    for (const type of params.itemTypes) query.append("itemType", type)
+    return fetch(`${BASE}/items?${query.toString()}`).then((r) => handleResponse<Item[]>(r))
+  },
+
+  getItemByNumber: (itemNumber: number) =>
+    fetch(`${BASE}/items/by-number/${itemNumber}`).then((r) => handleResponse<Item>(r)),
 
   getItem: (id: string) => fetch(`${BASE}/items/${id}`).then((r) => handleResponse<Item>(r)),
 

@@ -1,20 +1,13 @@
 import { useEffect, useState } from "react"
 
 import { api, ApiError } from "@/api/client"
-import { itemDisplayLabel, type Item } from "@/api/types"
+import { type Item } from "@/api/types"
 import { Button } from "@/components/ui/button"
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FormError } from "@/components/ui/form-error"
 import { Hint } from "@/components/ui/hint"
 import { AddNodeDialog } from "@/features/items/add-node-dialog"
+import { ItemPicker } from "@/features/items/item-picker"
 import { askForCadFormNotices } from "@/features/items/cad-form-notice"
 import { clearPendingCreateTicket, usePendingCreateTicket } from "@/features/items/pending-create-ticket"
 import { useLanguage } from "@/i18n/use-language"
@@ -50,8 +43,7 @@ function PendingTicketBanner() {
   const [screen, setScreen] = useState<Screen>("choice")
   const [creating, setCreating] = useState(false)
   const [duplicateSource, setDuplicateSource] = useState<Item | null>(null)
-  const [items, setItems] = useState<Item[]>([])
-  const [itemId, setItemId] = useState("")
+  const [item, setItem] = useState<Item | null>(null)
   const [exportStep, setExportStep] = useState(true)
   const [exportPdf, setExportPdf] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -60,26 +52,12 @@ function PendingTicketBanner() {
   const pickingItem = screen === "attach" || screen === "duplicate"
 
   useEffect(() => {
-    if (!pickingItem) return
-    api
-      .getItems({})
-      .then(setItems)
-      .catch(() => setItems([]))
-  }, [pickingItem])
-
-  useEffect(() => {
     setCreating(false)
     setDuplicateSource(null)
-    setItemId("")
+    setItem(null)
     setError("")
     setScreen(pendingTicket?.mode === "download" ? "attach" : "choice")
   }, [pendingTicket])
-
-  // Najnowsze na górze: zwykle pobiera się (albo dogrywa) to, nad czym się ostatnio pracowało.
-  // API zwraca listę po nazwie, przez co numery na liście skakały i wyglądało to na losowe.
-  const candidates = items
-    .filter((i) => i.itemType === "part" || i.itemType === "assembly")
-    .sort((a, b) => (b.itemNumber ?? 0) - (a.itemNumber ?? 0))
 
   // Podpowiedź z makra (etykieta lokalnego dokumentu wygląda jak już wysłany element) —
   // zaznaczana automatycznie przy pierwszym pokazaniu wyszukiwarki "Dograj do istniejącego",
@@ -88,17 +66,25 @@ function PendingTicketBanner() {
   // ewentualnym "if (!pendingTicket) return null" niżej) — stąd opcjonalne łańcuchowanie
   // zamiast wczesnego returna wewnątrz efektu.
   useEffect(() => {
-    if (screen === "attach" && !itemId && pendingTicket?.suggestedItemNumber !== undefined) {
-      const match = candidates.find((i) => i.itemNumber === pendingTicket.suggestedItemNumber)
-      if (match) setItemId(match.id)
+    const number = pendingTicket?.suggestedItemNumber
+    if (screen !== "attach" || number === undefined) return
+    let cancelled = false
+    api
+      .getItemByNumber(number)
+      // Only when nothing was picked in the meantime.
+      .then((found) => {
+        if (!cancelled) setItem((current) => current ?? found)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, candidates.length])
+  }, [screen, pendingTicket])
 
   if (!pendingTicket) return null
 
   async function confirmAttach() {
-    if (!itemId) {
+    if (!item) {
       setError(t("addNode.selectItemRequired"))
       return
     }
@@ -107,7 +93,7 @@ function PendingTicketBanner() {
     try {
       await api.attachExistingToTicket(
         pendingTicket!.ticket,
-        itemId,
+        item.id,
         isDownload ? undefined : exportStep,
         isDownload ? undefined : exportPdf
       )
@@ -121,12 +107,11 @@ function PendingTicketBanner() {
   }
 
   function confirmDuplicate() {
-    const source = candidates.find((c) => c.id === itemId)
-    if (!source) {
+    if (!item) {
       setError(t("addNode.selectItemRequired"))
       return
     }
-    setDuplicateSource(source)
+    setDuplicateSource(item)
     setCreating(true)
   }
 
@@ -166,30 +151,7 @@ function PendingTicketBanner() {
               <div className="flex flex-col gap-2">
                 {screen === "duplicate" && <Hint>{t("addNode.duplicateSourceHint")}</Hint>}
 
-                <Combobox
-                  items={candidates.map((c) => c.id)}
-                  value={itemId || null}
-                  onValueChange={(v) => setItemId((v as string | null) ?? "")}
-                  itemToStringLabel={(id: string) => {
-                    const found = candidates.find((c) => c.id === id)
-                    return found ? itemDisplayLabel(found) : ""
-                  }}
-                >
-                  <ComboboxInput placeholder={t("part.searchPlaceholder")} />
-                  <ComboboxContent>
-                    <ComboboxEmpty>{t("addNode.noMatchingItems")}</ComboboxEmpty>
-                    <ComboboxList>
-                      {(id: string) => {
-                        const found = candidates.find((c) => c.id === id)
-                        return (
-                          <ComboboxItem key={id} value={id}>
-                            {found ? itemDisplayLabel(found) : ""}
-                          </ComboboxItem>
-                        )
-                      }}
-                    </ComboboxList>
-                  </ComboboxContent>
-                </Combobox>
+                <ItemPicker itemTypes={["part", "assembly"]} value={item} onChange={setItem} />
 
                 {screen === "attach" && !isDownload && (
                   <>
@@ -230,11 +192,11 @@ function PendingTicketBanner() {
                   </Button>
                 )}
                 {screen === "duplicate" ? (
-                  <Button onClick={confirmDuplicate} disabled={!itemId}>
+                  <Button onClick={confirmDuplicate} disabled={!item}>
                     {t("app.pendingTicketDuplicateButton")}
                   </Button>
                 ) : (
-                  <Button onClick={confirmAttach} disabled={!itemId || submitting}>
+                  <Button onClick={confirmAttach} disabled={!item || submitting}>
                     {submitting ? t("common.saving") : t(isDownload ? "common.download" : "common.add")}
                   </Button>
                 )}

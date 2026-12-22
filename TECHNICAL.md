@@ -222,6 +222,25 @@ view: `SELECT *` in a view is expanded once, when it is created. A database made
 `db/schema.sql` replays migrations after 046, so 055 and 056 alter whichever of
 `items`/`items_all` is the table.
 
+### Large databases
+
+Measured with 100 000 items. Three rules keep it usable, and each was broken once:
+
+- **The browser never asks for the whole database.** A project's tree loads `treeOf` — the
+  project's items and every component reachable from them, also those owned by other projects
+  (a plain `projectId` filter would lose shared parts). The pickers ("Existing item", the
+  window that opens for a CAD transfer) ask for the first 50 matches of what was typed
+  (`item-picker.tsx`), and "Whole database" for the first 500.
+- **Search reads one column.** `items_all.search_text` (migration 097) is a generated column:
+  the name, the number as typed and as shown, and every string value of the properties,
+  lower-cased. PostgreSQL keeps it up to date, so no endpoint has to. The search is a plain
+  `LIKE` over it, still a scan of the table but without unpacking each item's JSON. To
+  make something else searchable, change `item_search_text()` **and** re-create the column:
+  replacing the function alone leaves the stored values as they were.
+- **Order by what the index holds.** `idx_items_name` is on `left(file_name, 200)`, because
+  PostgreSQL refuses an index entry over about 2.7 kB and names have no limit; the list orders
+  by that expression first, then by the whole name.
+
 A Part/Assembly can also be **duplicated** (the copy
 gets a new number, a fresh status and owner) — from the tree, the copy lands right
 under the original.
@@ -1032,7 +1051,7 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | GET | `/api/problems/open-counts`, `/api/my-work/problems` | unresolved problems per item (list marks, the release warning) / those waiting for the caller |
 | GET | `/api/problem-attachments/{id}/download` | a file of a problem report |
 | GET/POST/DELETE | `/api/project-users`, `/api/projects/{projectId}/users/{userId}` | managing user-to-project assignments — **administrator only** |
-| GET | `/api/items?search=&tag=&tag=&projectId=` | filtered item list (filtered by project access); `tag` may repeat, and an item must carry all of them |
+| GET | `/api/items?search=&tag=&tag=&projectId=&treeOf=&itemType=&sort=&limit=` | filtered item list, readable by every signed-in user; `tag` may repeat, and an item must carry all of them. `treeOf` = a project's items and every component below them, `itemType` may repeat (any of them), `sort=number` = the typed number first, then the newest. See "Large databases" |
 | GET | `/api/items/{id}` | item details |
 | GET | `/api/items/by-number/{itemNumber}` | item details by item number instead of guid — used by the SolidWorks macro to resolve a Drawing (.SLDDRW) to the Part/Assembly it documents |
 | POST | `/api/projects/{projectId}/nodes` | creates a Folder/Part/Assembly/File without an upload (optionally with a ticket for a CAD macro) |

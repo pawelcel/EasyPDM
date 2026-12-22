@@ -607,16 +607,21 @@ static class ItemEndpoints
         });
 
         // ============================================================
-        // GET /api/items?search=&tag=&tag=&projectId=
+        // GET /api/items?search=&tag=&tag=&projectId=&treeOf=&itemType=&itemType=&sort=&limit=
         // Lista elementów z opcjonalnym filtrem po nazwie/właściwościach, tagach i projekcie.
         // "tag" może wystąpić kilka razy: element musi mieć WSZYSTKIE podane tagi -- tak samo
         // jak pozostałe filtry, kolejny tag zawęża wynik, a nie go poszerza.
+        // "treeOf" = everything a project's tree can show: the project's items and all components
+        // reachable from them, also those that belong to other projects.
+        // "itemType" may repeat (any of them); "sort=number" puts the item whose number was typed
+        // first, then the newest numbers -- for the pickers, which show only the first few.
         // Świadomie otwarta dla KAŻDEGO zalogowanego użytkownika, niezależnie od przypisania
         // do projektu (project_users) — ograniczenia project_users dotyczą pracy w konkretnym
         // projekcie (jego drzewa/struktury) i zapisów, nie samego globalnego odczytu/
         // wyszukiwania elementów ("Cała baza" ma być czytelna dla wszystkich).
         // ============================================================
-        app.MapGet("/api/items", async (string? search, string[]? tag, Guid? projectId, int? limit, HttpContext ctx) =>
+        app.MapGet("/api/items", async (string? search, string[]? tag, Guid? projectId, Guid? treeOf,
+            string[]? itemType, string? sort, int? limit, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
@@ -626,7 +631,38 @@ static class ItemEndpoints
             // dla elementów bez projektu (i.project_id IS NULL). Ograniczenia project_users
             // dotyczą wyłącznie PRACY w konkretnym projekcie (jego drzewa/struktury, zob.
             // GET /api/projects/{id}/relations) i wszystkich zapisów — nie samego odczytu.
-            const string sql = """
+
+            // The tree's item ids come first as an array: with the CTE inside the big query the
+            // planner has no idea how many there are and reads the whole table.
+            Guid[]? treeIds = null;
+            if (treeOf is not null)
+            {
+                await using var treeCmd = new NpgsqlCommand("""
+                    WITH RECURSIVE reachable AS (
+                        SELECT id AS item_id FROM items WHERE project_id = @projectId
+                        UNION
+                        SELECT ir.child_id FROM item_relations ir
+                        JOIN reachable r ON ir.parent_id = r.item_id
+                    )
+                    SELECT COALESCE(array_agg(item_id), '{}') FROM reachable;
+                    """, conn);
+                treeCmd.Parameters.AddWithValue("projectId", treeOf.Value);
+                treeIds = (Guid[])(await treeCmd.ExecuteScalarAsync())!;
+            }
+
+            // Left of the name first, because that is what the index holds (idx_items_name).
+            var orderBy = sort == "number"
+                ? """
+                  (@search::text IS NOT NULL AND lower(@search) IN (
+                       i.item_number::text,
+                       lower(COALESCE(i.item_number_prefix, '') || i.item_number::text),
+                       lower(COALESCE(i.item_number_prefix, '') || lpad(i.item_number::text,
+                           GREATEST(COALESCE(i.item_number_digits, 0), length(i.item_number::text)), '0')))) IS TRUE DESC,
+                  i.item_number DESC NULLS LAST, i.file_name
+                  """
+                : "left(i.file_name, 200), i.file_name";
+
+            var sql = $$"""
                 SELECT i.id, i.project_id, i.file_name, i.file_type, i.file_path, i.properties, i.modified_at,
                        i.item_type, i.item_number, i.item_number_prefix, i.show_in_tree, i.status, i.revision_number,
                        i.root_position, i.owner_id, i.owner_locked, u.display_name, i.item_number_digits,
@@ -636,25 +672,17 @@ static class ItemEndpoints
                        EXISTS (SELECT 1 FROM item_relations r WHERE r.child_id = i.id) AS has_parent
                 FROM items i
                 LEFT JOIN users u ON u.id = i.owner_id
-                WHERE (@search::text IS NULL OR i.file_name ILIKE '%' || @search || '%'
-                                               -- Po WARTOŚCIACH tekstowych właściwości, także zagnieżdżonych
-                                               -- (obróbki, tłumaczenia). Dawniej szukało w całym JSON-ie jako
-                                               -- tekście, więc "name", "text" czy "rodzaj" trafiały w nazwy
-                                               -- kluczy i zwracały prawie każdy element.
-                                               OR EXISTS (SELECT 1 FROM jsonb_path_query(COALESCE(i.properties, '{}'::jsonb), 'strict $.**') v
-                                                          WHERE jsonb_typeof(v) = 'string' AND v #>> '{}' ILIKE '%' || @search || '%')
-                                               OR (COALESCE(i.item_number_prefix, '') || i.item_number::text) ILIKE '%' || @search || '%'
-                                               -- And the number as it is shown, with the zeros frozen on the
-                                               -- item (ItemNumbering.Label): C000014, not only C14.
-                                               OR (COALESCE(i.item_number_prefix, '') || lpad(i.item_number::text,
-                                                      GREATEST(COALESCE(i.item_number_digits, 0), length(i.item_number::text)), '0'))
-                                                  ILIKE '%' || @search || '%')
+                -- search_text (migration 097): the name, the number as typed and as shown, and the
+                -- string values of the properties, lower-cased.
+                WHERE (@search::text IS NULL OR i.search_text LIKE '%' || lower(@search) || '%')
+                  AND (@treeIds::uuid[] IS NULL OR i.id = ANY(@treeIds))
+                  AND (cardinality(@itemTypes) = 0 OR i.item_type = ANY(@itemTypes))
                   AND (cardinality(@tags) = 0 OR (
                         SELECT count(DISTINCT t.name) FROM item_tags it
                         JOIN tags t ON t.id = it.tag_id
                         WHERE it.item_id = i.id AND t.name = ANY(@tags)) = cardinality(@tags))
                   AND (@projectId::uuid IS NULL OR i.project_id = @projectId)
-                ORDER BY i.file_name
+                ORDER BY {{orderBy}}
                 LIMIT @limitPlusOne;
                 """;
 
@@ -664,6 +692,11 @@ static class ItemEndpoints
             var tags = (tag ?? Array.Empty<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToArray();
             cmd.Parameters.AddWithValue("tags", tags);
             cmd.Parameters.AddWithValue("projectId", (object?)projectId ?? DBNull.Value);
+            cmd.Parameters.Add(new NpgsqlParameter("treeIds", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Uuid)
+            {
+                Value = (object?)treeIds ?? DBNull.Value,
+            });
+            cmd.Parameters.AddWithValue("itemTypes", itemType ?? Array.Empty<string>());
             // limit (opcjonalny) — "Cała baza" prosi o pierwsze N pasujących, żeby duża baza nie
             // ładowała się w całości; jeden wiersz więcej mówi, czy coś zostało pominięte. Bez
             // limitu (makra CAD, listy wyboru) wynik jest pełny jak dotąd. LIMIT NULL = bez limitu.

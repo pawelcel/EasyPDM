@@ -16,12 +16,12 @@ export function useProjectTree(projectId: string) {
     if (!projectId) return
     if (loadedProjectIdRef.current !== projectId) setLoading(true)
     try {
-      // Pobieramy WSZYSTKIE elementy (nie tylko z tego projektu) — Część/Złożenie może być
-      // podpięte jako współdzielony komponent pod złożeniem w innym projekcie, więc do
-      // poprawnego wyrenderowania takiego dziecka potrzebujemy go w puli niezależnie od tego,
-      // do którego projektu formalnie należy. Korzenie i tak zostają ograniczone do tego projektu.
+      // Not only this project's items: a part or assembly can be a shared component under an
+      // assembly of another project, and has to be here to be drawn. The server follows the
+      // structure down from the project (treeOf); fetching the whole database took seconds and
+      // tens of megabytes with 100 000 items. The roots are still this project's items only.
       const [allItems, nextRelations] = await Promise.all([
-        api.getItems({}),
+        api.getItems({ treeOf: projectId }),
         api.getProjectRelations(projectId),
       ])
       setItems(allItems)
