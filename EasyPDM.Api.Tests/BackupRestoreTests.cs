@@ -198,6 +198,61 @@ public class BackupRestoreTests
         finally { await DropDatabaseAsync(); }
     }
 
+    // The dump is taken first and the files are copied after it; a STEP replaced in between was in
+    // the dump under its old name and in the ZIP under its new one.
+    [Fact]
+    public async Task A_file_replaced_while_the_backup_is_made_is_restored_as_it_was()
+    {
+        var connection = await FreshDatabaseAsync();
+        try
+        {
+            await using var factory = Factory(connection);
+            using var admin = factory.CreateClient();
+            await admin.LoginAsync("admin", "admin");
+            var projectId = await admin.CreateProjectAsync("Backup");
+            var item = await admin.CreateNodeAsync(projectId, "Plate", "part");
+            async Task UploadStepAsync(string name, string content)
+            {
+                using var form = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(content)), "file", name }, { new StringContent("step"), "role" } };
+                (await admin.PostAsync($"/api/items/{item}/attachments", form)).EnsureSuccessStatusCode();
+            }
+            async Task<(Guid Id, string Name)> StepAsync()
+            {
+                var one = (await admin.GetFromJsonAsync<JsonElement>($"/api/items/{item}/attachments")).EnumerateArray().Single();
+                return (one.GetProperty("id").GetGuid(), one.GetProperty("fileName").GetString()!);
+            }
+            await UploadStepAsync("before.step", "before");
+            var before = await StepAsync();
+
+            // pg_dump has looked at the database and waits for this table.
+            Task<byte[]> backup;
+            await using (var conn = new NpgsqlConnection(connection))
+            {
+                await conn.OpenAsync();
+                await using var tx = await conn.BeginTransactionAsync();
+                await using (var hold = new NpgsqlCommand("LOCK TABLE company_profile IN ACCESS EXCLUSIVE MODE;", conn, tx))
+                    await hold.ExecuteNonQueryAsync();
+                backup = admin.GetByteArrayAsync("/api/settings/backup");
+                await using var waiting = new NpgsqlCommand(
+                    "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'pg_dump' AND wait_event_type = 'Lock';", conn, tx);
+                for (var i = 0; i < 60 && (long)(await waiting.ExecuteScalarAsync())! == 0; i++)
+                    await Task.Delay(250);
+                await UploadStepAsync("after.step", "after");
+                await tx.CommitAsync();
+            }
+            var zip = await backup;
+            Assert.Equal("after.step", (await StepAsync()).Name);
+            // The old file has only waited for the backup.
+            Assert.Single(Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories));
+
+            Assert.Equal(0, (await RestoreAsync(admin, zip)).GetProperty("filesMissing").GetInt32());
+            await admin.LoginAsync("admin", "admin");
+            Assert.Equal(before, await StepAsync());
+            Assert.Equal("before", await admin.GetStringAsync($"/api/attachments/{before.Id}/file"));
+        }
+        finally { await DropDatabaseAsync(); }
+    }
+
     [Fact]
     public async Task Administrators_are_told_of_an_automatic_backup_made_without_some_files()
     {
@@ -228,6 +283,40 @@ public class BackupRestoreTests
             Assert.True(File.Exists(Path.Combine(second.BackupRoot, told.Value.GetProperty("data").GetProperty("fileName").GetString()!)));
         }
         finally { await DropDatabaseAsync(); }
+    }
+
+    [Fact]
+    public async Task Administrators_are_told_once_that_the_automatic_backup_failed()
+    {
+        var connection = await FreshDatabaseAsync();
+        var notADirectory = Path.GetTempFileName();
+        try
+        {
+            await using (var first = Factory(connection))
+            {
+                using var admin = first.CreateClient();
+                await admin.LoginAsync("admin", "admin");
+                (await admin.PatchAsJsonAsync("/api/settings/backup-schedule", new { enabled = true, frequency = "daily", hour = 0, minute = 0, retentionCount = 3 })).EnsureSuccessStatusCode();
+            }
+
+            // The backup is due, and the place for it cannot be made.
+            await using var second = new EasyPDMWebApplicationFactory { ExtraSettings = new() { ["ConnectionString"] = connection, ["BackupRoot"] = Path.Combine(notADirectory, "backups") } };
+            using var admin2 = second.CreateClient();
+            await admin2.LoginAsync("admin", "admin");
+            List<JsonElement> told = [];
+            for (var i = 0; i < 40 && told.Count == 0; i++)
+            {
+                await Task.Delay(500);
+                told = (await admin2.GetFromJsonAsync<JsonElement>("/api/notifications")).GetProperty("items").EnumerateArray()
+                    .Where(n => n.GetProperty("type").GetString() == "backup_failed").ToList();
+            }
+            Assert.NotEmpty(Assert.Single(told).GetProperty("data").GetProperty("error").GetString()!);
+        }
+        finally
+        {
+            await DropDatabaseAsync();
+            File.Delete(notADirectory);
+        }
     }
 
     [Fact]

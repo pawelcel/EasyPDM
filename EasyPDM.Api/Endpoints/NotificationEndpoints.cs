@@ -17,7 +17,7 @@ static class NotificationEndpoints
     [
         "status_review", "status_released", "status_regressed", "new_revision",
         "project_assigned", "project_unassigned", "project_deleted",
-        "password_changed", "low_disk_space", "backup_incomplete", "sample_project",
+        "password_changed", "low_disk_space", "backup_incomplete", "backup_failed", "sample_project",
         "client_verification_needs_work", "client_verification_verified",
         "assembly_assigned", "progress_reviewed",
         "problem_reported", "problem_decided"

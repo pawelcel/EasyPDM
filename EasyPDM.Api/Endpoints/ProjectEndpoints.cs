@@ -341,7 +341,7 @@ static class ProjectEndpoints
             // ktory nadal istnieje.
             foreach (var path in attachmentPaths)
             {
-                try { File.Delete(path); } catch (IOException) { /* magazyn i tak jest sierocy -- nie blokujemy usuniecia */ }
+                StoredFiles.Delete(path);
             }
 
             foreach (var userId in assignedUserIds)

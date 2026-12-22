@@ -340,7 +340,12 @@ the status change that starts it (released or cancelled → in progress), becaus
 the status first, for a quick answer, and again in its transaction with the item's row held
 (`ItemEndpoints.LockForEditAsync`, `FOR NO KEY UPDATE`); `PATCH /status` holds the same row before
 it looks at the BOM. A new endpoint that changes an item has to do the same, or its change can
-land in an item released between its check and its write.
+land in an item released between its check and its write. The same goes for anything else a
+decision rests on -- the owner, the files, a position in the BOM: it is read after the item is
+held (`LockItemAsync`), not taken from what was read before. Whoever holds more than one item
+(an assembly being approved holds its whole BOM, a deletion holds a folder's contents) takes
+`StructureEndpoints.LockStructureAsync` first, so that two such operations cannot each hold what
+the other is waiting for.
 
 **Owner and lock** (`owner_id`/`owner_locked`) — independent of status. The creator of a
 Part/Assembly immediately becomes its owner and the item is locked: while the lock
@@ -970,7 +975,8 @@ CAD upload or download (`cad_transfer_finished`), being assigned to or removed f
 (`project_assigned`/`project_unassigned`), an assigned project being deleted
 (`project_deleted`), your password being changed by an admin (`password_changed`), low
 disk space on the storage (`low_disk_space`, administrators only), an automatic backup made
-without some files (`backup_incomplete`, administrators only, once per missing file), and the one-time
+without some files (`backup_incomplete`, administrators only, once per missing file) or failed (`backup_failed`, administrators
+only, once a day), and the one-time
 sample-project notice (`sample_project`, fired when a genuinely empty database seeds one
 demo project/assembly/two parts on first startup — gated by
 `system_state.sample_project_seeded`, so it never re-fires, even after a manual Danger
@@ -1427,7 +1433,10 @@ right after logging in.
    uses the same table list. The backup's files go over the ones in the storage; what
    neither the backup nor the restored database knows is deleted. A file the database names
    but the backup lacks (out of reach when it was made) stays if it is in the storage
-   (`filesKept`) and is counted if it is not (`filesMissing`). A backup made without such
+   (`filesKept`) and is counted if it is not (`filesMissing`). The dump and the list of files it
+   names come from one exported snapshot, and files are deleted only through
+   `StoredFiles.Delete`, which waits while a backup is being made: so a file replaced meanwhile
+   is still there to be copied. Code that deletes from the storage must go through it. A backup made without such
    files lists them in `missing-files.txt` and says so in the server log.
    One CAD file per revision comes from the file names the macros give
    (`record name.REVISION.ext`, in every CAD integration, uploaded over HTTP or, by the

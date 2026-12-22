@@ -383,7 +383,10 @@ static class AttachmentEndpoints
             await using (var deleteCmd = new NpgsqlCommand("DELETE FROM item_attachments WHERE id = @id;", conn, tx))
             {
                 deleteCmd.Parameters.AddWithValue("id", id);
-                await deleteCmd.ExecuteNonQueryAsync();
+                // Replaced or deleted since: what stands there now -- a new STEP, with its picture and
+                // its mesh -- is not what this request is about.
+                if (await deleteCmd.ExecuteNonQueryAsync() == 0)
+                    return Results.NotFound();
             }
 
             await LogAttachmentHistoryAsync(conn, tx, itemId, fileName, "removed", userId);
@@ -512,8 +515,7 @@ static class AttachmentEndpoints
         {
             if (keepPath is not null && string.Equals(Path.GetFullPath(path), Path.GetFullPath(keepPath), StringComparison.Ordinal))
                 continue;
-            // A file left behind in the storage is not worth failing for: the change is saved.
-            try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            StoredFiles.Delete(path);
         }
     }
 

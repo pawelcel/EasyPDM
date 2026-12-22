@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 
 import { api } from "@/api/client"
 import {
+  itemDisplayLabel,
   revisionLabel,
   STATUS_LABEL_KEYS,
   type BomBlockedReason,
@@ -9,6 +10,7 @@ import {
   type ItemStatus,
   type RevisionComment,
   type StatusPrecheck,
+  type UsedInEntry,
 } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { buttonVariants } from "@/components/ui/button-variants"
@@ -64,6 +66,8 @@ function StatusControl({
   // zapytanie albo przejście w ogóle reguły nie dotyczy, zob. needsBomCheck).
   const [precheck, setPrecheck] = useState<StatusPrecheck | null>(null)
   const [checking, setChecking] = useState(false)
+  // The released assemblies this item is in, when it is about to be cancelled.
+  const [releasedWith, setReleasedWith] = useState<UsedInEntry[]>([])
   // Ustawienie "wydaje tylko administrator" (Ustawienia -> Użytkownicy). Serwer i tak
   // odmówi, ale wyszarzony przycisk z wyjaśnieniem jest czytelniejszy niż błąd po kliknięciu.
   const { user } = useAuth()
@@ -89,7 +93,21 @@ function StatusControl({
     setComment("")
     setError(null)
     setPrecheck(null)
+    setReleasedWith([])
     setPending(target)
+    if (target === "anulowana") {
+      // Cancelling is allowed all the same: it is how a part found to be wrong is taken out of
+      // use. But whoever does it should know what was approved with it.
+      setChecking(true)
+      try {
+        setReleasedWith((await api.getUsedIn(item.id)).filter((e) => e.itemType === "assembly" && e.status === "wydany"))
+      } catch {
+        setReleasedWith([])
+      } finally {
+        setChecking(false)
+      }
+      return
+    }
     if (!needsBomCheck(target)) return
 
     setChecking(true)
@@ -269,6 +287,20 @@ function StatusControl({
                 statusTo: t(STATUS_LABEL_KEYS[pending]),
               })
             )}
+              {releasedWith.length > 0 && (
+                <div className="mt-2 text-amber-600 dark:text-amber-400">
+                  <p className="font-medium">{t("item.cancelReleasedWarning", { count: releasedWith.length })}</p>
+                  <ul className="max-h-40 list-disc overflow-y-auto pl-5">
+                    {releasedWith.map((e) => (
+                      <li key={e.id}>
+                        {itemDisplayLabel(e)}
+                        {e.revisionLabel && ` · ${t("item.revisionShort")} ${e.revisionLabel}`}
+                        {e.projectName && ` · ${e.projectName}`}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {openProblems > 0 && (
                 <p className="mt-2 font-medium text-amber-600 dark:text-amber-400">
                   {t("problem.releaseWarning", { count: openProblems })}

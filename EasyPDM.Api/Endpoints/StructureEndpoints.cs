@@ -513,6 +513,7 @@ static class StructureEndpoints
                 return ItemEndpoints.ProjectAccessForbidden();
 
             await using var tx = await conn.BeginTransactionAsync();
+            await LockStructureAsync(conn, tx);
 
             // Korzeń = show_in_tree=true, NIEZALEŻNIE od tego, czy element ma też rodzica gdzie
             // indziej -- element może być jednocześnie widoczny jako korzeń projektu I zagnieżdżony

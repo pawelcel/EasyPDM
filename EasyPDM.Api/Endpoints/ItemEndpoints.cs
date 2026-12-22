@@ -480,18 +480,17 @@ static class ItemEndpoints
 
             if (body?.InsertAfterOriginal is true && body.ParentId is not null)
             {
-                (int Position, decimal Quantity)? relation = null;
-                await using (var relCmd = new NpgsqlCommand(
-                    "SELECT position, quantity FROM item_relations WHERE parent_id = @parentId AND child_id = @childId;", conn, tx))
+                async Task<(int Position, decimal Quantity)?> WhereItStandsAsync()
                 {
+                    await using var relCmd = new NpgsqlCommand(
+                        "SELECT position, quantity FROM item_relations WHERE parent_id = @parentId AND child_id = @childId;", conn, tx);
                     relCmd.Parameters.AddWithValue("parentId", body.ParentId.Value);
                     relCmd.Parameters.AddWithValue("childId", id);
                     await using var reader = await relCmd.ExecuteReaderAsync();
-                    if (await reader.ReadAsync())
-                        relation = (reader.GetInt32(0), reader.GetDecimal(1));
+                    return await reader.ReadAsync() ? (reader.GetInt32(0), reader.GetDecimal(1)) : null;
                 }
 
-                if (relation is not null)
+                if (await WhereItStandsAsync() is not null)
                 {
                     // The copy is a new line in the parent's BOM, so the parent has to allow it as
                     // it does for any other (POST .../children): a released assembly was changed
@@ -502,12 +501,16 @@ static class ItemEndpoints
                         return ProjectAccessForbidden();
                     if ((await LockForEditAsync(conn, tx, body.ParentId.Value, currentUser.Id, StructureEndpoints.StructureLocked)).Refused is { } refused)
                         return refused;
+                    // Again, now that the parent is held and its BOM stays as it is: someone may have
+                    // just dragged the original to another line, or taken it out.
+                    if (await WhereItStandsAsync() is not { } relation)
+                        return Results.Conflict("The item is no longer in this assembly — refresh and try again.");
 
                     await using (var shiftCmd = new NpgsqlCommand(
                         "UPDATE item_relations SET position = position + 1 WHERE parent_id = @parentId AND position > @position;", conn, tx))
                     {
                         shiftCmd.Parameters.AddWithValue("parentId", body.ParentId.Value);
-                        shiftCmd.Parameters.AddWithValue("position", relation.Value.Position);
+                        shiftCmd.Parameters.AddWithValue("position", relation.Position);
                         await shiftCmd.ExecuteNonQueryAsync();
                     }
 
@@ -521,8 +524,8 @@ static class ItemEndpoints
                     {
                         insertRelCmd.Parameters.AddWithValue("parentId", body.ParentId.Value);
                         insertRelCmd.Parameters.AddWithValue("childId", newId);
-                        insertRelCmd.Parameters.AddWithValue("quantity", relation.Value.Quantity);
-                        insertRelCmd.Parameters.AddWithValue("position", relation.Value.Position + 1);
+                        insertRelCmd.Parameters.AddWithValue("quantity", relation.Quantity);
+                        insertRelCmd.Parameters.AddWithValue("position", relation.Position + 1);
                         await insertRelCmd.ExecuteNonQueryAsync();
                     }
 
@@ -534,6 +537,7 @@ static class ItemEndpoints
 
             if (body?.InsertAfterOriginal is true)
             {
+                await StructureEndpoints.LockStructureAsync(conn, tx);   // no reordering of the roots meanwhile
                 Guid? projectId;   // null: an item in no project, among the others that are in none
                 int sourceRootPosition;
                 await using (var infoCmd = new NpgsqlCommand(
@@ -1110,16 +1114,21 @@ static class ItemEndpoints
             // Powiadomienia wysyłamy dopiero PO zatwierdzeniu (niżej), żeby nikt nie dostał
             // wiadomości o zmianie, która finalnie się wycofała.
             //
-            // The item's row is held before the BOM is looked at: everything that changes the item
-            // or its BOM holds it too (LockForEditAsync), so what is checked here is what gets
-            // approved. A component added between the check and the change used to get in unseen.
+            // The item is held before the BOM is looked at, and so is everything in it: what is
+            // checked here is what gets approved. A component added between the check and the
+            // change used to get in unseen, and so did one cancelled in between.
             await using var tx = await conn.BeginTransactionAsync();
-            await using (var lockCmd = new NpgsqlCommand("SELECT status FROM items WHERE id = @id FOR NO KEY UPDATE;", conn, tx))
-            {
-                lockCmd.Parameters.AddWithValue("id", id);
-                if (await lockCmd.ExecuteScalarAsync() as string != currentStatus)
-                    return Results.Conflict("The item's status changed in the meantime — refresh and try again.");
-            }
+            var approvesBom = itemType == "assembly" && body.Status is ("sprawdzany" or "wydany");
+            if (approvesBom)
+                await StructureEndpoints.LockStructureAsync(conn, tx);
+            await LockItemAsync(conn, tx, id);
+            if (await GetItemTypeAndStatus(conn, tx, id) is not { } held || held.Status != currentStatus)
+                return Results.Conflict("The item's status changed in the meantime — refresh and try again.");
+            if (!CanEditOwnerLocked(user.Id, held.OwnerId, held.OwnerLocked) && user.Role != "admin")
+                return OwnerLockedForbidden();
+            info = held;
+            if (approvesBom)
+                await LockBomAsync(conn, tx, id);
 
             // Złożenie z anulowanym elementem w BOM-ie (na dowolnej głębokości, nie tylko
             // bezpośrednie dzieci) nie może zostać wydane — komunikat wskazuje który
@@ -1351,12 +1360,13 @@ static class ItemEndpoints
         // ============================================================
         app.MapPost("/api/items/{id:guid}/lock", async (Guid id, HttpContext ctx) =>
         {
-            var info = await GetItemTypeAndStatus(connectionString, id);
-            if (info is null)
-                return Results.NotFound();
-
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await LockItemAsync(conn, tx, id);
+            var info = await GetItemTypeAndStatus(conn, tx, id);
+            if (info is null)
+                return Results.NotFound();
 
             if (!await HasProjectAccessAsync(conn, ctx, info.Value.ProjectId))
                 return ProjectAccessForbidden();
@@ -1371,26 +1381,17 @@ static class ItemEndpoints
             if (IsOwnerLocked(info.Value.OwnerId, info.Value.OwnerLocked) && info.Value.OwnerId != user.Id && !isAdmin)
                 return OwnerLockedForbidden();
 
-            // WHERE (owner_locked = false OR owner_id = @ownerId OR @isAdmin) odtwarza dokładnie
-            // ten sam warunek co sprawdzenie wyżej, ale ATOMOWO w samym UPDATE — bez tego dwóch
-            // użytkowników klikających "Zablokuj" na tym samym, właśnie odblokowanym elemencie
-            // niemal jednocześnie mogłoby OBAJ przejść powyższe sprawdzenie (czytane z osobnego
-            // zapytania chwilę wcześniej) i oboje dostać 200 OK, choć w bazie wygrywa tylko ten,
-            // czyj UPDATE się wykona jako drugi.
-            const string sql = """
-                UPDATE items SET owner_id = @ownerId, owner_locked = true
-                WHERE id = @id AND (owner_locked = false OR owner_id = @ownerId OR @isAdmin);
-                """;
-            await using var cmd = new NpgsqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("id", id);
-            cmd.Parameters.AddWithValue("ownerId", user.Id);
-            cmd.Parameters.AddWithValue("isAdmin", isAdmin);
-            var affected = await cmd.ExecuteNonQueryAsync();
-
-            if (affected == 0)
-                return OwnerLockedForbidden();
-
-            await LogOwnerHistoryAsync(conn, id, "locked", user.Id);
+            // The item is held since before it was read, so none of the above can have changed: two
+            // people locking it take turns, and one released meanwhile is refused, not left
+            // released with an owner.
+            await using (var cmd = new NpgsqlCommand("UPDATE items SET owner_id = @ownerId, owner_locked = true WHERE id = @id;", conn, tx))
+            {
+                cmd.Parameters.AddWithValue("id", id);
+                cmd.Parameters.AddWithValue("ownerId", user.Id);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await LogOwnerHistoryAsync(conn, id, "locked", user.Id, tx);
+            await tx.CommitAsync();
 
             return Results.Ok(new { ownerId = user.Id, ownerLocked = true });
         });
@@ -1402,12 +1403,13 @@ static class ItemEndpoints
         // ============================================================
         app.MapPost("/api/items/{id:guid}/release", async (Guid id, HttpContext ctx) =>
         {
-            var info = await GetItemTypeAndStatus(connectionString, id);
-            if (info is null)
-                return Results.NotFound();
-
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await LockItemAsync(conn, tx, id);
+            var info = await GetItemTypeAndStatus(conn, tx, id);
+            if (info is null)
+                return Results.NotFound();
 
             if (!await HasProjectAccessAsync(conn, ctx, info.Value.ProjectId))
                 return ProjectAccessForbidden();
@@ -1429,23 +1431,15 @@ static class ItemEndpoints
             // sensu pamiętać, kto ostatnio go blokował. Nowego właściciela nadaje dopiero
             // kolejne "Zablokuj" (patrz endpoint /lock powyżej).
             //
-            // WHERE (owner_id = @userId OR @isAdmin) zamyka wyścig analogiczny do tego w /lock:
-            // "info" i sprawdzenie wyżej czytane są z osobnego zapytania chwilę wcześniej — bez
-            // tego warunku w UPDATE, spóźnione /release (np. stary, właśnie odrzucony request
-            // pierwotnego właściciela) mogłoby wyzerować blokadę, którą w międzyczasie
-            // legalnie przejął ktoś inny (np. admin przez /lock), cicho kasując cudzą, świeżo
-            // nabytą własność.
-            const string sql = "UPDATE items SET owner_id = NULL, owner_locked = false WHERE id = @id AND (owner_id = @userId OR @isAdmin);";
-            await using var cmd = new NpgsqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("id", id);
-            cmd.Parameters.AddWithValue("userId", user.Id);
-            cmd.Parameters.AddWithValue("isAdmin", isAdmin);
-            var affected = await cmd.ExecuteNonQueryAsync();
-
-            if (affected == 0)
-                return Results.Conflict("The item's owner changed in the meantime — refresh and try again.");
-
-            await LogOwnerHistoryAsync(conn, id, "released", user.Id);
+            // Held since before it was read, see /lock: a late request cannot take away the lock
+            // someone else has got in the meantime.
+            await using (var cmd = new NpgsqlCommand("UPDATE items SET owner_id = NULL, owner_locked = false WHERE id = @id;", conn, tx))
+            {
+                cmd.Parameters.AddWithValue("id", id);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await LogOwnerHistoryAsync(conn, id, "released", user.Id, tx);
+            await tx.CommitAsync();
 
             return Results.Ok(new { ownerId = (Guid?)null, ownerLocked = false });
         });
@@ -1495,12 +1489,13 @@ static class ItemEndpoints
         // zostań w projekcie, ale przestań się pokazywać jako korzeń w drzewku.
         app.MapPatch("/api/items/{id:guid}/visibility", async (Guid id, VisibilityRequest body, HttpContext ctx) =>
         {
-            var info = await GetItemTypeAndStatus(connectionString, id);
-            if (info is null)
-                return Results.NotFound();
-
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await LockItemAsync(conn, tx, id);
+            var info = await GetItemTypeAndStatus(conn, tx, id);
+            if (info is null)
+                return Results.NotFound();
 
             if (!await HasProjectAccessAsync(conn, ctx, info.Value.ProjectId))
                 return ProjectAccessForbidden();
@@ -1510,10 +1505,11 @@ static class ItemEndpoints
                 return OwnerLockedForbidden();
 
             const string sql = "UPDATE items SET show_in_tree = @value WHERE id = @id;";
-            await using var cmd = new NpgsqlCommand(sql, conn);
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("id", id);
             cmd.Parameters.AddWithValue("value", body.ShowInTree);
             var affected = await cmd.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
 
             return affected == 0 ? Results.NotFound() : Results.Ok();
         });
@@ -1528,12 +1524,14 @@ static class ItemEndpoints
         // widoczny przez "Cała baza", tylko nie należy już do żadnego konkretnego projektu.
         app.MapPatch("/api/items/{id:guid}/project", async (Guid id, MoveToProjectRequest body, HttpContext ctx) =>
         {
-            var info = await GetItemTypeAndStatus(connectionString, id);
-            if (info is null)
-                return Results.NotFound();
-
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await StructureEndpoints.LockStructureAsync(conn, tx);
+            await LockItemAsync(conn, tx, id);
+            var info = await GetItemTypeAndStatus(conn, tx, id);
+            if (info is null)
+                return Results.NotFound();
 
             if (!await HasProjectAccessAsync(conn, ctx, info.Value.ProjectId))
                 return ProjectAccessForbidden();
@@ -1556,7 +1554,7 @@ static class ItemEndpoints
             }
 
             const string sql = "UPDATE items SET project_id = @projectId, show_in_tree = true WHERE id = @id;";
-            await using var cmd = new NpgsqlCommand(sql, conn);
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("id", id);
             cmd.Parameters.AddWithValue("projectId", (object?)body.ProjectId ?? DBNull.Value);
             var affected = await cmd.ExecuteNonQueryAsync();
@@ -1579,11 +1577,12 @@ static class ItemEndpoints
                     UPDATE items SET project_id = @projectId, show_in_tree = false
                     WHERE id IN (SELECT id FROM subtree) AND id <> @id AND project_id IS NULL;
                     """;
-                await using var adoptCmd = new NpgsqlCommand(adoptSql, conn);
+                await using var adoptCmd = new NpgsqlCommand(adoptSql, conn, tx);
                 adoptCmd.Parameters.AddWithValue("id", id);
                 adoptCmd.Parameters.AddWithValue("projectId", targetProjectId);
                 await adoptCmd.ExecuteNonQueryAsync();
             }
+            await tx.CommitAsync();
 
             return Results.Ok();
         });
@@ -1602,7 +1601,11 @@ static class ItemEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
 
-            await using (var checkCmd = new NpgsqlCommand("SELECT 1 FROM items WHERE id = @id;", conn))
+            // The structure is held from before it is looked at: nothing is put into the folder being
+            // deleted, or taken out of it, between deciding what goes and deleting it.
+            await using var tx = await conn.BeginTransactionAsync();
+            await StructureEndpoints.LockStructureAsync(conn, tx);
+            await using (var checkCmd = new NpgsqlCommand("SELECT 1 FROM items WHERE id = @id;", conn, tx))
             {
                 checkCmd.Parameters.AddWithValue("id", id);
                 if (await checkCmd.ExecuteScalarAsync() is null)
@@ -1614,20 +1617,19 @@ static class ItemEndpoints
             // on (Settings -> Recycle bin, migration 089) the whole set goes into the bin as one
             // deletion, to be restored or to expire; with it off (0 days) it is deleted for good
             // at once, files included, as before the bin existed.
-            var idsToDelete = await RecycleBin.DeletionSetAsync(conn, id);
-            var days = await RecycleBin.GetDaysAsync(conn);
+            var idsToDelete = await RecycleBin.DeletionSetAsync(conn, id, tx);
+            var days = await RecycleBin.GetDaysAsync(conn, tx);
             if (days <= 0)
             {
-                var deleted = await RecycleBin.PurgeAsync(conn, idsToDelete);
+                var (deleted, files) = await RecycleBin.DeleteRowsAsync(conn, tx, idsToDelete);
+                await tx.CommitAsync();
+                RecycleBin.DeleteFiles(files);
                 return Results.Ok(new { deletedCount = deleted, recycleBin = false });
             }
 
             var userId = (httpContext.Items["CurrentUser"] as CurrentUser)?.Id;
-            await using (var tx = await conn.BeginTransactionAsync())
-            {
-                await RecycleBin.MoveToBinAsync(conn, tx, id, idsToDelete, userId);
-                await tx.CommitAsync();
-            }
+            await RecycleBin.MoveToBinAsync(conn, tx, id, idsToDelete, userId);
+            await tx.CommitAsync();
             return Results.Ok(new { deletedCount = idsToDelete.Count, recycleBin = true, recycleBinDays = days });
         });
     }
@@ -1654,9 +1656,16 @@ static class ItemEndpoints
     {
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync();
+        return await GetItemTypeAndStatus(conn, null, id);
+    }
 
+    // The same within a transaction that holds the item (LockItemAsync): as it is now, not as it
+    // was when the request came in.
+    internal static async Task<(string ItemType, string? Status, Guid? OwnerId, bool OwnerLocked, Guid? ProjectId, string FileName, int? ItemNumber, string? ItemNumberPrefix, Guid? CreatedBy, int? RevisionNumber, int? ItemNumberDigits, bool? ItemNumberWithName)?> GetItemTypeAndStatus(
+        NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id)
+    {
         const string sql = "SELECT item_type, status, owner_id, owner_locked, project_id, file_name, item_number, item_number_prefix, created_by, revision_number, item_number_digits, item_number_with_name FROM items WHERE id = @id;";
-        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var cmd = new NpgsqlCommand(sql, conn, tx);
         cmd.Parameters.AddWithValue("id", id);
 
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -1879,6 +1888,32 @@ static class ItemEndpoints
         cmd.Parameters.AddWithValue("projectId", projectId.Value);
         cmd.Parameters.AddWithValue("userId", user.Id);
         return await cmd.ExecuteScalarAsync() is not null;
+    }
+
+    // Holds an item until the transaction ends. Whatever a decision rests on is read after this,
+    // not before. Whoever holds more than one item (an assembly and its BOM, a deletion, a
+    // subtree moved to a project) takes StructureEndpoints.LockStructureAsync first, so that two
+    // of them never wait for each other.
+    internal static async Task LockItemAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid id)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT 1 FROM items WHERE id = @id FOR NO KEY UPDATE;", conn, tx);
+        cmd.Parameters.AddWithValue("id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // Holds everything in an assembly's BOM, at any depth.
+    private static async Task LockBomAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid assemblyId)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            WITH RECURSIVE bom AS (
+                SELECT child_id AS id FROM item_relations WHERE parent_id = @id
+                UNION
+                SELECT ir.child_id FROM item_relations ir JOIN bom b ON ir.parent_id = b.id
+            )
+            SELECT 1 FROM items WHERE id IN (SELECT id FROM bom) ORDER BY id FOR NO KEY UPDATE;
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("id", assemblyId);
+        await cmd.ExecuteNonQueryAsync();
     }
 
     // Holds the item for the rest of the transaction and asks again whether it may be changed. Every

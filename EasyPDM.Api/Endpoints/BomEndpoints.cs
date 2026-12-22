@@ -116,7 +116,7 @@ static class BomEndpoints
                 )
                 SELECT DISTINCT i.id, i.item_number, i.item_number_prefix, i.file_name,
                        i.item_type, i.project_id, i.revision_number, p.name AS project_name,
-                       i.item_number_digits, i.item_number_with_name
+                       i.item_number_digits, i.item_number_with_name, i.status
                 FROM ancestors a
                 JOIN items i ON i.id = a.parent_id
                 LEFT JOIN projects p ON p.id = i.project_id
@@ -150,6 +150,7 @@ static class BomEndpoints
                     revisionNumber = reader.IsDBNull(6) ? (int?)null : reader.GetInt32(6),
                     revisionLabel = reader.IsDBNull(6) ? null : RevisionLabeling.Label(reader.GetInt32(6)),
                     projectName = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    status = reader.IsDBNull(10) ? null : reader.GetString(10),
                 });
             }
 

@@ -133,6 +133,34 @@ class ScheduledBackupService(
             logger.LogError(ex,
                 "Automatic backup: it failed — retrying in {Minutes} min " +
                 "(unless the day changes).", RetryInterval.TotalMinutes);
+            await NotifyFailedAsync(ex, now);
+        }
+    }
+
+    // Told once a day, with the first failure: the retries that follow are not news, and waiting
+    // for the last of them would leave out a backup planned shortly before midnight.
+    private DateTime? _reportedFailureOn;
+
+    private async Task NotifyFailedAsync(Exception failure, DateTime now)
+    {
+        if (_reportedFailureOn == now.Date)
+            return;
+        try
+        {
+            // A connection of its own: the one of the attempt may be what broke. With the database
+            // out of reach there is nowhere to put a notification, and the log has it.
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            var error = failure.Message.Trim();
+            if (error.Length > 300)
+                error = error[..300] + "…";
+            foreach (var adminId in await Notifications.AdminIdsAsync(conn))
+                await Notifications.NotifyAsync(conn, logger, adminId, "backup_failed", new { error });
+            _reportedFailureOn = now.Date;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Automatic backup: administrators could not be told that it failed.");
         }
     }
 

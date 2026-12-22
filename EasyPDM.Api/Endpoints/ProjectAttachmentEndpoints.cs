@@ -178,7 +178,7 @@ static class ProjectAttachmentEndpoints
                 await cmd.ExecuteNonQueryAsync();
             }
 
-            try { File.Delete(filePath); } catch (IOException) { }
+            StoredFiles.Delete(filePath);
 
             return Results.Ok();
         });

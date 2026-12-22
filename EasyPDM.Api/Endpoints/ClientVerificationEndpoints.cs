@@ -260,7 +260,7 @@ static class ClientVerificationEndpoints
                 // wylądować na dysku (załączniki znikają kaskadą po verification_id).
                 foreach (var path in storedPaths)
                 {
-                    try { File.Delete(path); } catch (IOException) { }
+                    StoredFiles.Delete(path);
                 }
                 await using (var cleanup = new NpgsqlCommand(
                     "DELETE FROM item_client_verifications WHERE id = @id;", conn))
@@ -369,7 +369,7 @@ static class ClientVerificationEndpoints
 
             foreach (var path in paths)
             {
-                try { File.Delete(path); } catch (IOException) { }
+                StoredFiles.Delete(path);
             }
 
             return Results.Ok();

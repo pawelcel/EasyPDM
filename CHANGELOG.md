@@ -4,6 +4,10 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **A warning before cancelling an item that is in released assemblies.** The confirmation lists them, at any depth, with their revision and project. Cancelling stays possible; the assemblies stay released, with a cancelled item in their BOM.
+- **A notification when the automatic backup fails.** Administrators get it with the first failure of the day and the reason; until now it was only in the server log. It can be switched off under Settings → Notifications.
+
 ### Fixed
 - **Forms asked for by the CAD program.** The browser tab opened the form for a component even when the server answered that the request was no longer there, so it could be about the wrong component or be a second one for the same. It opens it now only when the request is still waiting. And when the connection broke at that moment, the tab never took that request again; now it tries again two seconds later.
 - **A request replaced by an older one.** When the CAD program asked for the next form in the very moment the tab took or cleared the previous one, the new request could be lost. The two can no longer overwrite each other.
@@ -24,6 +28,8 @@ All notable changes to EasyPDM are documented in this file.
 - **Changes that slipped into an item while it was being approved.** A component, a STEP or any other change started just before an item was sent to review or released could still be saved just after, so a released assembly could hold a component in progress, or a part under review a file nobody reviewed. Every change of an item and its BOM now asks about the status again at the moment it is saved, and waits for a status change under way; and a status change looks at the BOM only once nothing can be added to it.
 - **Files lost by restoring an incomplete backup.** When a file could not be reached while a backup was made (a disk not mounted, for example), restoring that backup deleted the file even though it was back by then, and the server reported that nothing was missing. A file the restored database names is now kept when the backup lacks it, files that are nowhere are counted, and the page shows both. A backup made without some files lists them in its "missing-files.txt", and the server log says so. When it was an automatic one, administrators also get a notification, once for the same files; it can be switched off under Settings → Notifications.
 - **Files left after restoring a backup.** After restoring a backup made with an empty storage, the files added later stayed although nothing used them. Restoring now removes every file that neither the backup nor its database knows.
+- **A file replaced while a backup was being made.** The database was saved first and the files copied after it, so a file replaced in between was in the backup only under its new name, and after a restore the item had none. The two are now of one moment: until a backup is finished, files it still needs are not deleted. Restoring a backup, moving the storage and clearing the database are refused while a backup is being made.
+- **Decisions based on what was there a moment ago.** Several operations looked at an item, waited for someone else's change, and then went by what they had seen before it. Now they look once nothing can change: an assembly is not released with a part cancelled at that moment; a part released at that moment is not left locked by an owner; the kind of a part does not change once a STEP has been saved; deleting an old STEP that has just been replaced no longer takes the new one's picture and 3D view; filling in name translations does not write over one just saved by someone else; and a copy made in an assembly stands right after its original even when that was just dragged elsewhere. Deleting an item, moving it to a project and ordering a project's items follow the same rule.
 
 ## [26.12.21]
 

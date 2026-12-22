@@ -247,19 +247,9 @@ static class RecycleBin
         return (loops, released);
     }
 
-    // Deletes the given items for good -- rows, cascades and files -- whether in the bin or not.
-    // Returns how many items went.
-    public static async Task<int> PurgeAsync(NpgsqlConnection conn, List<Guid> ids)
-    {
-        await using var tx = await conn.BeginTransactionAsync();
-        var (deleted, files) = await DeleteRowsAsync(conn, tx, ids);
-        await tx.CommitAsync();
-        DeleteFiles(files);
-        return deleted;
-    }
-
+    // Deletes the given items for good -- rows and their cascades -- whether in the bin or not.
     // The rows only; the files go after the commit (DeleteFiles), when nothing can bring the rows back.
-    private static async Task<(int Deleted, List<string> Files)> DeleteRowsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, List<Guid> ids)
+    internal static async Task<(int Deleted, List<string> Files)> DeleteRowsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, List<Guid> ids)
     {
         if (ids.Count == 0)
             return (0, []);
@@ -301,12 +291,11 @@ static class RecycleBin
         return (deleted, filePaths);
     }
 
-    private static void DeleteFiles(List<string> paths)
+    internal static void DeleteFiles(List<string> paths)
     {
         foreach (var path in paths)
         {
-            // An orphaned file in the storage is not worth failing the delete for.
-            try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            StoredFiles.Delete(path);
         }
     }
 

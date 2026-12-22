@@ -286,6 +286,176 @@ public class ConsistencyFixesTests
         Assert.Equal("w_pracy", (await admin.GetFromJsonAsync<JsonElement>($"/api/items/{assembly}")).GetProperty("status").GetString());
     }
 
+    // Someone else's change, held open while a request comes in, and committed once that waits.
+    private static async Task<HttpResponseMessage> MeanwhileAsync(string change, Func<Task<HttpResponseMessage>> request)
+    {
+        await using var conn = await OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await ExecuteAsync(conn, change, tx);
+        var asked = request();
+        await Task.Delay(500);
+        await tx.CommitAsync();
+        return await asked;
+    }
+
+    private static async Task<JsonElement> ItemAsync(HttpClient client, Guid id) => await client.GetFromJsonAsync<JsonElement>($"/api/items/{id}");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // in a subassembly
+    public async Task An_assembly_is_not_released_with_a_part_cancelled_meanwhile(bool deeper)
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var projectId = await admin.CreateProjectAsync($"Cancelled {Guid.NewGuid()}");
+        var rack = await admin.CreateNodeAsync(projectId, "Stojak", "assembly");
+        var holder = deeper ? await admin.CreateNodeAsync(projectId, "Rama", "assembly") : rack;
+        var foot = await admin.CreateNodeAsync(projectId, "Podstawa", "part");
+        if (deeper)
+            await AddChildAsync(admin, rack, holder);
+        await AddChildAsync(admin, holder, foot);
+        await using (var conn = await OpenAsync())
+        {
+            await ExecuteAsync(conn, $"UPDATE items_all SET status = 'wydany', owner_id = NULL, owner_locked = false WHERE id IN ('{foot}', '{holder}');");
+            await ExecuteAsync(conn, $"UPDATE items_all SET status = 'sprawdzany' WHERE id = '{rack}';");
+        }
+
+        var answer = await MeanwhileAsync($"UPDATE items_all SET status = 'anulowana' WHERE id = '{foot}';",
+            () => admin.PatchAsJsonAsync($"/api/items/{rack}/status", new { status = "wydany" }));
+        Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
+        Assert.Equal("sprawdzany", (await ItemAsync(admin, rack)).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task A_part_released_meanwhile_is_not_locked()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var part = await admin.CreateNodeAsync(await admin.CreateProjectAsync($"Lock {Guid.NewGuid()}"), "Os", "part");
+        var answer = await MeanwhileAsync($"UPDATE items_all SET status = 'wydany', owner_id = NULL, owner_locked = false WHERE id = '{part}';",
+            () => admin.PostAsync($"/api/items/{part}/lock", null));
+        Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
+        Assert.False((await ItemAsync(admin, part)).GetProperty("ownerLocked").GetBoolean());
+    }
+
+    [Fact]
+    public async Task The_kind_does_not_change_once_a_STEP_is_there()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var part = await admin.CreateNodeAsync(await admin.CreateProjectAsync($"Kind {Guid.NewGuid()}"), "Os", "part");
+        var before = (await ItemAsync(admin, part)).GetProperty("properties").ToString();
+        var answer = await MeanwhileAsync($"""
+            SELECT 1 FROM items_all WHERE id = '{part}' FOR NO KEY UPDATE;
+            INSERT INTO item_attachments (id, item_id, file_name, file_path, file_hash, preview_role) VALUES (gen_random_uuid(), '{part}', '1.A.step', '/x/1.A.step', 'x', 'step');
+            """, () => admin.PatchAsJsonAsync($"/api/items/{part}/properties", new { rodzaj = "Zakupowa" }));
+        Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
+        Assert.Equal(before, (await ItemAsync(admin, part)).GetProperty("properties").ToString());
+    }
+
+    [Fact]
+    public async Task Deleting_a_STEP_replaced_meanwhile_leaves_the_new_ones_picture()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var part = await admin.CreateNodeAsync(await admin.CreateProjectAsync($"Late {Guid.NewGuid()}"), "Os", "part");
+        (await UploadAsync(admin, part, "old.step", "old", "step")).EnsureSuccessStatusCode();
+        (await UploadAsync(admin, part, "old.png", "old", "image")).EnsureSuccessStatusCode();
+        var old = (await AttachmentsAsync(admin, part)).Single(x => x.GetProperty("fileName").GetString() == "old.step").GetProperty("id").GetGuid();
+        var answer = await MeanwhileAsync($"""
+            SELECT 1 FROM items_all WHERE id = '{part}' FOR NO KEY UPDATE;
+            DELETE FROM item_attachments WHERE item_id = '{part}';
+            INSERT INTO item_attachments (id, item_id, file_name, file_path, file_hash, preview_role) VALUES
+                (gen_random_uuid(), '{part}', 'new.step', '/x/new.step', 'x', 'step'), (gen_random_uuid(), '{part}', 'new.png', '/x/new.png', 'x', 'image');
+            """, () => admin.DeleteAsync($"/api/attachments/{old}"));
+        Assert.Equal(HttpStatusCode.NotFound, answer.StatusCode);
+        Assert.Equal(["new.png", "new.step"], (await AttachmentsAsync(admin, part)).Select(x => x.GetProperty("fileName").GetString()!).Order());
+        var history = await admin.GetFromJsonAsync<JsonElement>($"/api/items/{part}/history");
+        Assert.DoesNotContain(history.EnumerateArray(), e => e.GetProperty("type").GetString() == "attachment_removed");
+    }
+
+    [Fact]
+    public async Task Filling_in_translations_does_not_write_over_one_saved_meanwhile()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var projectId = await admin.CreateProjectAsync($"Texts {Guid.NewGuid()}");
+        var name = $"Plyta {Guid.NewGuid()}";
+        var source = await admin.CreateNodeAsync(projectId, name, "part");
+        var other = await admin.CreateNodeAsync(projectId, name, "part");
+        var lacking = await admin.CreateNodeAsync(projectId, name, "part");
+        var english = (await admin.GetFromJsonAsync<JsonElement>("/api/project-languages")).EnumerateArray().Single(l => l.GetProperty("code").GetString() == "EN").GetProperty("id").GetInt32();
+        (await admin.PatchAsJsonAsync($"/api/items/{source}/properties", new { nameTexts = new[] { new { languageId = english, name = "Plate" } } })).EnsureSuccessStatusCode();
+
+        var texts = $$"""[{"languageId": {{english}}, "name": "Board"}]""";
+        (await MeanwhileAsync($"UPDATE items_all SET properties = jsonb_set(properties, '{{nameTexts}}', '{texts}') WHERE id = '{other}';",
+            () => admin.PostAsync($"/api/items/{source}/name-texts/others", null))).EnsureSuccessStatusCode();
+        async Task<string> TextAsync(Guid id) =>
+            (await ItemAsync(admin, id)).GetProperty("properties").GetProperty("nameTexts").EnumerateArray().Single().GetProperty("name").GetString()!;
+        Assert.Equal("Board", await TextAsync(other));
+        Assert.Equal("Plate", await TextAsync(lacking));
+    }
+
+    [Fact]
+    public async Task A_copy_stands_right_after_an_original_that_was_moved_meanwhile()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var projectId = await admin.CreateProjectAsync($"Order {Guid.NewGuid()}");
+        var assembly = await admin.CreateNodeAsync(projectId, "Korpus", "assembly");
+        var parts = new List<Guid>();
+        foreach (var name in new[] { "A", "B", "C" })
+        {
+            parts.Add(await admin.CreateNodeAsync(projectId, name, "part"));
+            await AddChildAsync(admin, assembly, parts[^1]);
+        }
+        // A goes from the first line to the last.
+        var answer = await MeanwhileAsync($"""
+            SELECT 1 FROM items_all WHERE id = '{assembly}' FOR NO KEY UPDATE;
+            UPDATE item_relations SET position = CASE child_id WHEN '{parts[1]}' THEN 1 WHEN '{parts[2]}' THEN 2 ELSE 3 END WHERE parent_id = '{assembly}';
+            """, () => admin.PostAsJsonAsync($"/api/items/{parts[0]}/duplicate", new { parentId = assembly, insertAfterOriginal = true }));
+        answer.EnsureSuccessStatusCode();
+        var copy = (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal([parts[1], parts[2], parts[0], copy], await ChildrenAsync(admin, assembly));
+    }
+
+    // Many people at once on one assembly and its parts: everything is answered, nothing waits for
+    // something that waits for it (the database would break that off with an error).
+    [Fact]
+    public async Task Work_on_one_structure_at_once_does_not_get_stuck()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var projectId = await admin.CreateProjectAsync($"Crowd {Guid.NewGuid()}");
+        var top = await admin.CreateNodeAsync(projectId, "Top", "assembly");
+        var sub = await admin.CreateNodeAsync(projectId, "Sub", "assembly");
+        var twin = await admin.CreateNodeAsync(projectId, "Twin", "assembly");
+        var parts = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            parts.Add(await admin.CreateNodeAsync(projectId, "Same name", "part"));
+            await AddChildAsync(admin, i % 2 == 0 ? top : sub, parts[i]);
+            await AddChildAsync(admin, twin, parts[i]);
+        }
+        await AddChildAsync(admin, top, sub);
+        var spare = await admin.CreateNodeAsync(projectId, "Spare", "part");
+
+        var asked = new List<Task<HttpResponseMessage>>();
+        for (var round = 0; round < 5; round++)
+        {
+            foreach (var assembly in new[] { sub, top, twin })
+                asked.Add(admin.PatchAsJsonAsync($"/api/items/{assembly}/status", new { status = round % 2 == 0 ? "sprawdzany" : "w_pracy", promoteChildren = true }));
+            asked.Add(admin.PostAsJsonAsync($"/api/items/{parts[round % 4]}/duplicate", new { parentId = twin, insertAfterOriginal = true }));
+            asked.Add(admin.PostAsJsonAsync($"/api/items/{twin}/children", new { childId = spare, quantity = round + 1 }));
+            asked.Add(admin.PostAsync($"/api/items/{parts[0]}/name-texts/others", null));
+            asked.Add(admin.PatchAsJsonAsync($"/api/items/{top}/project", new { projectId }));
+            asked.Add(admin.PostAsync($"/api/items/{parts[1]}/lock", null));
+            asked.Add(UploadAsync(admin, parts[2], $"r{round}.txt", "x", null));
+        }
+        var answers = await Task.WhenAll(asked).WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.All(answers, a => Assert.True((int)a.StatusCode < 500, $"{a.RequestMessage!.Method} {a.RequestMessage.RequestUri}: {a.StatusCode}"));
+    }
+
     [Fact]
     public async Task An_archive_that_lacks_files_says_which()
     {

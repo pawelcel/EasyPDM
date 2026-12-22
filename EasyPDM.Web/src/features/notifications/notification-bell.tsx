@@ -46,7 +46,7 @@ function NotificationBell({
     } else if (entry.projectId && onNavigateToProject) {
       onNavigateToProject(entry.projectId)
       setOpen(false)
-    } else if ((entry.type === "low_disk_space" || entry.type === "backup_incomplete") && onNavigateToSettings) {
+    } else if (["low_disk_space", "backup_incomplete", "backup_failed"].includes(entry.type) && onNavigateToSettings) {
       onNavigateToSettings()
       setOpen(false)
     }
@@ -208,6 +208,8 @@ function describe(entry: NotificationEntry, t: LanguageContextValue["t"]): strin
       return t("notifications.lowDiskSpace", { freeGb: data.freeGb, totalGb: data.totalGb })
     case "backup_incomplete":
       return t("notifications.backupIncomplete", { count: data.count, fileName: data.fileName })
+    case "backup_failed":
+      return t("notifications.backupFailed", { error: data.error })
     case "sample_project":
       return t("notifications.sampleProject", { projectName: data.projectName })
     case "client_verification_needs_work":

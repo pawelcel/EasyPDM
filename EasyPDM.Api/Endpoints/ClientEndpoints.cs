@@ -240,7 +240,7 @@ static class ClientEndpoints
 
             foreach (var path in filePaths)
             {
-                try { File.Delete(path); } catch (IOException) { /* magazyn i tak jest sierocy — nie blokujemy usunięcia rekordu */ }
+                StoredFiles.Delete(path);
             }
 
             return Results.Ok();
@@ -527,7 +527,7 @@ static class ClientEndpoints
 
             foreach (var path in filePaths)
             {
-                try { File.Delete(path); } catch (IOException) { /* magazyn i tak jest sierocy — nie blokujemy usunięcia rekordu */ }
+                StoredFiles.Delete(path);
             }
 
             return Results.Ok();
@@ -716,7 +716,7 @@ static class ClientEndpoints
 
             foreach (var path in filePaths)
             {
-                try { File.Delete(path); } catch (IOException) { /* magazyn i tak jest sierocy — nie blokujemy usunięcia rekordu */ }
+                StoredFiles.Delete(path);
             }
 
             return Results.Ok();
@@ -988,7 +988,7 @@ static class ClientEndpoints
 
             foreach (var path in filePaths)
             {
-                try { File.Delete(path); } catch (IOException) { /* magazyn i tak jest sierocy — nie blokujemy usunięcia rekordu */ }
+                StoredFiles.Delete(path);
             }
 
             return Results.Ok();

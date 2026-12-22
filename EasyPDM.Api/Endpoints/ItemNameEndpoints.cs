@@ -39,12 +39,17 @@ static class ItemNameEndpoints
             if (found.Refusal is { } refused) return refused;
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             await using var tx = await conn.BeginTransactionAsync();
+            // Held first, and only then read again: a translation someone has just saved on one of
+            // them is not lacking any more, and must not be written over.
+            await StructureEndpoints.LockStructureAsync(conn, tx);
+            foreach (var target in found.Targets)
+                await ItemEndpoints.LockItemAsync(conn, tx, target.Item1);
+            var held = found.Targets.Select(t => t.Item1).ToHashSet();
+            var now = await NamesakesAsync(conn, ctx, id);
+            if (now.Refusal is { } refusedNow) return refusedNow;
             var updated = 0;
-            foreach (var (targetId, oldTexts, newTexts) in found.Targets.OrderBy(t => t.Item1))
+            foreach (var (targetId, oldTexts, newTexts) in now.Targets.Where(t => held.Contains(t.Item1)))
             {
-                // One sent to review or taken over since the list was made is left alone.
-                if ((await ItemEndpoints.LockForEditAsync(conn, tx, targetId, user.Id, () => Results.BadRequest())).Refused is not null)
-                    continue;
                 updated++;
                 await using (var history = new NpgsqlCommand("""
                     INSERT INTO item_change_history (item_id, change, prop_key, old_value, new_value, user_id)

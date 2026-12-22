@@ -75,7 +75,15 @@ static class PropertyEndpoints
                 newRodzaj = rodzajValue.GetString();
             }
 
-            // Tylko RZECZYWISTA zmiana jest blokowana -- ponowne przysłanie tej samej wartości
+            if (PriceKeys.Any(props.ContainsKey))
+                props[PriceByKey] = await FullNameAsync(conn, user.Id);
+
+            await using var tx = await conn.BeginTransactionAsync();
+            if ((await ItemEndpoints.LockForEditAsync(conn, tx, id, user.Id, NotInProgress, anyStatus)).Refused is { } refused)
+                return refused;
+
+            // Asked with the item held, as uploads hold it too: a file saved since the request came
+            // in counts. Tylko RZECZYWISTA zmiana jest blokowana -- ponowne przysłanie tej samej wartości
             // (np. zapis całego formularza) nie ma powodu kończyć się błędem.
             if (newRodzaj is not null && newRodzaj != await GetCurrentRodzajAsync(conn, id)
                 && await HasNamedFileAsync(conn, id))
@@ -85,13 +93,6 @@ static class PropertyEndpoints
                     "(CAD, drawing, PDF, 3D model), and those file names contain its number, " +
                     "which depends on the kind.");
             }
-
-            if (PriceKeys.Any(props.ContainsKey))
-                props[PriceByKey] = await FullNameAsync(conn, user.Id);
-
-            await using var tx = await conn.BeginTransactionAsync();
-            if ((await ItemEndpoints.LockForEditAsync(conn, tx, id, user.Id, NotInProgress, anyStatus)).Refused is { } refused)
-                return refused;
 
             // Historia najpierw, póki stare wartości są jeszcze na miejscu: jeden wpis na klucz,
             // którego wartość naprawdę się zmienia (porównanie jsonb, więc 1.50 i 1.5 to to samo).

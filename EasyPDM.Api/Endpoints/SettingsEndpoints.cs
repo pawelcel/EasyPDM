@@ -49,6 +49,10 @@ static class SettingsEndpoints
             if (!Path.IsPathRooted(body.NewPath))
                 return Results.BadRequest("The path must be absolute (e.g. /mnt/disk/storage).");
 
+            using var whole = StoredFiles.TryTakeWhole();
+            if (whole is null)
+                return StoredFiles.Busy();
+
             var oldPath = Path.GetFullPath(storage.Path);
             var newPath = Path.GetFullPath(body.NewPath);
 
@@ -106,6 +110,10 @@ static class SettingsEndpoints
 
             if (!body.Projects && !body.Materials && !body.Processes && !body.Manufacturers && !body.Clients && !body.Company)
                 return Results.BadRequest("Choose at least one category to clear.");
+
+            using var whole = StoredFiles.TryTakeWhole();
+            if (whole is null)
+                return StoredFiles.Busy();
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
@@ -330,6 +338,10 @@ static class SettingsEndpoints
             var file = form.Files.GetFile("file");
             if (file is null || file.Length == 0)
                 return Results.BadRequest("No backup file in the 'file' field.");
+            using var whole = StoredFiles.TryTakeWhole();
+            if (whole is null)
+                return StoredFiles.Busy();
+
             // Podmienić pliki także wtedy, gdy pg_restore zgłosi błędy (zob. niżej).
             var replaceFilesDespiteErrors = string.Equals(form["replaceFilesDespiteErrors"], "true", StringComparison.OrdinalIgnoreCase);
 
@@ -798,7 +810,13 @@ static class SettingsEndpoints
     // Returns the files the database names that were not in the storage. The backup is made
     // without them -- a file lost long ago must not stop every backup since -- and lists them in
     // MissingFilesEntry; whoever asked for it says so.
-    internal static async Task<List<string>> CreateBackupZipAsync(string connectionString, StorageSettings storage, string zipPath)
+    //
+    // The dump and the list of files it names are of one moment (a shared snapshot), and no file
+    // is deleted until all are copied (StoredFiles), so what the dump names is in the ZIP.
+    internal static Task<List<string>> CreateBackupZipAsync(string connectionString, StorageSettings storage, string zipPath) =>
+        StoredFiles.DuringBackupAsync(connectionString, () => WriteBackupZipAsync(connectionString, storage, zipPath));
+
+    private static async Task<List<string>> WriteBackupZipAsync(string connectionString, StorageSettings storage, string zipPath)
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"pdm_backup_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
@@ -806,6 +824,15 @@ static class SettingsEndpoints
         {
             var dumpPath = Path.Combine(tempDir, "database.dump");
             var csb = new NpgsqlConnectionStringBuilder(connectionString);
+
+            // pg_dump sees the database as this transaction does, for as long as it is open.
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
+            string snapshot;
+            await using (var cmd = new NpgsqlCommand("SELECT pg_export_snapshot();", conn, tx))
+                snapshot = (string)(await cmd.ExecuteScalarAsync())!;
+            var named = await StoragePaths.AllAsync(conn);
 
             var psi = new ProcessStartInfo
             {
@@ -827,6 +854,7 @@ static class SettingsEndpoints
             // właścicielem nowo tworzonych tabel. GRANT-y (np. dla pdm_user) NIE są tu
             // pomijane — to nie są uprawnienia domyślne, więc bez nich po restore appka
             // straciłaby dostęp do własnych tabel.
+            psi.ArgumentList.Add($"--snapshot={snapshot}");
             psi.ArgumentList.Add("--no-owner");
             psi.ArgumentList.Add("-f");
             psi.ArgumentList.Add(dumpPath);
@@ -838,6 +866,7 @@ static class SettingsEndpoints
             await process.WaitForExitAsync();
             if (process.ExitCode != 0)
                 throw new BackupFailedException($"pg_dump failed: {stderr}");
+            await tx.CommitAsync();
 
             using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
             {
@@ -854,14 +883,15 @@ static class SettingsEndpoints
                     foreach (var file in Directory.EnumerateFiles(storage.Path, "*", SearchOption.AllDirectories))
                     {
                         var relative = Path.GetRelativePath(storage.Path, file).Replace('\\', '/');
-                        zip.CreateEntryFromFile(file, $"storage/{relative}");
+                        // One that cannot be read (taken away by hand, held open by a CAD program on
+                        // a shared disk) is left out; if the database names it, it is listed below.
+                        try { zip.CreateEntryFromFile(file, $"storage/{relative}"); }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
                         taken.Add(Path.GetFullPath(file));
                     }
                 }
 
-                await using var conn = new NpgsqlConnection(connectionString);
-                await conn.OpenAsync();
-                var missing = (await StoragePaths.AllAsync(conn)).Where(path => !taken.Contains(Path.GetFullPath(path)) && !File.Exists(path)).ToList();
+                var missing = named.Where(path => !taken.Contains(Path.GetFullPath(path))).ToList();
                 if (missing.Count > 0)
                 {
                     await using var list = new StreamWriter(zip.CreateEntry(MissingFilesEntry).Open());

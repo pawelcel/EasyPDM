@@ -378,6 +378,7 @@ export interface UsedInEntry {
   recordName: string | null
   fileName: string
   itemType: ItemType
+  status: ItemStatus | null
   projectId: string | null
   projectName: string | null
   revisionNumber: number | null
@@ -395,6 +396,7 @@ export type NotificationType =
   | "password_changed"
   | "low_disk_space"
   | "backup_incomplete"
+  | "backup_failed"
   | "sample_project"
   | "client_verification_needs_work"
   | "client_verification_verified"
