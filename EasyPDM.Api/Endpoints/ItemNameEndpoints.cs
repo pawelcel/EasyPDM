@@ -84,7 +84,7 @@ static class ItemNameEndpoints
             var info = await ItemEndpoints.GetItemTypeAndStatus(connectionString, id);
             if (info is null)
                 return Results.NotFound();
-            if (body.Changes is null || body.Changes.Select(c => c.LanguageId).Distinct().Count() != body.Changes.Count)
+            if (body.Changes is null || body.Changes.Contains(null!) || body.Changes.Select(c => c.LanguageId).Distinct().Count() != body.Changes.Count)
                 return Results.BadRequest("'changes' must be a list with each language at most once.");
 
             await using var conn = new NpgsqlConnection(connectionString);

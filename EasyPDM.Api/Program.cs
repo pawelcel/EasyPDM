@@ -113,6 +113,13 @@ app.Use(async (context, next) =>
         app.Logger.LogError(ex, "{Method} {Path}: {Message}", context.Request.Method, context.Request.Path, DatabaseUnavailable.Message);
         await Results.Json(DatabaseUnavailable.Message, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
     }
+    // Class 22: a value the database cannot take, wherever in the request it was -- a number out of
+    // range, a zero character in a text. The request is wrong, not the server.
+    catch (PostgresException ex) when (ex.SqlState.StartsWith("22", StringComparison.Ordinal) && !context.Response.HasStarted)
+    {
+        app.Logger.LogWarning("{Method} {Path}: {Message}", context.Request.Method, context.Request.Path, ex.MessageText);
+        await Results.BadRequest("A value in the request is not valid: a number out of range or a character that cannot be stored.").ExecuteAsync(context);
+    }
     // A file operation that failed for another reason stays an error of its own; with the storage
     // gone, that is the reason. A request that broke off is also an IOException, but not ours.
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && ex is not BadHttpRequestException

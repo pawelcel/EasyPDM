@@ -115,7 +115,7 @@ static class ProcessEndpoints
         // nie miałaby jak się pokazać.
         app.MapPut("/api/processes/{id:int}/texts", async (int id, ProcessTextsRequest body) =>
         {
-            var texts = (body.Texts ?? [])
+            var texts = (body.Texts ?? []).OfType<ProcessTextRequest>()
                 .Where(t => !string.IsNullOrWhiteSpace(t.Name))
                 .GroupBy(t => t.LanguageId).Select(g => g.Last())
                 .ToList();

@@ -256,6 +256,8 @@ static class ItemEndpoints
                 return Results.BadRequest("A name is required.");
             if (body.ItemType != "folder" && body.ItemType != "part" && body.ItemType != "file" && body.ItemType != "assembly")
                 return Results.BadRequest("Invalid item type — allowed: 'folder', 'part', 'file', 'assembly'.");
+            if (body.Properties is { ValueKind: not System.Text.Json.JsonValueKind.Object })
+                return Results.BadRequest("'properties' must be an object.");
             if (body.Properties.HasValue && ItemPropertyShapes.Validate(body.Properties.Value) is { } shapeError)
                 return Results.BadRequest(shapeError);
 

@@ -727,6 +727,10 @@ static class SettingsEndpoints
                 return Forbidden();
             if (body.NextNumber < 1)
                 return Results.BadRequest("The number must be a positive whole number.");
+            // Numbers are integers in the database: close to the largest one, no item could be made
+            // after a few more.
+            if (body.NextNumber > 1_000_000_000)
+                return Results.BadRequest("The number can be at most 1000000000.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();

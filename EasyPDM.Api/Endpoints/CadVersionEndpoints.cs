@@ -62,7 +62,7 @@ static partial class CadVersionEndpoints
         //    "current" | "older" | "unknown" | "none" (the item has no CAD file).
         app.MapPost("/api/items/cad-versions", async (CheckRequest body) =>
         {
-            var components = body.Components ?? [];
+            var components = (body.Components ?? []).OfType<LocalCopy>().ToList();
             if (components.Count > MaxComponents)
                 return Results.BadRequest($"At most {MaxComponents} components per request.");
             var ids = components.Select(c => c.ItemId).Distinct().ToArray();

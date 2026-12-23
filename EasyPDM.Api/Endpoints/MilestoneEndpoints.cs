@@ -131,7 +131,7 @@ static class MilestoneEndpoints
         await using (var reader = await cmd.ExecuteReaderAsync())
             while (await reader.ReadAsync()) languages[reader.GetInt32(0)] = reader.GetBoolean(1);
         var names = new Dictionary<int, string>();
-        foreach (var text in input ?? [])
+        foreach (var text in (input ?? []).OfType<MilestoneText>())
         {
             var name = (text.Name ?? "").Trim();
             if (name.Length == 0) continue;
@@ -142,7 +142,7 @@ static class MilestoneEndpoints
     }
 
     private static IResult InvalidTexts(MilestoneText[]? input) =>
-        (input ?? []).Any(t => (t.Name ?? "").Trim().Length > MaxNameLength)
+        (input ?? []).OfType<MilestoneText>().Any(t => (t.Name ?? "").Trim().Length > MaxNameLength)
             ? Results.BadRequest($"A milestone's name can be at most {MaxNameLength} characters long.")
             : Results.BadRequest("Give the milestone a name in the default documentation language.");
 

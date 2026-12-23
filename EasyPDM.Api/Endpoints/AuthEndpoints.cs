@@ -419,7 +419,7 @@ static class AuthEndpoints
                 currentHash = (string)(await cmd.ExecuteScalarAsync())!;
             }
 
-            if (!PasswordHasher.Verify(body.CurrentPassword, currentHash))
+            if (!PasswordHasher.Verify(body.CurrentPassword ?? "", currentHash))
                 return Results.BadRequest("The current password is incorrect.");
 
             var newHash = PasswordHasher.Hash(body.NewPassword);

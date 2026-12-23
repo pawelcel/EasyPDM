@@ -109,11 +109,9 @@ static class UserEndpoints
             await conn.OpenAsync();
 
             // Nie pozwalamy odebrać roli administratora ostatniemu adminowi w systemie —
-            // inaczej nikt nie mógłby już zarządzać użytkownikami. Warunek w WHERE (nie osobne
-            // sprawdzenie przed UPDATE-em) zamyka wyścig: dwóch adminów degradujących się
-            // niemal jednocześnie (albo degradujący się nawzajem) czytaliby "liczba adminów"
-            // z osobnych zapytań chwilę wcześniej i oboje mogliby przejść starą, nieatomową
-            // wersję tego sprawdzenia, zostawiając system bez żadnego administratora.
+            // inaczej nikt nie mógłby już zarządzać użytkownikami. Sam warunek w WHERE nie wystarcza:
+            // two administrators taking the role from each other change different rows, and each
+            // statement still counts both. So such changes go one at a time (LockAdminsAsync).
             // "@role IS DISTINCT FROM 'user'" (NULL-safe) — bez tego NULL (czyli "nie zmieniaj
             // roli") w porównaniu z 'user' dawałoby SQL NULL zamiast true, więc zwykłe zmiany
             // nazwy/e-maila/hasła (bez dotykania roli) byłyby błędnie blokowane dla adminów.
@@ -129,7 +127,9 @@ static class UserEndpoints
                   AND (@role IS DISTINCT FROM 'user' OR role <> 'admin'
                        OR (SELECT COUNT(*) FROM users WHERE role = 'admin') > 1);
                 """;
-            await using var cmd = new NpgsqlCommand(sql, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            await LockAdminsAsync(conn, tx);
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("id", id);
             cmd.Parameters.AddWithValue("displayName", (object?)body.DisplayName?.Trim() ?? DBNull.Value);
             cmd.Parameters.AddWithValue("firstName", (object?)body.FirstName?.Trim() ?? DBNull.Value);
@@ -141,6 +141,7 @@ static class UserEndpoints
             cmd.Parameters.AddWithValue(
                 "hash", string.IsNullOrEmpty(body.Password) ? DBNull.Value : PasswordHasher.Hash(body.Password));
             var affected = await cmd.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
 
             if (affected == 0)
             {
@@ -175,17 +176,18 @@ static class UserEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
 
-            // Atomowe — ten sam wyścig i to samo uzasadnienie co w PATCH powyżej (zob.
-            // komentarz tam): warunek "czy to ostatni admin" musi siedzieć w samym WHERE, nie
-            // w osobnym sprawdzeniu przed DELETE.
+            // The last administrator stays: see LockAdminsAsync in PATCH above.
             const string sql = """
                 DELETE FROM users
                 WHERE id = @id
                   AND (role <> 'admin' OR (SELECT COUNT(*) FROM users WHERE role = 'admin') > 1);
                 """;
-            await using var cmd = new NpgsqlCommand(sql, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            await LockAdminsAsync(conn, tx);
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("id", id);
             var affected = await cmd.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
 
             if (affected > 0)
                 return Results.Ok();
@@ -196,6 +198,12 @@ static class UserEndpoints
                 return Results.BadRequest("The last administrator cannot be deleted.");
             return Results.NotFound();
         });
+    }
+
+    private static async Task LockAdminsAsync(NpgsqlConnection conn, NpgsqlTransaction tx)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext('easypdm_admins'));", conn, tx);
+        await cmd.ExecuteNonQueryAsync();
     }
 
     private static IResult Forbidden() => Results.Text("Administrator rights required.", statusCode: StatusCodes.Status403Forbidden);

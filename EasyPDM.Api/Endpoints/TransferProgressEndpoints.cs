@@ -37,10 +37,10 @@ static class TransferProgressEndpoints
             var entries = new List<TransferProgressEntry>();
             foreach (var e in body.Entries)
             {
-                if (string.IsNullOrWhiteSpace(e.Key) || string.IsNullOrWhiteSpace(e.Label))
+                if (string.IsNullOrWhiteSpace(e?.Key) || string.IsNullOrWhiteSpace(e.Label))
                     return Results.BadRequest("Every entry needs a non-empty 'key' and 'label'.");
                 if (!seen.Add(e.Key))
-                    return Results.BadRequest($"Zduplikowany klucz pozycji: '{e.Key}'.");
+                    return Results.BadRequest($"Duplicate entry key: '{e.Key}'.");
                 entries.Add(new TransferProgressEntry { Key = e.Key, Label = e.Label });
             }
 

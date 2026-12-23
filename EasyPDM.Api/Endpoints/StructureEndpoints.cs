@@ -417,6 +417,8 @@ static class StructureEndpoints
         // dzieci tego rodzica, a serwer przenumerowuje L.p. na 1..N w jednej transakcji.
         app.MapPatch("/api/items/{parentId:guid}/children/reorder", async (Guid parentId, ReorderRequest body, HttpContext ctx) =>
         {
+            if (body.ChildIds is null)
+                return Results.BadRequest("Field 'childIds' is required.");
             var parentInfo = await ItemEndpoints.GetItemTypeAndStatus(connectionString, parentId);
             if (parentInfo is null)
                 return Results.NotFound("The parent item does not exist.");
@@ -506,6 +508,8 @@ static class StructureEndpoints
         // osobna kolumna items.root_position, przenumerowywana tu na 1..N.
         app.MapPatch("/api/projects/{projectId:guid}/roots/reorder", async (Guid projectId, RootReorderRequest body, HttpContext ctx) =>
         {
+            if (body.ItemIds is null)
+                return Results.BadRequest("Field 'itemIds' is required.");
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
 

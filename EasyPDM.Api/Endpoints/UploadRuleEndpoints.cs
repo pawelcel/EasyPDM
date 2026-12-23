@@ -30,7 +30,7 @@ static class UploadRuleEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             var rules = new Dictionary<string, int?>(StringComparer.Ordinal);
-            foreach (var rule in body.Rules ?? [])
+            foreach (var rule in (body.Rules ?? []).OfType<UploadRuleItem>())
             {
                 var ext = UploadPolicy.Normalize(rule.Extension);
                 if (ext is null)

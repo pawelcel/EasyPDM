@@ -603,7 +603,7 @@ static class ClientEndpoints
             if (!string.IsNullOrEmpty(parentIdRaw))
             {
                 if (!Guid.TryParse(parentIdRaw, out var parsed))
-                    return Results.BadRequest("Niepoprawny parentId.");
+                    return Results.BadRequest("Invalid parentId.");
                 parentId = parsed;
             }
 
@@ -859,7 +859,7 @@ static class ClientEndpoints
             if (!string.IsNullOrEmpty(parentIdRaw))
             {
                 if (!Guid.TryParse(parentIdRaw, out var parsed))
-                    return Results.BadRequest("Niepoprawny parentId.");
+                    return Results.BadRequest("Invalid parentId.");
                 parentId = parsed;
             }
 
