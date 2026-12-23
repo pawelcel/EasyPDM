@@ -288,7 +288,7 @@ static class DocumentationEndpoints
                     // storage, or is no longer the one that was saved, is listed instead (below).
                     // Null: deleted or replaced since the list was read.
                     if (await RecordedFile.AttachmentAsync(conn, attachmentId) is not { } attachment
-                        || attachment.State == StoredState.Missing)
+                        || attachment.State is StoredState.Missing or StoredState.Unreadable)
                     {
                         missing.Add(attachmentFileName);
                         continue;

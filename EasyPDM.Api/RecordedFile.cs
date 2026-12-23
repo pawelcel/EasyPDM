@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Npgsql;
 
-public enum StoredState { Intact, Missing, Damaged }
+public enum StoredState { Intact, Missing, Damaged, Unreadable }
 
 // What the database says a stored file is: its size and, where one is kept, its SHA-256. A disk that
 // goes bad, or something writing into the storage past the program, changes the file and not this,
@@ -68,11 +68,11 @@ public sealed record RecordedFile(string Path, string Name, string? Hash, long? 
             if (hash is not null && Is(hash, info.Length))
                 return StoredState.Intact;
             Hashes.TryRemove(key, out _);
-            return hash is null ? StoredState.Missing : StoredState.Damaged;
+            return hash is null ? StoredState.Unreadable : StoredState.Damaged;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return StoredState.Missing;
+            return StoredState.Unreadable;
         }
     }
 

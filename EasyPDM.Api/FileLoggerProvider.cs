@@ -31,7 +31,12 @@ class FileLoggerProvider : ILoggerProvider
         var path = Path.Combine(logDirectory, $"easypdm-{DateTime.Now:yyyy-MM-dd}.log");
         lock (writeLock)
         {
-            File.AppendAllText(path, line + Environment.NewLine);
+            // Whatever is being logged matters more than the log. With its disk full, or the file
+            // held by another program, this used to throw out of every place that logs: requests
+            // broke off, and a service that logged its own failure ended with it -- automatic
+            // backups stopped until the next start.
+            try { File.AppendAllText(path, line + Environment.NewLine); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 

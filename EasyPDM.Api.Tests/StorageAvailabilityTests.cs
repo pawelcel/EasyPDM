@@ -123,6 +123,10 @@ public class StorageAvailabilityTests
     [InlineData("mesh")]
     public async Task StorageGoneWhileAFileIsWritten_SaysSo_AndKeepsThePreviousFile(string role)
     {
+        // The share is played by a folder taken away while a file in it is being written. Windows does
+        // not let a folder go while that is so.
+        if (OperatingSystem.IsWindows())
+            return;
         await using var factory = new EasyPDMWebApplicationFactory();
         using var client = factory.CreateClient();
         await client.LoginAsync("admin", "admin");

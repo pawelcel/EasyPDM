@@ -79,6 +79,10 @@ static class StoredFiles
         if (state == StoredState.Damaged)
             return Results.Conflict("The file in the server's storage is damaged: its size or checksum is not the one recorded when it was saved.");
         await storage.EnsureAvailableAsync();
+        // On Windows a program that has a file open can keep everybody else from reading it.
+        if (state == StoredState.Unreadable)
+            return Results.Json("The file is in the server's storage but could not be read: another program may have it open. Try again in a moment.",
+                statusCode: StatusCodes.Status503ServiceUnavailable);
         return Results.NotFound("The file is missing from the server's storage.");
     }
 
@@ -145,7 +149,7 @@ static class StoredFiles
         }
     }
 
-    private static async Task DeleteWaitingAsync(string connectionString, bool backupEnded)
+    internal static async Task DeleteWaitingAsync(string connectionString, bool backupEnded)
     {
         // A CAD program may have put a new file under a name that waits here (shared storage), so
         // only what the database still does not name goes. Without an answer everything stays: a

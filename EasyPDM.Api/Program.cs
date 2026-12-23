@@ -113,6 +113,11 @@ app.Use(async (context, next) =>
         app.Logger.LogError(ex, "{Method} {Path}: {Message}", context.Request.Method, context.Request.Path, DatabaseUnavailable.Message);
         await Results.Json(DatabaseUnavailable.Message, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
     }
+    catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.DiskFull && !context.Response.HasStarted)
+    {
+        app.Logger.LogError(ex, "{Method} {Path}: {Message}", context.Request.Method, context.Request.Path, DiskFull.DatabaseMessage);
+        await Results.Json(DiskFull.DatabaseMessage, statusCode: StatusCodes.Status507InsufficientStorage).ExecuteAsync(context);
+    }
     // Class 22: a value the database cannot take, wherever in the request it was -- a number out of
     // range, a zero character in a text. The request is wrong, not the server.
     catch (PostgresException ex) when (ex.SqlState.StartsWith("22", StringComparison.Ordinal) && !context.Response.HasStarted)
@@ -125,6 +130,12 @@ app.Use(async (context, next) =>
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && ex is not BadHttpRequestException
         && !context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
     {
+        if (DiskFull.Is(ex))
+        {
+            app.Logger.LogError(ex, "{Method} {Path}: {Message}", context.Request.Method, context.Request.Path, DiskFull.Message);
+            await Results.Json(DiskFull.Message, statusCode: StatusCodes.Status507InsufficientStorage).ExecuteAsync(context);
+            return;
+        }
         if (await storage.IsAvailableAsync())
             throw;
         var gone = new StorageUnavailableException();

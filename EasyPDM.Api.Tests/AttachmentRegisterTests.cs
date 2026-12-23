@@ -33,6 +33,19 @@ public class AttachmentRegisterTests
             Path.Combine(factory.StorageRoot, ".easypdm-storage"),
         };
 
+        // On Windows one file answers to many names.
+        var spellings = new List<string>(taken);
+        if (OperatingSystem.IsWindows())
+            foreach (var file in taken)
+            {
+                var inside = Path.GetRelativePath(factory.StorageRoot, file);
+                spellings.AddRange([
+                    Path.Combine(factory.StorageRoot, inside.ToUpperInvariant()), file.ToUpperInvariant(),
+                    file.Replace('\\', '/'), file + ".", file + " ", file + "::$DATA", @"\\?\" + file,
+                    Path.Combine(factory.StorageRoot, ".", "x", "..", inside),
+                ]);
+            }
+
         var name = $"user{Guid.NewGuid():N}"[..16];
         await admin.CreateUserAsync(name, "strong-password-42");
         using var user = factory.CreateClient();
@@ -47,7 +60,7 @@ public class AttachmentRegisterTests
             user.PostAsJsonAsync($"/api/items/{own}/attachments/register", new { filePath = path, role });
 
         var lost = new List<string>();
-        foreach (var file in taken)
+        foreach (var file in spellings)
         {
             var answer = await RegisterAsync(file);
             if (answer.IsSuccessStatusCode)
@@ -56,9 +69,8 @@ public class AttachmentRegisterTests
                 await user.DeleteAsync($"/api/attachments/{id}");
             }
             else
-                Assert.True(answer.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.BadRequest, $"{file}: {answer.StatusCode}");
-            if (!File.Exists(file))
-                lost.Add(Path.GetRelativePath(factory.StorageRoot, file));
+                Assert.True(answer.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.BadRequest or HttpStatusCode.NotFound, $"{file}: {answer.StatusCode}");
+            lost.AddRange(taken.Where(f => !File.Exists(f)).Select(f => $"{Path.GetFileName(f)} by {file}"));
         }
         Assert.Empty(lost);
 
