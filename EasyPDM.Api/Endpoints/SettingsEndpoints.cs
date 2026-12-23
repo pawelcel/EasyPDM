@@ -356,22 +356,33 @@ static class SettingsEndpoints
 
             // Before the database is touched: its files have to have somewhere to go.
             await storage.EnsureAvailableAsync();
+            // An earlier restore that was cut short is finished first, or its files would come
+            // over the ones of this one later.
+            if (!await RestoredFiles.FinishInterruptedAsync(connectionString, storage, app.Logger))
+                return StoredFiles.Busy();
 
             // Podmienić pliki także wtedy, gdy pg_restore zgłosi błędy (zob. niżej).
             var replaceFilesDespiteErrors = string.Equals(form["replaceFilesDespiteErrors"], "true", StringComparison.OrdinalIgnoreCase);
 
             var tempDir = Path.Combine(Path.GetTempPath(), $"pdm_restore_{Guid.NewGuid():N}");
-            Directory.CreateDirectory(tempDir);
+            RestoredFiles? files = null;
+            var databaseRestored = false;
             try
             {
-                var zipPath = Path.Combine(tempDir, "upload.zip");
-                await using (var stream = File.Create(zipPath))
-                    await file.CopyToAsync(stream);
-
                 var extractDir = Path.Combine(tempDir, "extracted");
                 try
                 {
+                    Directory.CreateDirectory(tempDir);
+                    var zipPath = Path.Combine(tempDir, "upload.zip");
+                    await using (var stream = File.Create(zipPath))
+                        await file.CopyToAsync(stream);
                     ZipFile.ExtractToDirectory(zipPath, extractDir);
+                    File.Delete(zipPath);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    app.Logger.LogError(e, "Restore: unpacking the backup failed.");
+                    return Results.Problem($"The backup could not be unpacked in the server's temporary folder: {e.Message} Nothing was changed.");
                 }
                 catch (InvalidDataException)
                 {
@@ -385,43 +396,75 @@ static class SettingsEndpoints
                         "The ZIP has no database.dump — it is not an EasyPDM backup.");
                 }
 
-                var csb = new NpgsqlConnectionStringBuilder(connectionString);
-                var psi = new ProcessStartInfo
+                // The files first, next to the ones in the storage (RestoredFiles): without room for
+                // them nothing else is begun.
+                var rootEntryPath = Path.Combine(extractDir, StorageRootEntry);
+                var oldRoot = File.Exists(rootEntryPath) ? (await File.ReadAllTextAsync(rootEntryPath)).Trim() : null;
+                var storageBackupDir = Path.Combine(extractDir, "storage");
+                try
                 {
-                    FileName = "pg_restore",
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                };
-                psi.ArgumentList.Add("-h");
-                psi.ArgumentList.Add(csb.Host ?? "localhost");
-                psi.ArgumentList.Add("-p");
-                psi.ArgumentList.Add((csb.Port == 0 ? 5432 : csb.Port).ToString());
-                // Rola i hasło z connection stringa, jak przy pg_dump. Wcześniej było tu na sztywno
-                // "postgres" bez hasła, z czasów gdy schemat zakładała ta rola; od 0.6 ładuje go rola
-                // aplikacji (pdm_user w Dockerze i na Windows, easypdm w instalacji natywnej) i to
-                // ona jest właścicielem tabel. Roli "postgres" bez hasła w tych wdrożeniach nie ma,
-                // więc przywracanie kończyło się błędem logowania.
-                psi.ArgumentList.Add("-U");
-                psi.ArgumentList.Add(csb.Username ?? "");
-                psi.ArgumentList.Add("-d");
-                psi.ArgumentList.Add(csb.Database ?? "");
-                psi.ArgumentList.Add("--clean");
-                psi.ArgumentList.Add("--if-exists");
-                // Kopia z innego wdrożenia ma innego właściciela i inne GRANT-y (np. pdm_user
-                // zamiast easypdm). Obiekty mają należeć do roli, która przywraca, a uprawnienia
-                // właściciel ma z urzędu — bez tych opcji każdy cudzy ALTER OWNER/GRANT to błąd.
-                psi.ArgumentList.Add("--no-owner");
-                psi.ArgumentList.Add("--no-privileges");
-                psi.ArgumentList.Add(dumpPath);
-                psi.Environment["PGPASSWORD"] = csb.Password ?? "";
+                    files = await RestoredFiles.StageAsync(connectionString, storage, storageBackupDir, string.IsNullOrEmpty(oldRoot) ? null : oldRoot);
+                    // A share that went away while they were copied took none of them.
+                    await storage.EnsureAvailableAsync();
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    app.Logger.LogError(e, "Restore: copying the backup's files to the storage failed.");
+                    return Results.Problem($"The files of the backup could not be copied to the file storage: {e.Message} Nothing was changed.");
+                }
 
-                using var process = Process.Start(psi)
-                    ?? throw new InvalidOperationException("Could not start pg_restore.");
-                var stderr = await process.StandardError.ReadToEndAsync();
-                await process.WaitForExitAsync();
+                var csb = new NpgsqlConnectionStringBuilder(connectionString);
+                ProcessStartInfo PgRestore(bool allOrNothing)
+                {
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = "pg_restore",
+                        RedirectStandardError = true,
+                        UseShellExecute = false,
+                    };
+                    psi.ArgumentList.Add("-h");
+                    psi.ArgumentList.Add(csb.Host ?? "localhost");
+                    psi.ArgumentList.Add("-p");
+                    psi.ArgumentList.Add((csb.Port == 0 ? 5432 : csb.Port).ToString());
+                    // Rola i hasło z connection stringa, jak przy pg_dump. Wcześniej było tu na sztywno
+                    // "postgres" bez hasła, z czasów gdy schemat zakładała ta rola; od 0.6 ładuje go rola
+                    // aplikacji (pdm_user w Dockerze i na Windows, easypdm w instalacji natywnej) i to
+                    // ona jest właścicielem tabel. Roli "postgres" bez hasła w tych wdrożeniach nie ma,
+                    // więc przywracanie kończyło się błędem logowania.
+                    psi.ArgumentList.Add("-U");
+                    psi.ArgumentList.Add(csb.Username ?? "");
+                    psi.ArgumentList.Add("-d");
+                    psi.ArgumentList.Add(csb.Database ?? "");
+                    psi.ArgumentList.Add("--clean");
+                    psi.ArgumentList.Add("--if-exists");
+                    // Kopia z innego wdrożenia ma innego właściciela i inne GRANT-y (np. pdm_user
+                    // zamiast easypdm). Obiekty mają należeć do roli, która przywraca, a uprawnienia
+                    // właściciel ma z urzędu — bez tych opcji każdy cudzy ALTER OWNER/GRANT to błąd.
+                    psi.ArgumentList.Add("--no-owner");
+                    psi.ArgumentList.Add("--no-privileges");
+                    if (allOrNothing)
+                        psi.ArgumentList.Add("--single-transaction");
+                    psi.ArgumentList.Add(dumpPath);
+                    psi.Environment["PGPASSWORD"] = csb.Password ?? "";
+                    return psi;
+                }
 
-                // pg_restore nie jest tu uruchamiany w jednej transakcji — pojedyncze,
-                // nieszkodliwe błędy (np. brak uprawnień do rozszerzenia, które i tak już
+                async Task<(int ExitCode, string Errors)> RunAsync(bool allOrNothing)
+                {
+                    using var process = Process.Start(PgRestore(allOrNothing))
+                        ?? throw new InvalidOperationException("Could not start pg_restore.");
+                    var errors = await process.StandardError.ReadToEndAsync();
+                    await process.WaitForExitAsync();
+                    return (process.ExitCode, errors);
+                }
+
+                // In one transaction, so that a restore cut short leaves the database as it was. A
+                // single error undoes all of it, and some are harmless, so then once more without.
+                var (exitCode, stderr) = await RunAsync(allOrNothing: true);
+                if (exitCode != 0)
+                    (exitCode, stderr) = await RunAsync(allOrNothing: false);
+
+                // Bez jednej transakcji pojedyncze, nieszkodliwe błędy (np. brak uprawnień do rozszerzenia, które i tak już
                 // istnieje) mogą dać niezerowy ExitCode mimo poprawnie odtworzonych danych,
                 // więc sam kod wyjścia nie jest wiarygodnym sygnałem sukcesu/porażki. Zamiast
                 // tego sprawdzamy, czy baza faktycznie ma podstawową, oczekiwaną strukturę
@@ -448,7 +491,7 @@ static class SettingsEndpoints
                 if (!databaseLooksRestored)
                 {
                     return Results.Problem(
-                        $"pg_restore most likely failed (exit code {process.ExitCode}) — " +
+                        $"pg_restore most likely failed (exit code {exitCode}) — " +
                         $"the database does not have the expected structure after the restore. File storage was NOT touched.\n{stderr}");
                 }
 
@@ -458,7 +501,7 @@ static class SettingsEndpoints
                 // pochodziły z różnych chwil; administrator widzi błędy i może przywrócić jeszcze
                 // raz z zaznaczonym "podmień pliki mimo błędów". Migracje i tak się wykonują, bo baza
                 // jest już zmieniona.
-                if (process.ExitCode != 0 && !replaceFilesDespiteErrors)
+                if (exitCode != 0 && !replaceFilesDespiteErrors)
                 {
                     try
                     {
@@ -482,9 +525,8 @@ static class SettingsEndpoints
 
                 // The files of the backup go over the ones here. Nothing is deleted yet: a file the
                 // backup lacks may still be needed (below).
-                var storageBackupDir = Path.Combine(extractDir, "storage");
-                Directory.CreateDirectory(storage.Path);
-                var filesRestored = Directory.Exists(storageBackupDir) ? CopyDirectoryRecursive(storageBackupDir, storage.Path) : 0;
+                databaseRestored = true;
+                files.PutInPlace(storage.Path);
 
                 // Kopia mogła powstać w starszej wersji programu. Migracje wykonuje się przy starcie,
                 // więc bez tego baza zostawała ze starym schematem aż do restartu i program sypał
@@ -503,28 +545,34 @@ static class SettingsEndpoints
                 // Ścieżki plików w bazie wskazują katalog magazynu z serwera, na którym zrobiono
                 // kopię. Na tym serwerze magazyn może leżeć gdzie indziej — wtedy każdy plik dawał
                 // 404. Po migracjach, bo dopiero wtedy istnieją wszystkie tabele ze ścieżkami.
-                var rootEntryPath = Path.Combine(extractDir, StorageRootEntry);
-                var oldRoot = File.Exists(rootEntryPath) ? (await File.ReadAllTextAsync(rootEntryPath)).Trim() : null;
                 int pathsRewritten, filesMissing, filesKept;
                 await using (var pathConn = new NpgsqlConnection(connectionString))
                 {
                     await pathConn.OpenAsync();
-                    await using var pathTx = await pathConn.BeginTransactionAsync();
-                    (pathsRewritten, filesMissing) = await StoragePaths.RelocateAllAsync(
-                        pathConn, pathTx, string.IsNullOrEmpty(oldRoot) ? null : oldRoot, storage.Path, File.Exists);
-                    await pathTx.CommitAsync();
+                    (pathsRewritten, filesMissing) = await files.RelocateAsync(pathConn, storage.Path);
 
                     // What the restored database does not name is from after the backup and goes. A file
                     // it does name stays even when the backup lacks it: it was out of reach when the
                     // backup was made (a disk not mounted, a file held open), and this may be its only
                     // copy. Emptying the storage first used to delete it, and said nothing.
-                    filesKept = DeleteFilesNobodyNames(storage.Path, storageBackupDir, await StoragePaths.AllAsync(pathConn));
+                    filesKept = DeleteFilesNobodyNames(storage.Path, files.Names(), await StoragePaths.AllAsync(pathConn));
                 }
 
-                return Results.Ok(new { success = process.ExitCode == 0, warnings = stderr, filesRestored, filesReplaced = true, pathsRewritten, filesMissing, filesKept });
+                databaseRestored = false; // finished: nothing is left to do later
+                return Results.Ok(new { success = exitCode == 0, warnings = stderr, filesRestored = files.Count, filesReplaced = true, pathsRewritten, filesMissing, filesKept });
+            }
+            catch (Exception e) when (databaseRestored && e is IOException or UnauthorizedAccessException)
+            {
+                app.Logger.LogError(e, "Restore: the database is restored, putting the files in place failed.");
+                return Results.Problem(
+                    $"The database was restored, but not all files of the backup could be put in their places: {e.Message} " +
+                    "They are kept in the file storage and are put in place when the program is started again, or within an hour. Until then some files may be missing.");
             }
             finally
             {
+                // Kept when the database is restored and the files are not all in place yet.
+                if (!databaseRestored)
+                    files?.Delete();
                 try { Directory.Delete(tempDir, recursive: true); } catch (IOException) { }
             }
         });
@@ -959,14 +1007,14 @@ static class SettingsEndpoints
 
     // Deletes from `root` every file that is neither in the backup nor named by the database, and
     // the directories left empty. Returns how many were kept for the database alone.
-    private static int DeleteFilesNobodyNames(string root, string backupDir, IEnumerable<string> named)
+    private static int DeleteFilesNobodyNames(string root, HashSet<string> inBackup, IEnumerable<string> named)
     {
         var names = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var wanted = named.Select(Path.GetFullPath).ToHashSet(names);
         var kept = 0;
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).ToList())
         {
-            if (StoredFiles.IsInternal(root, file) || File.Exists(Path.Combine(backupDir, Path.GetRelativePath(root, file))))
+            if (StoredFiles.IsInternal(root, file) || inBackup.Contains(Path.GetRelativePath(root, file)))
                 continue;
             if (wanted.Contains(Path.GetFullPath(file)))
                 kept++;

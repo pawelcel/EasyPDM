@@ -1464,7 +1464,13 @@ right after logging in.
    `storage-root.txt` and the restore rewrites every path column listed in
    `StoragePaths.FileTables` onto this server's storage; for older backups without that
    file each path is found by its tail inside the restored storage. Moving the storage
-   uses the same table list. The backup's files go over the ones in the storage; what
+   uses the same table list. The backup's files are first copied to `.incoming/restore-<id>/` in
+   the storage (`RestoredFiles`; those already in place with the same content are skipped), so a
+   full disk is found out before the database is touched. `pg_restore` runs in one transaction,
+   and only if that fails once more without. Then the files are renamed into place. A restore cut
+   short in between is finished at the next start or within an hour: `restore.json` holds the
+   number (oid) of the `users` table from before, which a restored database no longer has. If it
+   is unchanged, the copied files are deleted. The backup's files go over the ones in the storage; what
    neither the backup nor the restored database knows is deleted. A file the database names
    but the backup lacks (out of reach when it was made) stays if it is in the storage
    (`filesKept`) and is counted if it is not (`filesMissing`). The dump and the list of files it
@@ -1483,6 +1489,9 @@ right after logging in.
    the storage, moved to their place when whole, right before the row is saved. `StoredFiles`
    clears `.incoming/` of what is over a day old and deletes what could not be deleted earlier
    (kept in memory, so a restart forgets it); backups, statistics and clearing skip both names.
+   A database out of reach is a 503 as well (`DatabaseUnavailable`). Code that undoes a failed
+   save uses `StoredFiles.Undo`: when the connection broke, the row may have been committed, so
+   the file waits until the database can be asked.
    Stored files are sent with `StoredFiles.SendAsync`, which supports `Range`.
    One CAD file per revision comes from the file names the macros give
    (`record name.REVISION.ext`, in every CAD integration, uploaded over HTTP or, by the

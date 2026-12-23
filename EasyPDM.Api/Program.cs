@@ -89,7 +89,8 @@ app.Use(async (context, next) =>
     await next();
 });
 
-// The storage out of reach, wherever in a request that came up (StorageSettings).
+// The storage or the database out of reach, wherever in a request that came up (StorageSettings,
+// DatabaseUnavailable).
 app.Use(async (context, next) =>
 {
     try
@@ -100,6 +101,11 @@ app.Use(async (context, next) =>
     {
         app.Logger.LogError(ex.InnerException, "{Method} {Path}: {Message}", context.Request.Method, context.Request.Path, ex.Message);
         await Results.Json(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
+    }
+    catch (Exception ex) when (DatabaseUnavailable.Is(ex) && !context.Response.HasStarted)
+    {
+        app.Logger.LogError(ex, "{Method} {Path}: {Message}", context.Request.Method, context.Request.Path, DatabaseUnavailable.Message);
+        await Results.Json(DatabaseUnavailable.Message, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
     }
     // A file operation that failed for another reason stays an error of its own; with the storage
     // gone, that is the reason. A request that broke off is also an IOException, but not ours.

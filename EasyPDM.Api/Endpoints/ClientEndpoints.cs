@@ -645,9 +645,9 @@ static class ClientEndpoints
                 await reader.ReadAsync();
                 return Results.Ok(ReadNode(reader));
             }
-            catch
+            catch (Exception e)
             {
-                StoredFiles.Delete(storedPath);
+                StoredFiles.Undo(storedPath, e);
                 throw;
             }
         });
@@ -903,9 +903,9 @@ static class ClientEndpoints
                 await reader.ReadAsync();
                 return Results.Ok(ReadNode(reader));
             }
-            catch
+            catch (Exception e)
             {
-                StoredFiles.Delete(storedPath);
+                StoredFiles.Undo(storedPath, e);
                 throw;
             }
         });

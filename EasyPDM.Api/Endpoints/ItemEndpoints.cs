@@ -224,9 +224,9 @@ static class ItemEndpoints
                     await relCmd.ExecuteNonQueryAsync();
                 }
             }
-            catch
+            catch (Exception e)
             {
-                StoredFiles.Delete(storedPath); // nie zostawiamy sierocego pliku, jeśli zapis do bazy się nie uda
+                StoredFiles.Undo(storedPath, e); // nie zostawiamy sierocego pliku, jeśli zapis do bazy się nie uda
                 throw;
             }
 

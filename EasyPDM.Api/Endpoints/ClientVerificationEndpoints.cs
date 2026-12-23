@@ -252,15 +252,18 @@ static class ClientVerificationEndpoints
                     await attCmd.ExecuteNonQueryAsync();
                 }
             }
-            catch
+            catch (Exception e)
             {
                 // Wpis bez kompletu swoich załączników byłby mylącym śladem ("zweryfikowany",
                 // ale dowodu brak) — przy błędzie kasujemy całość razem z plikami, które zdążyły
                 // wylądować na dysku (załączniki znikają kaskadą po verification_id).
                 foreach (var path in storedPaths)
                 {
-                    StoredFiles.Delete(path);
+                    StoredFiles.Undo(path, e);
                 }
+                // Without the database the entry cannot be taken back; the files it names stay with it.
+                if (DatabaseUnavailable.Is(e))
+                    throw;
                 await using (var cleanup = new NpgsqlCommand(
                     "DELETE FROM item_client_verifications WHERE id = @id;", conn))
                 {

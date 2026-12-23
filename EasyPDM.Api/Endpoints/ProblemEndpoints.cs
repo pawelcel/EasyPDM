@@ -198,10 +198,10 @@ static class ProblemEndpoints
                 }
                 await tx.CommitAsync();
             }
-            catch
+            catch (Exception e)
             {
                 foreach (var path in stored)
-                    StoredFiles.Delete(path);
+                    StoredFiles.Undo(path, e);
                 throw;
             }
 

@@ -190,9 +190,9 @@ static class AttachmentEndpoints
                 await LogAttachmentHistoryAsync(conn, tx, itemId, storedFileName, "added", user.Id);
                 await tx.CommitAsync();
             }
-            catch
+            catch (Exception e)
             {
-                StoredFiles.Delete(storedPath);
+                StoredFiles.Undo(storedPath, e);
                 throw;
             }
             DeleteStoredFiles(replaced, storedPath);

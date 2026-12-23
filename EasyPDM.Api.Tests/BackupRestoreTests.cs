@@ -16,7 +16,7 @@ namespace EasyPDM.Api.Tests;
 // there would dump and rewrite the shared database's public schema too, which the tests never
 // touch.
 [Collection("EasyPDM database")]
-public class BackupRestoreTests
+public partial class BackupRestoreTests
 {
     private const string Database = "pdm_backup_test";
 

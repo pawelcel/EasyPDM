@@ -28,6 +28,11 @@ public static class StoragePaths
     // Zwraca null, gdy pliku nie da się znaleźć -- wtedy wiersz zostaje bez zmian.
     public static string? Relocate(string storedPath, string? oldRoot, string newRoot, Func<string, bool> fileExists)
     {
+        // Already here: rewriting is done again when an interrupted restore is finished, and the old
+        // directory may be a parent of the new one.
+        if (IsUnder(storedPath, newRoot) && fileExists(storedPath))
+            return storedPath;
+
         if (oldRoot is not null)
         {
             var root = oldRoot.TrimEnd('/', '\\');
@@ -36,9 +41,6 @@ public static class StoragePaths
                 && storedPath[root.Length] is '/' or '\\')
                 return Path.Combine([newRoot, .. Segments(storedPath[root.Length..])]);
         }
-
-        if (fileExists(storedPath) && IsUnder(storedPath, newRoot))
-            return storedPath;
 
         var segments = Segments(storedPath);
         for (var take = segments.Length - 1; take >= 1; take--)

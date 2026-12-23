@@ -29,6 +29,20 @@ static class StoredFiles
         DeleteOrWait(path);
     }
 
+    // The row that was to name the file could not be saved. When the connection broke, that is not
+    // certain: the row may be there and only the confirmation lost. The file then waits until the
+    // database can be asked.
+    public static void Undo(string path, Exception e)
+    {
+        if (!DatabaseUnavailable.Is(e))
+        {
+            Delete(path);
+            return;
+        }
+        lock (Sync)
+            Waiting.Add(path);
+    }
+
     private static void DeleteOrWait(string path)
     {
         TempFiles.TryDelete(path);
@@ -59,26 +73,31 @@ static class StoredFiles
         return Results.NotFound("The file is missing from the server's storage.");
     }
 
-    // Every hour: what waits to be deleted, and the remains of uploads that never finished. A day
-    // old at least, so that no upload still under way is taken for one.
+    // At the start and every hour: what waits to be deleted, a restore that was interrupted, and the
+    // remains of uploads that never finished. Those a day old at least, so that no upload still
+    // under way is taken for one.
     public static async Task RunCleanUpAsync(string connectionString, StorageSettings storage, ILogger logger)
     {
         while (true)
         {
-            try { await CleanUpAsync(connectionString, storage, TimeSpan.FromDays(1)); }
+            TempFiles.DeleteAbandoned(Path.GetTempPath(), TimeSpan.FromDays(1));
+            try { await CleanUpAsync(connectionString, storage, TimeSpan.FromDays(1), logger); }
             catch (Exception e) { logger.LogWarning(e, "File storage: clearing up failed."); }
             await Task.Delay(TimeSpan.FromHours(1));
         }
     }
 
-    internal static async Task CleanUpAsync(string connectionString, StorageSettings storage, TimeSpan unfinishedFor)
+    internal static async Task CleanUpAsync(string connectionString, StorageSettings storage, TimeSpan unfinishedFor, ILogger? logger = null)
     {
         if (!await storage.IsAvailableAsync())
             return;
-        // Not during a backup, which needs the files that wait.
+        // Not during a backup, which needs the files that wait, nor during a restore.
         if (TryTakeWhole() is { } whole)
             using (whole)
+            {
+                await RestoredFiles.FinishInterruptedAsync(connectionString, storage, logger);
                 await DeleteWaitingAsync(connectionString, backupEnded: false);
+            }
 
         var incoming = Path.Combine(storage.Path, IncomingFile.Folder);
         if (Directory.Exists(incoming))

@@ -38,4 +38,9 @@
     <EmbeddedResource Include="Fonts\osifont-lgpl3fe.ttf" LogicalName="EasyPDM.Api.Fonts.osifont.ttf" />
   </ItemGroup>
 
+  <!-- Some of what the tests check has no endpoint: clearing up, a restore that was cut short. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="EasyPDM.Api.Tests" />
+  </ItemGroup>
+
 </Project>

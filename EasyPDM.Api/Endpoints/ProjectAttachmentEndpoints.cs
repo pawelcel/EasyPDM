@@ -110,11 +110,11 @@ static class ProjectAttachmentEndpoints
                 cmd.Parameters.AddWithValue("uploadedBy", user.Id);
                 await cmd.ExecuteNonQueryAsync();
             }
-            catch
+            catch (Exception e)
             {
                 // Plik bez wiersza w bazie byłby sierotą w magazynie — nie do znalezienia
                 // przez aplikację, a zajmujący miejsce.
-                StoredFiles.Delete(storedPath);
+                StoredFiles.Undo(storedPath, e);
                 throw;
             }
 
