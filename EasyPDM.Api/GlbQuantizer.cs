@@ -32,28 +32,21 @@ static class GlbQuantizer
     // Extensions that change no binary layout this code relies on.
     static readonly string[] HarmlessExtensions = ["KHR_materials_", "KHR_texture_transform", "KHR_lights_punctual"];
 
-    public sealed record Result(long BytesBefore, long BytesAfter);
-
-    // Rewrites the file in place when that makes it smaller; returns null when it was left alone.
-    public static Result? TryQuantizeFile(string path)
+    // The same mesh in fewer bytes, or null when it is best left as it is.
+    public static byte[]? TryQuantize(byte[] original)
     {
-        var original = File.ReadAllBytes(path);
-        byte[]? quantized;
-        try { quantized = Quantize(original); }
+        try
+        {
+            return Quantize(original) is { } quantized && quantized.Length < original.Length ? quantized : null;
+        }
         catch (Exception e) when (e is InvalidDataException or FormatException or InvalidOperationException
                                      or ArgumentException or IndexOutOfRangeException or NullReferenceException
                                      or System.Text.Json.JsonException)
         {
             // A file that does not parse as this code expects is shown -- or not -- by the viewer as it
             // is; the upload must not fail because an optimisation could not be made.
-            quantized = null;
-        }
-        if (quantized is null || quantized.Length >= original.Length)
             return null;
-        var temp = path + ".quantizing";
-        File.WriteAllBytes(temp, quantized);
-        File.Move(temp, path, overwrite: true);
-        return new Result(original.Length, quantized.Length);
+        }
     }
 
     public static byte[]? Quantize(byte[] glb)

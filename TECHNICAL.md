@@ -563,7 +563,10 @@ keeping the snapshot rule; the frontend passes that language through a small con
 by the item panel and the add dialog.
 
 An item's name is in its project's main language; translations go to
-`properties.nameTexts` (`{languageId, name}`), so they follow the normal properties rules.
+`properties.nameTexts` (`{languageId, name}`), so they follow the normal properties rules, with
+one exception: a list sent to `PATCH .../properties` may only add translations. One that would
+change or remove any is answered with 409, because its sender may not know of a colleague's
+change; `PATCH .../name-texts` is the way to do that.
 `GET /api/item-names?languageId=&itemType=` gathers every part's or assembly's names in
 all languages and returns those in the requested language with the others as translations;
 the add dialog suggests them and copies the translations when the typed name equals a

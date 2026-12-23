@@ -138,19 +138,19 @@ static class AttachmentEndpoints
             // An STL mesh becomes a GLB of the same name, stored and listed as .glb.
             if (role == "mesh" && StlToGlb.LooksLikeStl(storedFileName))
             {
-                var glb = StlToGlb.Convert(await File.ReadAllBytesAsync(incoming.Path));
+                var glb = StlToGlb.Convert(await incoming.ReadAllBytesAsync());
                 if (glb is null)
                     return Results.BadRequest("The STL file holds no triangles that could be read.");
                 storedPath = Path.ChangeExtension(storedPath, ".glb");
                 storedFileName = Path.ChangeExtension(storedFileName, ".glb");
-                await File.WriteAllBytesAsync(incoming.Path, glb);
+                await incoming.ReplaceAsync(glb);
             }
 
             // The mesh of the 3D view is made smaller once, here, rather than by every add-on
             // (GlbQuantizer.cs); a file it cannot improve is kept as sent.
-            if (role == "mesh")
-                GlbQuantizer.TryQuantizeFile(incoming.Path);
-            var storedSize = new FileInfo(incoming.Path).Length;
+            if (role == "mesh" && GlbQuantizer.TryQuantize(await incoming.ReadAllBytesAsync()) is { } smaller)
+                await incoming.ReplaceAsync(smaller);
+            var storedSize = incoming.Length;
             var hash = await incoming.HashAsync();
 
             const string insertSql = """

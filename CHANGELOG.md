@@ -7,6 +7,10 @@ All notable changes to EasyPDM are documented in this file.
 ### Added
 - **See a file on its way.** While a CAD program uploads, the row of the item in progress in the transfer panel slowly fills as its file arrives, so a large file no longer looks stuck. An item is sent as several files (the CAD file, STEP, the 3D view, a picture), and the row fills for each of them. Works with the add-ons you have; files SolidWorks copies straight to the storage folder show only the spinner, as before.
 
+### Fixed
+- **A network disk that disconnects while a file is being saved.** The upload ended with an empty error 500. It now says that the storage is not available and nothing was saved, the same as when the disk was gone before the upload; the previous file stays and the upload can be repeated. The server also makes sure the whole file has reached the disk before it confirms it.
+- **Translations sent as a whole list.** Pages opened before the update to 26.12.23 and scripts save all name translations of an item at once, and could still put back a translation a colleague had changed. Such a list may now only add translations; when it would change or remove one, nothing is saved and the answer says to reload the page.
+
 ## [26.12.23]
 
 **In short:** a file storage on a network disk that gets disconnected no longer loses uploads, and people translating the same item no longer undo each other's changes. Updating is recommended above all when the files are on a NAS or another network disk.

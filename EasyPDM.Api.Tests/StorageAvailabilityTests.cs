@@ -118,6 +118,42 @@ public class StorageAvailabilityTests
         Assert.Equal(0, (await client.GetFromJsonAsync<JsonElement>("/api/settings/storage")).GetProperty("fileCount").GetInt32());
     }
 
+    [Theory]
+    [InlineData("step")]
+    [InlineData("mesh")]
+    public async Task StorageGoneWhileAFileIsWritten_SaysSo_AndKeepsThePreviousFile(string role)
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync("admin", "admin");
+        var project = await client.CreateProjectAsync($"Breaks off {Guid.NewGuid()}");
+        var item = await client.CreateNodeAsync(project, "Axle", "part");
+        var name = role == "mesh" ? "axle.glb" : "axle.step";
+        var before = await IdAsync(await client.PostAsync($"/api/items/{item}/attachments", Form("before", name, role)));
+
+        var incoming = Path.Combine(factory.StorageRoot, ".incoming");
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(new byte[96 << 20]), "file", name },
+            { new StringContent(role), "role" },
+        };
+        var sending = client.PostAsync($"/api/items/{item}/attachments", form);
+        while (!sending.IsCompleted && !(Directory.Exists(incoming) && Directory.EnumerateFiles(incoming).Any()))
+            await Task.Yield();
+        Unmount(factory.StorageRoot);
+        try
+        {
+            var response = await sending;
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.Contains("Nothing was saved", await response.Content.ReadAsStringAsync());
+        }
+        finally { Mount(factory.StorageRoot); }
+
+        Assert.Equal("before", await client.GetStringAsync($"/api/attachments/{before}/file"));
+        Assert.Equal(1L, await SqlAsync("SELECT count(*) FROM item_attachments WHERE item_id = @id;", ("id", item)));
+        await IdAsync(await client.PostAsync($"/api/items/{item}/attachments", Form("after", name, role)));
+    }
+
     [Fact]
     public async Task BrokenOffDownload_GoesOnFromWhereItStopped()
     {
@@ -189,6 +225,40 @@ public class StorageAvailabilityTests
         // A translation of the old name does not become one of the new.
         (await client.PatchAsJsonAsync($"/api/items/{item}/name", new { name = "Pokrywa" })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await Save("Płyta", new { languageId = 3, name = "Platte", was = "" })).StatusCode);
+    }
+
+    // Pages loaded before 26.12.23, and scripts, send all translations with the other properties.
+    [Fact]
+    public async Task WholeListOfTranslations_MayAdd_ButNotUndoAColleaguesChange()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync("admin", "admin");
+        var project = await client.CreateProjectAsync($"List {Guid.NewGuid()}");
+        var item = await client.CreateNodeAsync(project, "Wał", "part");
+        Task<HttpResponseMessage> SaveList(object? nameTexts) =>
+            client.PatchAsJsonAsync($"/api/items/{item}/properties", new { nameTexts, notes = "with the list" });
+        async Task<string?> Texts() => await SqlAsync(
+            "SELECT string_agg(t ->> 'name', '|' ORDER BY (t ->> 'languageId')::int) FROM items, jsonb_array_elements(properties -> 'nameTexts') t WHERE id = @id;", ("id", item)) as string;
+
+        (await SaveList(new[] { new { languageId = 2, name = "Shaft" } })).EnsureSuccessStatusCode();
+        (await client.PatchAsJsonAsync($"/api/items/{item}/name-texts",
+            new { forName = "Wał", changes = new[] { new { languageId = 2, name = "New shaft", was = "Shaft" } } })).EnsureSuccessStatusCode();
+
+        foreach (var stale in new object?[]
+        {
+            new[] { new { languageId = 2, name = "Shaft" }, new { languageId = 3, name = "Neue Welle" } },
+            new[] { new { languageId = 3, name = "Neue Welle" } },
+            Array.Empty<object>(),
+            null,
+        })
+        {
+            Assert.Equal(HttpStatusCode.Conflict, (await SaveList(stale)).StatusCode);
+            Assert.Equal("New shaft", await Texts());
+        }
+
+        (await SaveList(new[] { new { languageId = 2, name = "New shaft" }, new { languageId = 3, name = "Neue Welle" } })).EnsureSuccessStatusCode();
+        Assert.Equal("New shaft|Neue Welle", await Texts());
     }
 
     [Fact]

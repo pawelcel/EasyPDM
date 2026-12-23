@@ -280,6 +280,16 @@ static class ItemNameEndpoints
         }
         return new(null, targets);
     }
+
+    // Whether saving `list` as the item's translations would change or remove one it has.
+    internal static async Task<bool> WouldLoseTextsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid id, JsonElement list)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT properties -> 'nameTexts' FROM items WHERE id = @id;", conn, tx);
+        cmd.Parameters.AddWithValue("id", id);
+        var now = ReadTexts(await cmd.ExecuteScalarAsync() as string);
+        var sent = ReadTexts(list.ValueKind == JsonValueKind.Array ? list.GetRawText() : null);
+        return now.Any(text => sent.GetValueOrDefault(text.Key) != text.Value);
+    }
 }
 
 record NameTextChange(int LanguageId, string? Name, string? Was);

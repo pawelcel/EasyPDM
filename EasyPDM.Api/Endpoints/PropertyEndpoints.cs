@@ -94,6 +94,14 @@ static class PropertyEndpoints
                     "which depends on the kind.");
             }
 
+            // The whole list of translations, as pages loaded before 26.12.23 send it, says nothing
+            // about what its sender has seen. It may add, but not change or take away what is there:
+            // that may be a colleague's change the sender does not know of.
+            if (props.ContainsKey("nameTexts") && await ItemNameEndpoints.WouldLoseTextsAsync(conn, tx, id, body.GetProperty("nameTexts")))
+                return Results.Conflict(
+                    "The name translations were not saved: the list would change or remove ones that are already there. " +
+                    "Reload the page and change them again (PATCH /api/items/{id}/name-texts).");
+
             // Historia najpierw, póki stare wartości są jeszcze na miejscu: jeden wpis na klucz,
             // którego wartość naprawdę się zmienia (porównanie jsonb, więc 1.50 i 1.5 to to samo).
             // Makra CAD wysyłają masę i materiał przy każdym zapisie; niezmieniona wartość nie

@@ -101,6 +101,17 @@ app.Use(async (context, next) =>
         app.Logger.LogError(ex.InnerException, "{Method} {Path}: {Message}", context.Request.Method, context.Request.Path, ex.Message);
         await Results.Json(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
     }
+    // A file operation that failed for another reason stays an error of its own; with the storage
+    // gone, that is the reason. A request that broke off is also an IOException, but not ours.
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && ex is not BadHttpRequestException
+        && !context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
+    {
+        if (await storage.IsAvailableAsync())
+            throw;
+        var gone = new StorageUnavailableException();
+        app.Logger.LogError(ex, "{Method} {Path}: {Message}", context.Request.Method, context.Request.Path, gone.Message);
+        await Results.Json(gone.Message, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
+    }
 });
 
 // Limit rozmiaru całego ciała żądania (zob. UploadPolicy): największy limit z listy dozwolonych
