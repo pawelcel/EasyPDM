@@ -4,6 +4,9 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **See a file on its way.** While a CAD program uploads, the row of the item in progress in the transfer panel slowly fills as its file arrives, so a large file no longer looks stuck. An item is sent as several files (the CAD file, STEP, the 3D view, a picture), and the row fills for each of them. Works with the add-ons you have; files SolidWorks copies straight to the storage folder show only the spinner, as before.
+
 ## [26.12.23]
 
 **In short:** a file storage on a network disk that gets disconnected no longer loses uploads, and people translating the same item no longer undo each other's changes. Updating is recommended above all when the files are on a NAS or another network disk.

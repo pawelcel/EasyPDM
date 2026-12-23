@@ -468,6 +468,87 @@ public class TransferProgressTests
         (await client.DeleteAsync("/api/progress")).EnsureSuccessStatusCode();
     }
 
+    // A file that stops half way until it is let go on, so the panel can be read meanwhile.
+    private sealed class HalfwayContent(int size, Task goOn) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            await stream.WriteAsync(new byte[size / 2]);
+            await stream.FlushAsync();
+            await goOn;
+            await stream.WriteAsync(new byte[size - size / 2]);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = size;
+            return true;
+        }
+    }
+
+    private static async Task<JsonElement> FileOfAsync(HttpClient client, string key) =>
+        (await ReadAsync(client)).GetProperty("entries").EnumerateArray()
+            .Single(e => e.GetProperty("key").GetString() == key).GetProperty("file");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_row_in_progress_shows_how_much_of_its_file_has_arrived(bool fromBrowser)
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        // Following redirects makes the test client collect the whole body before sending any of it.
+        using var client = factory.CreateClient(new() { AllowAutoRedirect = false });
+        await client.LoginAsync(AdminUsername, AdminPassword);
+        var project = await client.CreateProjectAsync($"Progress {Guid.NewGuid():N}");
+        var item = await client.CreateNodeAsync(project, "Shaft", "part");
+
+        (await StartAsync(client, "upload", "assembly", "part")).EnsureSuccessStatusCode();
+        (await MarkAsync(client, "assembly", "active")).EnsureSuccessStatusCode();
+        (await MarkAsync(client, "part", "active")).EnsureSuccessStatusCode();
+        Assert.Equal(JsonValueKind.Null, (await FileOfAsync(client, "part")).ValueKind);
+
+        var goOn = new TaskCompletionSource();
+        var form = new MultipartFormDataContent
+        {
+            { new HalfwayContent(4_000_000, goOn.Task), "file", "part.sldprt" },
+        };
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/items/{item}/attachments") { Content = form };
+        request.Content.Headers.ContentLength = form.Headers.ContentLength;
+        if (fromBrowser)
+            request.Headers.Add("Origin", "http://localhost");
+        var sending = client.SendAsync(request);
+
+        try
+        {
+            if (fromBrowser)
+            {
+                // Added by hand while the CAD program works: no row of its list.
+                await Task.Delay(500);
+                Assert.Equal(JsonValueKind.Null, (await FileOfAsync(client, "part")).ValueKind);
+            }
+            else
+            {
+                var percent = 0;
+                for (var i = 0; i < 100 && percent < 49; i++)
+                {
+                    await Task.Delay(50);
+                    var file = await FileOfAsync(client, "part");
+                    percent = file.ValueKind == JsonValueKind.Null ? 0 : file.GetProperty("percent").GetInt32();
+                }
+                Assert.InRange(percent, 49, 51);
+                Assert.Equal(JsonValueKind.Null, (await FileOfAsync(client, "assembly")).ValueKind);
+            }
+        }
+        finally
+        {
+            goOn.SetResult();
+        }
+
+        (await sending).EnsureSuccessStatusCode();
+        Assert.Equal(JsonValueKind.Null, (await FileOfAsync(client, "part")).ValueKind);
+        (await client.DeleteAsync("/api/progress")).EnsureSuccessStatusCode();
+    }
+
     private static async Task<List<JsonElement>> ReportsAsync(HttpClient client)
     {
         var response = await client.GetAsync("/api/notifications");

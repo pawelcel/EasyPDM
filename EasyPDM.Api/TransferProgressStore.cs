@@ -51,8 +51,35 @@ class TransferProgressStore
             return false;
 
         entry.Status = status;
+        if (status == "active")
+            entry.ActiveSince = DateTime.UtcNow;
         _byUser[userId] = progress with { UpdatedAt = DateTime.UtcNow };
         return true;
+    }
+
+    // A file of the item in progress has started to arrive (IncomingUpload). Null when the user's
+    // CAD program is not sending anything: then there is no row to show it on.
+    public IDisposable? Receive(Guid userId, IncomingUpload upload)
+    {
+        if (!_byUser.TryGetValue(userId, out var progress) || progress.Finished || progress.Kind != "upload")
+            return null;
+
+        // An assembly can stay active while its components are sent, so: the one started last.
+        var entry = progress.Entries.Where(e => e.Status == "active").MaxBy(e => e.ActiveSince);
+        if (entry is null)
+            return null;
+
+        entry.Upload = upload;
+        return new Receiving(entry, upload);
+    }
+
+    private sealed class Receiving(TransferProgressEntry entry, IncomingUpload upload) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (ReferenceEquals(entry.Upload, upload))
+                entry.Upload = null;
+        }
     }
 
     // Bieg skończony. NIE kasujemy od razu: lista z kompletem ptaszków jest tym, co
@@ -131,6 +158,9 @@ class TransferProgressEntry
     public required string Key { get; init; }
     public required string Label { get; init; }
     public string Status { get; set; } = "pending";
+    public DateTime ActiveSince { get; set; }
+    // The file of this item that is arriving right now, if any.
+    public IncomingUpload? Upload { get; set; }
 }
 
 record TransferProgress(

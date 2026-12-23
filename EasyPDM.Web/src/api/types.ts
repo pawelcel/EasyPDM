@@ -991,6 +991,9 @@ export interface TransferProgressEntry {
   // Poziom zagłębienia w drzewie złożenia (0 = najwyższy), liczony na serwerze — zob.
   // ProgressTree.cs. Tylko do wcięcia; starszy serwer go nie przysyła.
   depth?: number
+  // The file of this item the server is receiving right now. An item is sent as several files,
+  // one after another; a new number means the next one has started. Older servers do not send it.
+  file?: { number: number; percent: number } | null
 }
 
 export interface TransferProgress {

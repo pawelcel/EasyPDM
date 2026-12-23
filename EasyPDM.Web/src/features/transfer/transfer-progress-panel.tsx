@@ -20,6 +20,8 @@ import { useLanguage } from "@/i18n/use-language"
 // odpytania to odczyt ze słownika w pamięci i kilkadziesiąt bajtów odpowiedzi, bez dotykania
 // bazy, więc nawet kilkanaście otwartych kart nic nie kosztuje.
 const POLL_INTERVAL_MS = 1_500
+// While files are on their way, so that the bar behind a row moves instead of jumping.
+const RUNNING_POLL_INTERVAL_MS = 500
 // Po zakończeniu lista zostaje tylko na moment z kompletem ptaszków — tyle, żeby dało się
 // zobaczyć, że domknęła się w całości. Potem znika sama, bez klikania.
 //
@@ -42,7 +44,8 @@ function useTransferProgress() {
     }
   }, [])
 
-  useVisibleInterval(refetch, POLL_INTERVAL_MS)
+  const running = progress !== null && !progress.finished
+  useVisibleInterval(refetch, running ? RUNNING_POLL_INTERVAL_MS : POLL_INTERVAL_MS)
 
   return { progress, refetch }
 }
@@ -253,13 +256,23 @@ function TransferProgressPanel() {
                 ? activeRef
                 : undefined
             }
-            className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] ${
+            className={`relative isolate flex items-center gap-2 overflow-hidden rounded-md px-2 py-1.5 text-[13px] ${
               entry.status === "active" ? "bg-primary/10" : ""
             }`}
             // Samo wcięcie, bez ikon złożenia/części: ikona sugerowałaby rodzaj elementu
             // (wykonywana, zakupowa…), a tego lista nie wie — zna tylko miejsce w drzewie.
             style={{ paddingLeft: 8 + (entry.depth ?? 0) * 16 }}
           >
+            {/* The row fills as its current file arrives. Keyed by the file, so the next one
+                starts from the left instead of sliding back. */}
+            {entry.status === "active" && entry.file && (
+              <span
+                key={entry.file.number}
+                aria-hidden
+                className="pointer-events-none absolute inset-y-0 left-0 -z-10 bg-primary/15 transition-[width] duration-500 ease-linear motion-reduce:transition-none"
+                style={{ width: `${entry.file.percent}%` }}
+              />
+            )}
             <StatusIcon status={entry.status} />
             <span
               className={`truncate ${

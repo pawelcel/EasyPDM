@@ -154,7 +154,19 @@ static class TransferProgressEndpoints
                     // Wiersze, nie pliki: część użyta w kilku złożeniach jest tu kilka razy, każdy
                     // wiersz z tym samym, wspólnym statusem. total/done wyżej liczą pliki.
                     entries = progress.Rows.Select(r =>
-                        new { key = r.Key, label = byKey[r.Key].Label, status = byKey[r.Key].Status, depth = r.Depth }),
+                    {
+                        var entry = byKey[r.Key];
+                        var upload = entry.Upload;
+                        return new
+                        {
+                            key = r.Key,
+                            label = entry.Label,
+                            status = entry.Status,
+                            depth = r.Depth,
+                            // The file of this item arriving right now, or null (IncomingUpload).
+                            file = upload is null ? null : new { number = upload.Number, percent = upload.Percent },
+                        };
+                    }),
                 }
             });
         });

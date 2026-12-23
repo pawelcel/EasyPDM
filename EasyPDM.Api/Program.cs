@@ -198,6 +198,23 @@ var createTicketStore = new CreateTicketStore();
 var drawingTicketStore = new DrawingTicketStore();
 var browserBridgeTicketStore = new BrowserBridgeTicketStore();
 var transferProgressStore = new TransferProgressStore();
+
+// Counts the file a CAD program is sending, for the bar in the transfer panel. After the login
+// check, because the list of files is the user's.
+app.Use(async (context, next) =>
+{
+    if (context.Items["CurrentUser"] is CurrentUser user && IncomingUpload.Concerns(context.Request))
+    {
+        var upload = new IncomingUpload(context.Request.ContentLength!.Value);
+        using var receiving = transferProgressStore.Receive(user.Id, upload);
+        if (receiving is not null)
+            context.Request.Body = new CountingStream(context.Request.Body, upload);
+        await next();
+        return;
+    }
+    await next();
+});
+
 var cadRequestStore = new CadRequestStore();
 
 app.MapAuthEndpoints(connectionString, browserBridgeTicketStore);

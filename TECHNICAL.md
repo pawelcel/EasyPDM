@@ -795,6 +795,13 @@ the tree appeared.
   downloading, order has no bearing on correctness anyway — every file lands on disk before the
   top document is opened.
 
+**The row of the item in progress fills as its file arrives.** The server counts the bytes of the
+request itself (`IncomingUpload`, `CountingStream`), so this works with every add-on as it is. It
+is the file on its way now, not the item: an item is sent as several files, and how many is not
+known in advance. An upload with an `Origin` header comes from a browser and is not counted — it
+belongs to no row of the list. A file SolidWorks copies straight to the storage folder never
+passes through the server, so its row only shows the spinner, as before.
+
 **Progress reporting must never break a transfer.** All of it goes through a private, silent HTTP
 path in each macro rather than through `ApiPostJson`/`api_post_json`, which raise on failure. A
 missing connection, a restarted server or an older server without these endpoints has no business
