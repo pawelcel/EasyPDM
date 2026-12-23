@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json;
@@ -261,8 +262,7 @@ static class SettingsEndpoints
             var zipPath = TempFiles.NewPath("pdm_backup_download", ".zip");
             try
             {
-                if (await CreateBackupZipAsync(connectionString, storage, zipPath) is { Count: > 0 } missing)
-                    app.Logger.LogWarning("Backup: {Count} file(s) named by the database are not in the storage; they are listed in {Entry} in the backup.", missing.Count, MissingFilesEntry);
+                (await CreateBackupZipAsync(connectionString, storage, zipPath)).Log(app.Logger, "Backup");
             }
             catch (BackupFailedException ex)
             {
@@ -520,13 +520,15 @@ static class SettingsEndpoints
                         pathsRewritten = 0,
                         filesMissing = 0,
                         filesKept = 0,
+                        filesKeptIntact = 0,
+                        filesDamaged = 0,
+                        damagedFiles = Array.Empty<string>(),
                     });
                 }
 
                 // The files of the backup go over the ones here. Nothing is deleted yet: a file the
                 // backup lacks may still be needed (below).
                 databaseRestored = true;
-                files.PutInPlace(storage.Path);
 
                 // Kopia mogła powstać w starszej wersji programu. Migracje wykonuje się przy starcie,
                 // więc bez tego baza zostawała ze starym schematem aż do restartu i program sypał
@@ -537,6 +539,7 @@ static class SettingsEndpoints
                 }
                 catch (Exception ex)
                 {
+                    files.PutInPlace(storage.Path);
                     return Results.Problem(
                         "The database and files were restored, but updating the database to this program version " +
                         $"failed: {ex.Message}. See the program logs for details.");
@@ -545,10 +548,12 @@ static class SettingsEndpoints
                 // Ścieżki plików w bazie wskazują katalog magazynu z serwera, na którym zrobiono
                 // kopię. Na tym serwerze magazyn może leżeć gdzie indziej — wtedy każdy plik dawał
                 // 404. Po migracjach, bo dopiero wtedy istnieją wszystkie tabele ze ścieżkami.
-                int pathsRewritten, filesMissing, filesKept;
+                int pathsRewritten, filesMissing, filesKept, filesKeptIntact;
+                List<string> damaged;
                 await using (var pathConn = new NpgsqlConnection(connectionString))
                 {
                     await pathConn.OpenAsync();
+                    filesKeptIntact = await files.PutInPlaceAsync(pathConn, storage.Path);
                     (pathsRewritten, filesMissing) = await files.RelocateAsync(pathConn, storage.Path);
 
                     // What the restored database does not name is from after the backup and goes. A file
@@ -556,10 +561,13 @@ static class SettingsEndpoints
                     // backup was made (a disk not mounted, a file held open), and this may be its only
                     // copy. Emptying the storage first used to delete it, and said nothing.
                     filesKept = DeleteFilesNobodyNames(storage.Path, files.Names(), await StoragePaths.AllAsync(pathConn));
+                    damaged = await RestoredFiles.DamagedAsync(pathConn);
+                    if (damaged.Count > 0)
+                        app.Logger.LogWarning("Restore: the content of {Count} file(s) is not what the database recorded when they were saved: {Files}", damaged.Count, string.Join(", ", damaged));
                 }
 
                 databaseRestored = false; // finished: nothing is left to do later
-                return Results.Ok(new { success = exitCode == 0, warnings = stderr, filesRestored = files.Count, filesReplaced = true, pathsRewritten, filesMissing, filesKept });
+                return Results.Ok(new { success = exitCode == 0, warnings = stderr, filesRestored = files.Count, filesReplaced = true, pathsRewritten, filesMissing, filesKept, filesKeptIntact, filesDamaged = damaged.Count, damagedFiles = damaged.Take(20) });
             }
             catch (Exception e) when (databaseRestored && e is IOException or UnauthorizedAccessException)
             {
@@ -871,13 +879,14 @@ static class SettingsEndpoints
     // ScheduledBackupService (kopia automatyczna wg harmonogramu, zapisywana na dysku).
     // Zapisuje kopię (pg_dump + magazyn plików) jako ZIP pod zipPath. Do pliku, nie do pamięci:
     // magazyn plików potrafi ważyć gigabajty.
-    // Returns the files the database names that were not in the storage. The backup is made
-    // without them -- a file lost long ago must not stop every backup since -- and lists them in
-    // MissingFilesEntry; whoever asked for it says so.
+    // Returns the files the database names that were not in the storage, and those whose content is
+    // not what was recorded when they were saved. Neither stops the backup -- a file lost long ago
+    // must not stop every backup since. It lists them in MissingFilesEntry and DamagedFilesEntry,
+    // and whoever asked for it says so.
     //
     // The dump and the list of files it names are of one moment (a shared snapshot), and no file
     // is deleted until all are copied (StoredFiles), so what the dump names is in the ZIP.
-    internal static Task<List<string>> CreateBackupZipAsync(string connectionString, StorageSettings storage, string zipPath) =>
+    internal static Task<BackupGaps> CreateBackupZipAsync(string connectionString, StorageSettings storage, string zipPath) =>
         StoredFiles.DuringBackupAsync(connectionString, () => WriteBackupZipAsync(connectionString, storage, zipPath));
 
     //
@@ -885,7 +894,7 @@ static class SettingsEndpoints
     // look like the others, and push out the last complete one when old backups are removed.
     private const string StorageGone = "The file storage is not available — the server does not see its files (a network disk may be disconnected). No backup was made.";
 
-    private static async Task<List<string>> WriteBackupZipAsync(string connectionString, StorageSettings storage, string zipPath)
+    private static async Task<BackupGaps> WriteBackupZipAsync(string connectionString, StorageSettings storage, string zipPath)
     {
         if (!await storage.IsAvailableAsync())
             throw new BackupFailedException(StorageGone);
@@ -904,7 +913,7 @@ static class SettingsEndpoints
             string snapshot;
             await using (var cmd = new NpgsqlCommand("SELECT pg_export_snapshot();", conn, tx))
                 snapshot = (string)(await cmd.ExecuteScalarAsync())!;
-            var named = await StoragePaths.AllAsync(conn);
+            var recorded = await RecordedFile.AllAsync(conn);
 
             var psi = new ProcessStartInfo
             {
@@ -942,7 +951,8 @@ static class SettingsEndpoints
 
             using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
             {
-                var taken = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                // The files in the ZIP, with the SHA-256 and size of what went into it.
+                var taken = new Dictionary<string, (string Hash, long Size)>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                 zip.CreateEntryFromFile(dumpPath, "database.dump");
                 // Katalog magazynu w chwili kopii — ścieżki plików w bazie są bezwzględne, więc
                 // przywrócenie na serwerze z innym katalogiem magazynu musi wiedzieć, jaki
@@ -959,9 +969,8 @@ static class SettingsEndpoints
                         var relative = Path.GetRelativePath(storage.Path, file).Replace('\\', '/');
                         // One that cannot be read (taken away by hand, held open by a CAD program on
                         // a shared disk) is left out; if the database names it, it is listed below.
-                        try { zip.CreateEntryFromFile(file, $"storage/{relative}"); }
-                        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-                        taken.Add(Path.GetFullPath(file));
+                        try { taken[Path.GetFullPath(file)] = await AddAsync(zip, file, $"storage/{relative}"); }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                     }
                 }
 
@@ -969,20 +978,54 @@ static class SettingsEndpoints
                 if (!await storage.IsAvailableAsync())
                     throw new BackupFailedException(StorageGone);
 
-                var missing = named.Where(path => !taken.Contains(Path.GetFullPath(path))).ToList();
-                if (missing.Count > 0)
+                bool Differs(RecordedFile f) => taken.TryGetValue(Path.GetFullPath(f.Path), out var was) && !f.Is(was.Hash, was.Size);
+                var damaged = recorded.Where(Differs).ToList();
+                // The drawing stamp rewrites a PDF in place. One stamped since the dump is newer than
+                // recorded there, and right by what the database says now.
+                if (damaged.Count > 0)
                 {
-                    await using var list = new StreamWriter(zip.CreateEntry(MissingFilesEntry).Open());
-                    await list.WriteAsync("Files the database names that were not in the storage when this backup was made:\n"
-                        + string.Join("\n", missing) + "\n");
+                    var differing = damaged.Select(f => f.Path).ToHashSet();
+                    var now = (await RecordedFile.AllAsync(conn)).Where(f => differing.Contains(f.Path) && !Differs(f)).Select(f => f.Path).ToHashSet();
+                    damaged.RemoveAll(f => now.Contains(f.Path));
                 }
-                return missing;
+                var gaps = new BackupGaps(
+                    [.. recorded.Select(f => f.Path).Where(path => !taken.ContainsKey(Path.GetFullPath(path)))],
+                    [.. damaged.Select(f => f.Path)]);
+                await ListAsync(zip, MissingFilesEntry, "Files the database names that were not in the storage when this backup was made:", gaps.Missing);
+                await ListAsync(zip, DamagedFilesEntry, "Files whose content was not what the database recorded when they were saved. They are in this backup as they were found:", gaps.Damaged);
+                return gaps;
             }
         }
         finally
         {
             try { Directory.Delete(tempDir, recursive: true); } catch (IOException) { }
         }
+    }
+
+    private static async Task<(string Hash, long Size)> AddAsync(ZipArchive zip, string file, string name)
+    {
+        await using var source = File.OpenRead(file);
+        var entry = zip.CreateEntry(name);
+        var modified = File.GetLastWriteTime(file);
+        entry.LastWriteTime = modified.Year is >= 1980 and <= 2107 ? modified : new DateTime(1980, 1, 1);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        await using var target = entry.Open();
+        var buffer = new byte[81920];
+        long size = 0;
+        for (int read; (read = await source.ReadAsync(buffer)) > 0; size += read)
+        {
+            hash.AppendData(buffer, 0, read);
+            await target.WriteAsync(buffer.AsMemory(0, read));
+        }
+        return (Convert.ToHexString(hash.GetHashAndReset()), size);
+    }
+
+    private static async Task ListAsync(ZipArchive zip, string entry, string heading, List<string> paths)
+    {
+        if (paths.Count == 0)
+            return;
+        await using var list = new StreamWriter(zip.CreateEntry(entry).Open());
+        await list.WriteAsync(heading + "\n" + string.Join("\n", paths) + "\n");
     }
 
     internal static async Task<BackupSchedule> GetBackupScheduleAsync(NpgsqlConnection conn)
@@ -1055,6 +1098,8 @@ static class SettingsEndpoints
 
     private const string StorageRootEntry = "storage-root.txt";
     internal const string MissingFilesEntry = "missing-files.txt";
+    // Those that are in the ZIP but are not what was saved.
+    internal const string DamagedFilesEntry = "damaged-files.txt";
 
     private static IResult Forbidden() => Results.Text("Administrator rights required.", statusCode: StatusCodes.Status403Forbidden);
 }
@@ -1080,3 +1125,17 @@ record ItemNumberPrefixRequest(string? Prefix);
 record ItemNumberFormatRequest(int? Digits, bool? WithName);
 record ReleasePolicyRequest(bool AdminOnly);
 record ResetItemNumberSequenceRequest(int NextNumber);
+
+// What a backup had to be made without, or with in a state it should not be in.
+sealed record BackupGaps(List<string> Missing, List<string> Damaged)
+{
+    public void Log(ILogger logger, string what)
+    {
+        if (Missing.Count > 0)
+            logger.LogWarning("{What}: {Count} file(s) named by the database are not in the storage; they are listed in {Entry} in the backup.",
+                what, Missing.Count, SettingsEndpoints.MissingFilesEntry);
+        if (Damaged.Count > 0)
+            logger.LogWarning("{What}: the content of {Count} file(s) is not what was recorded when they were saved; they are listed in {Entry} in the backup.",
+                what, Damaged.Count, SettingsEndpoints.DamagedFilesEntry);
+    }
+}

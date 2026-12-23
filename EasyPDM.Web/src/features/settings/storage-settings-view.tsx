@@ -365,6 +365,9 @@ function RestoreSection() {
     filesReplaced: boolean
     filesMissing: number
     filesKept: number
+    filesKeptIntact: number
+    filesDamaged: number
+    damagedFiles: string[]
   } | null>(null)
   // Przy błędach pg_restore serwer domyślnie NIE podmienia plików (baza i pliki z różnych chwil).
   const [replaceDespiteErrors, setReplaceDespiteErrors] = useState(false)
@@ -399,6 +402,15 @@ function RestoreSection() {
             {t("storage.restoreDetail", { count: result.filesRestored })}
           </Hint>
           {result.filesKept > 0 && <Hint>{t("storage.restoreKept", { count: result.filesKept })}</Hint>}
+          {result.filesKeptIntact > 0 && <Hint>{t("storage.restoreKeptIntact", { count: result.filesKeptIntact })}</Hint>}
+          {result.filesDamaged > 0 && (
+            <FormError>
+              {t("storage.restoreDamaged", {
+                count: result.filesDamaged,
+                files: result.damagedFiles.join(", ") + (result.filesDamaged > result.damagedFiles.length ? "…" : ""),
+              })}
+            </FormError>
+          )}
           {result.filesMissing > 0 && <FormError>{t("storage.restoreMissing", { count: result.filesMissing })}</FormError>}
           {result.warnings && (
             <pre className="max-h-32 overflow-auto rounded-md bg-muted p-2 text-[11px] whitespace-pre-wrap text-muted-foreground">

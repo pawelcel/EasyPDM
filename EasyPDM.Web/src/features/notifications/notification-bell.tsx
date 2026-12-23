@@ -207,6 +207,8 @@ function describe(entry: NotificationEntry, t: LanguageContextValue["t"]): strin
     case "low_disk_space":
       return t("notifications.lowDiskSpace", { freeGb: data.freeGb, totalGb: data.totalGb })
     case "backup_incomplete":
+      if (Number(data.damaged) > 0)
+        return t("notifications.backupDamaged", { count: data.count, damaged: data.damaged, fileName: data.fileName })
       return t("notifications.backupIncomplete", { count: data.count, fileName: data.fileName })
     case "backup_failed":
       return t("notifications.backupFailed", { error: data.error })

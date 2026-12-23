@@ -621,7 +621,7 @@ static class ClientEndpoints
             using var incoming = await IncomingFile.ReceiveAsync(storage, file);
             var hash = await incoming.HashAsync();
 
-            if (await SameFileAsync(conn, id, null, parentId, FilenameSanitizing.Leaf(file.FileName), hash) is { } same)
+            if (await SameFileAsync(conn, id, null, parentId, FilenameSanitizing.Leaf(file.FileName), hash, incoming, storage) is { } same)
                 return Results.Ok(same);
             await incoming.MoveToAsync(storedPath);
 
@@ -878,7 +878,7 @@ static class ClientEndpoints
             using var incoming = await IncomingFile.ReceiveAsync(storage, file);
             var hash = await incoming.HashAsync();
 
-            if (await SameFileAsync(conn, id, name2Id, parentId, FilenameSanitizing.Leaf(file.FileName), hash) is { } same)
+            if (await SameFileAsync(conn, id, name2Id, parentId, FilenameSanitizing.Leaf(file.FileName), hash, incoming, storage) is { } same)
                 return Results.Ok(same);
             await incoming.MoveToAsync(storedPath);
 
@@ -1052,22 +1052,29 @@ static class ClientEndpoints
     }
 
     // The same file already in the same folder: an upload sent again because its confirmation got
-    // lost. It is answered with what is there instead of a second copy.
-    private static async Task<object?> SameFileAsync(NpgsqlConnection conn, int clientId, int? name2Id, Guid? parentId, string name, string hash)
+    // lost, or because the stored file went bad. It is answered with what is there instead of a
+    // second copy (RecordedFile.TakeAsync).
+    private static async Task<object?> SameFileAsync(NpgsqlConnection conn, int clientId, int? name2Id, Guid? parentId, string name, string hash,
+        IncomingFile incoming, StorageSettings storage)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var matches = new List<(object, RecordedFile)>();
+        await using (var cmd = new NpgsqlCommand("""
             SELECT id, parent_id, node_type, name, file_size, created_at, file_path FROM client_nodes
             WHERE client_id = @client AND name2_id IS NOT DISTINCT FROM @name2 AND parent_id IS NOT DISTINCT FROM @parent
               AND node_type = 'file' AND name = @name AND file_hash = @hash
-            LIMIT 1;
-            """, conn);
-        cmd.Parameters.AddWithValue("client", clientId);
-        cmd.Parameters.Add(new NpgsqlParameter("name2", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)name2Id ?? DBNull.Value });
-        cmd.Parameters.Add(new NpgsqlParameter("parent", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)parentId ?? DBNull.Value });
-        cmd.Parameters.AddWithValue("name", name);
-        cmd.Parameters.AddWithValue("hash", hash);
-        await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() && File.Exists(reader.GetString(6)) ? ReadNode(reader) : null;
+            ORDER BY created_at, id;
+            """, conn))
+        {
+            cmd.Parameters.AddWithValue("client", clientId);
+            cmd.Parameters.Add(new NpgsqlParameter("name2", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)name2Id ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("parent", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)parentId ?? DBNull.Value });
+            cmd.Parameters.AddWithValue("name", name);
+            cmd.Parameters.AddWithValue("hash", hash);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                matches.Add((ReadNode(reader), new(reader.GetString(6), name, hash, incoming.Length)));
+        }
+        return await RecordedFile.TakeAsync(matches, incoming, storage);
     }
 
     private static async Task<bool> ClientAndParentExistAsync(NpgsqlConnection conn, int clientId, Guid? parentId, int? name2Id = null)

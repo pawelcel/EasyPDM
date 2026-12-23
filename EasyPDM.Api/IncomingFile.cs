@@ -82,12 +82,12 @@ sealed class IncomingFile : IDisposable
 
     // Puts the file in its place. Asked once more whether the storage is there: it may have gone
     // away after the first look, with the whole upload landing in the folder under it.
-    public async Task MoveToAsync(string destination)
+    public async Task MoveToAsync(string destination, bool overwrite = false)
     {
         await StorageAsync(() =>
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destination)!);
-            File.Move(Path, destination);
+            File.Move(Path, destination, overwrite);
             return Task.FromResult(true);
         });
         _kept = true;

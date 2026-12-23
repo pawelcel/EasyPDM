@@ -1478,6 +1478,13 @@ right after logging in.
    `StoredFiles.Delete`, which waits while a backup is being made: so a file replaced meanwhile
    is still there to be copied. Code that deletes from the storage must go through it. A backup made without such
    files lists them in `missing-files.txt` and says so in the server log.
+   What a file should be is in its row (`RecordedFile`: SHA-256 and size, for project, problem and
+   verification files only the size). The backup hashes what it packs and lists the files that
+   differ in `damaged-files.txt`. A restore leaves a file in place that matches the restored
+   database when the backup's copy does not (`filesKeptIntact`), and at the end checks every file
+   (`filesDamaged`). A plain attachment uploaded again is answered with the existing entry only if
+   its file is intact; otherwise the upload mends that file. Code that rewrites a stored file must
+   therefore update its hash and size, as `DrawingStamp` does.
    The storage may be a network share, and the folder under an unmounted share usually takes
    files. `StorageSettings` therefore puts a mark (`.easypdm-storage`) in the storage and
    remembers the marked folder in `system_state.storage_path`; without the mark every upload,

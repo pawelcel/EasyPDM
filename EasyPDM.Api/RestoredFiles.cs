@@ -84,6 +84,40 @@ sealed class RestoredFiles
         }
     }
 
+    // The same, but a file that went bad before the backup was made does not replace a good one that
+    // is here. The restored database says which is which. Returns how many stayed for that.
+    public async Task<int> PutInPlaceAsync(NpgsqlConnection conn, string root)
+    {
+        var kept = 0;
+        var from = Path.Combine(_dir, "files");
+        if (Directory.Exists(from))
+            foreach (var file in await RecordedFile.AllAsync(conn))
+            {
+                string Staged(string path) => Path.Combine(from, Path.GetRelativePath(root, path));
+                if (StoragePaths.Relocate(file.Path, _plan.OldRoot, root, path => File.Exists(path) || File.Exists(Staged(path))) is not { } here
+                    || !File.Exists(Staged(here)) || !File.Exists(here))
+                    continue;
+                if (!await file.IsAtAsync(Staged(here)) && await file.IsAtAsync(here))
+                {
+                    File.Delete(Staged(here));
+                    kept++;
+                }
+            }
+        PutInPlace(root);
+        return kept;
+    }
+
+    // The files that are not what the database recorded when they were saved; one that is not there
+    // at all is another matter.
+    public static async Task<List<string>> DamagedAsync(NpgsqlConnection conn)
+    {
+        var damaged = new List<string>();
+        foreach (var file in await RecordedFile.AllAsync(conn))
+            if (File.Exists(file.Path) && !await file.IsAtAsync(file.Path))
+                damaged.Add(file.Name);
+        return damaged;
+    }
+
     // The paths in the database name the storage of the server the backup is from.
     public async Task<(int Rewritten, int Missing)> RelocateAsync(NpgsqlConnection conn, string root)
     {
@@ -126,7 +160,7 @@ sealed class RestoredFiles
                 if (await UsersTableAsync(conn) != plan.UsersTable)
                 {
                     var restored = new RestoredFiles(dir, plan);
-                    restored.PutInPlace(storage.Path);
+                    await restored.PutInPlaceAsync(conn, storage.Path);
                     await restored.RelocateAsync(conn, storage.Path);
                     logger?.LogWarning("A restore that was interrupted has been finished: the files of the backup are in their places.");
                 }

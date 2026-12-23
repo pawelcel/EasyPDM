@@ -7,25 +7,33 @@ using Npgsql;
 // stamtąd usunąć — zarządza się nim wyłącznie z panelu właściwości po prawej.
 static class AttachmentEndpoints
 {
-    // Załączniki dotyczą tylko Części/Złożenia/Pliku — Folder ma już swój sposób
-    // (podpięcie pliku jako elementu podrzędnego w strukturze).
-    private static async Task<Guid?> SameAttachmentAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string fileName, string hash, int? revisionNumber)
+    // A plain attachment sent again because its confirmation got lost, or because its stored file
+    // went bad (RecordedFile.TakeAsync).
+    private static async Task<string?> SameAttachmentAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string fileName, string hash, int? revisionNumber,
+        IncomingFile incoming, StorageSettings storage)
     {
-        await using var cmd = new NpgsqlCommand("""
+        var matches = new List<(string, RecordedFile)>();
+        await using (var cmd = new NpgsqlCommand("""
             SELECT id, file_path FROM item_attachments
             WHERE item_id = @item AND preview_role IS NULL AND file_name = @name AND file_hash = @hash
               AND revision_number IS NOT DISTINCT FROM @revision
-            LIMIT 1;
-            """, conn, tx);
-        cmd.Parameters.AddWithValue("item", itemId);
-        cmd.Parameters.AddWithValue("name", fileName);
-        cmd.Parameters.AddWithValue("hash", hash);
-        cmd.Parameters.Add(new NpgsqlParameter("revision", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)revisionNumber ?? DBNull.Value });
-        await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() && File.Exists(reader.GetString(1)) ? reader.GetGuid(0) : null;
+            ORDER BY uploaded_at, id;
+            """, conn, tx))
+        {
+            cmd.Parameters.AddWithValue("item", itemId);
+            cmd.Parameters.AddWithValue("name", fileName);
+            cmd.Parameters.AddWithValue("hash", hash);
+            cmd.Parameters.Add(new NpgsqlParameter("revision", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)revisionNumber ?? DBNull.Value });
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                matches.Add((reader.GetGuid(0).ToString(), new(reader.GetString(1), fileName, hash, incoming.Length)));
+        }
+        return await RecordedFile.TakeAsync(matches, incoming, storage);
     }
 
+    // Załączniki dotyczą tylko Części/Złożenia/Pliku — Folder ma już swój sposób
+    // (podpięcie pliku jako elementu podrzędnego w strukturze).
     private static bool AcceptsAttachments(string itemType) => itemType != "folder";
 
     public static void MapAttachmentEndpoints(this WebApplication app, string connectionString, StorageSettings storage, UploadPolicy uploads)
@@ -165,9 +173,9 @@ static class AttachmentEndpoints
                 var (refusedNow, revisionNumber) = await ItemEndpoints.LockForEditAsync(conn, tx, itemId, user.Id, AddOnlyInProgress);
                 if (refusedNow is not null)
                     return refusedNow;
-                // A plain attachment sent again because its confirmation got lost: the item has it.
+                // A plain attachment the item has already.
                 // With a role the new file replaces the old one anyway.
-                if (role is null && await SameAttachmentAsync(conn, tx, itemId, storedFileName, hash, revisionNumber) is { } same)
+                if (role is null && await SameAttachmentAsync(conn, tx, itemId, storedFileName, hash, revisionNumber, incoming, storage) is { } same)
                     return Results.Ok(new { id = same, fileName = storedFileName, role });
                 await incoming.MoveToAsync(storedPath);
                 replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, role, storedFileName, user.Id);

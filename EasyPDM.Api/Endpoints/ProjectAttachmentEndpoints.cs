@@ -90,7 +90,7 @@ static class ProjectAttachmentEndpoints
             var storedPath = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(FilenameSanitizing.Leaf(file.FileName))}");
 
             using var incoming = await IncomingFile.ReceiveAsync(storage, file);
-            if (role is null && await SameFileAsync(conn, projectId, FilenameSanitizing.Leaf(file.FileName), file.Length, incoming) is { } same)
+            if (role is null && await SameFileAsync(conn, projectId, FilenameSanitizing.Leaf(file.FileName), file.Length, incoming, storage) is { } same)
                 return Results.Ok(new { id = same, fileName = FilenameSanitizing.Leaf(file.FileName), role });
             await incoming.MoveToAsync(storedPath);
 
@@ -183,8 +183,9 @@ static class ProjectAttachmentEndpoints
     }
 
     // The same file already attached: an upload sent again because its confirmation got lost. No
-    // hash is stored here, so the few of the same name and size are read.
-    private static async Task<Guid?> SameFileAsync(NpgsqlConnection conn, Guid projectId, string name, long size, IncomingFile incoming)
+    // hash is stored here, so the few of the same name and size are read. One whose file is gone or
+    // cut short is mended with this one; one of the right size with other bytes may be another file.
+    private static async Task<Guid?> SameFileAsync(NpgsqlConnection conn, Guid projectId, string name, long size, IncomingFile incoming, StorageSettings storage)
     {
         var candidates = new List<(Guid Id, string Path)>();
         await using (var cmd = new NpgsqlCommand("""
@@ -212,6 +213,12 @@ static class ProjectAttachmentEndpoints
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+        foreach (var (id, path) in candidates)
+            if (StoragePaths.IsUnder(path, Path.GetFullPath(storage.Path)) && (!File.Exists(path) || new FileInfo(path).Length != size))
+            {
+                await incoming.MoveToAsync(path, overwrite: true);
+                return id;
+            }
         return null;
     }
 }
