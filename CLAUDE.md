@@ -39,6 +39,10 @@ database of their own (`pdm_backup_test`) rather than the shared one. Tests that
 write its settings file use their own content root (`ContentRoot` on the factory), never
 `EasyPDM.Api/`, where a developer's `appsettings.Local.json` lives.
 
+`.github/workflows/test-windows.yml` runs the same suite on Windows, on every push to `main` and to a
+`ci/**` branch. A test that cannot work there (Windows does not move a folder in which a file is open)
+returns early under `OperatingSystem.IsWindows()` and says why.
+
 Checking an endpoint by hand with `curl` is not a substitute: a change once passed every
 live check and still broke CI, because a test asserted on a hard-coded CSV string nobody
 thought to look at.

@@ -966,6 +966,9 @@ that sheet size is stamped (one title block per sheet); a rotated page or one of
 is left alone. The stamped file **replaces** the original (no unstamped copy is kept) and
 `file_size` / `file_hash` follow it. It runs after the status change is committed and is best
 effort: a PDF that cannot be stamped is logged and left as it is, and the change stands. The
+PDF is read and written in a process of its own (`StampProcess.cs`, the program started again
+with `--stamp-pdf`, at most a minute and 2 GB): the reader recurses with the file's nesting, and
+a stack overflow cannot be caught, so a file made for it would end the server. The
 CAD file itself is not changed — the FreeCAD add-on's Download still fills the sheet when the
 file is opened.
 

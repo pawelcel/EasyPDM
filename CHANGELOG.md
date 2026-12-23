@@ -4,6 +4,12 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.25]
+
+**In short:** closes a hole that let any user with an account stop the server for everybody with a file made for it, and copes with a full disk. Updating is recommended to everyone.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. The database does not change. This version does not need new CAD add-ons.
+
 ### Security
 - **A file that ends the server.** A drawing PDF made for it ended the whole server when the drawing was sent for review, for everybody, and small 3D models could take all its memory or keep it busy for minutes. Any user with an account could send one. A drawing is now stamped in a process of its own, so a PDF that cannot be read only stays without its stamp, and models are checked before memory is taken for them.
 - **A 3D model that calls another server.** A model could name pictures at any address, and the browser of everybody who looked at it in 3D fetched them. Only what is inside the model is shown now.
