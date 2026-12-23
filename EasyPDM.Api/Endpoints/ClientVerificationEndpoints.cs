@@ -155,6 +155,13 @@ static class ClientVerificationEndpoints
                 return Results.BadRequest("Expected multipart/form-data.");
 
             var form = await request.ReadFormAsync();
+            // Access first: the refusals below tell what state the item is in.
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+
+            if (!await ItemEndpoints.HasProjectAccessAsync(conn, ctx, projectId))
+                return ItemEndpoints.ProjectAccessForbidden();
+
             // Brak wyniku jest DOZWOLONY i znaczy "w trakcie weryfikacji" — rzecz poszła do
             // klienta i czekamy na odpowiedź. W oknie żaden wynik nie jest zaznaczony
             // domyślnie, więc to najczęstszy pierwszy wpis, nie błąd pominięcia pola.
@@ -179,12 +186,6 @@ static class ClientVerificationEndpoints
             // stronie frontu o pokazaniu przycisku; tu jest powtórzony, bo UI nie jest strażą.
             if (info.Value.Status != "wydany")
                 return Results.BadRequest("Client verification is only possible for a Released item.");
-
-            await using var conn = new NpgsqlConnection(connectionString);
-            await conn.OpenAsync();
-
-            if (!await ItemEndpoints.HasProjectAccessAsync(conn, ctx, projectId))
-                return ItemEndpoints.ProjectAccessForbidden();
 
             // Element musi faktycznie należeć do tego projektu ALBO być w nim użyty jako
             // komponent (współdzielona Część spod złożenia z tego projektu) -- inaczej dałoby

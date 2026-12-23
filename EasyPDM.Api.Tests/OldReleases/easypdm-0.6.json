@@ -1,0 +1,215 @@
+{
+ "version": "v0.6",
+ "items": [
+  {
+   "id": "019c5555-2b62-448d-8d33-63c876806f42",
+   "itemType": "part",
+   "fileName": "Bolt M6x20",
+   "status": "sprawdzany",
+   "revisionNumber": 1,
+   "itemNumber": 2,
+   "recordName": "2(Bolt M6x20)",
+   "projectId": "0e59aa89-d837-4469-b57a-dd0857fb5b09",
+   "history": 1
+  },
+  {
+   "id": "2ab572ad-afba-46a6-8f66-5534cb724209",
+   "itemType": "folder",
+   "fileName": "Dokumenty",
+   "status": null,
+   "revisionNumber": null,
+   "itemNumber": null,
+   "recordName": "Dokumenty",
+   "projectId": "f1320236-b0f1-4079-83fc-ee2ce25983bd",
+   "history": 1
+  },
+  {
+   "id": "38b0c2cd-b4a1-4eb4-a621-2b3e1c71500e",
+   "itemType": "part",
+   "fileName": "Housing",
+   "status": "wydany",
+   "revisionNumber": 2,
+   "itemNumber": 3,
+   "recordName": "3(Housing)",
+   "projectId": "0e59aa89-d837-4469-b57a-dd0857fb5b09",
+   "history": 1
+  },
+  {
+   "id": "d78d0459-5bd8-4a99-ba90-5863eb023bba",
+   "itemType": "part",
+   "fileName": "Płyta",
+   "status": "w_pracy",
+   "revisionNumber": 2,
+   "itemNumber": 7,
+   "recordName": "7(Płyta)",
+   "projectId": "f1320236-b0f1-4079-83fc-ee2ce25983bd",
+   "history": 11
+  },
+  {
+   "id": "988f9820-78fa-4bde-8afb-e30c0f9587a3",
+   "itemType": "assembly",
+   "fileName": "Rama prasy",
+   "status": "wydany",
+   "revisionNumber": 1,
+   "itemNumber": 4,
+   "recordName": "4(Rama prasy)",
+   "projectId": "f1320236-b0f1-4079-83fc-ee2ce25983bd",
+   "history": 4
+  },
+  {
+   "id": "69285753-d661-4d78-b423-9897481f70cc",
+   "itemType": "part",
+   "fileName": "Rolka",
+   "status": "wydany",
+   "revisionNumber": 1,
+   "itemNumber": 8,
+   "recordName": "8(Rolka)",
+   "projectId": "3a5a0414-f5ef-444a-a84f-8ab8b94b298f",
+   "history": 6
+  },
+  {
+   "id": "a39fbfd5-b302-4136-b7bf-8181ec0382b8",
+   "itemType": "assembly",
+   "fileName": "Sample assembly",
+   "status": "w_pracy",
+   "revisionNumber": 1,
+   "itemNumber": 1,
+   "recordName": "1(Sample assembly)",
+   "projectId": "0e59aa89-d837-4469-b57a-dd0857fb5b09",
+   "history": 1
+  },
+  {
+   "id": "62620f9b-028c-4468-90f3-346bc93453f7",
+   "itemType": "assembly",
+   "fileName": "Siłownik",
+   "status": "wydany",
+   "revisionNumber": 1,
+   "itemNumber": 5,
+   "recordName": "5(Siłownik)",
+   "projectId": "f1320236-b0f1-4079-83fc-ee2ce25983bd",
+   "history": 4
+  },
+  {
+   "id": "18a994a1-f06f-42b6-9ac8-5d84b2437973",
+   "itemType": "part",
+   "fileName": "Stara tuleja",
+   "status": "w_pracy",
+   "revisionNumber": 1,
+   "itemNumber": 10,
+   "recordName": "10(Stara tuleja)",
+   "projectId": "f1320236-b0f1-4079-83fc-ee2ce25983bd",
+   "history": 1
+  },
+  {
+   "id": "21994a82-9c9c-41e0-9a32-452a46a7be47",
+   "itemType": "part",
+   "fileName": "Szkic Anny",
+   "status": "w_pracy",
+   "revisionNumber": 1,
+   "itemNumber": 9,
+   "recordName": "9(Szkic Anny)",
+   "projectId": "f1320236-b0f1-4079-83fc-ee2ce25983bd",
+   "history": 1
+  },
+  {
+   "id": "58e23a58-bd91-4d83-8a0a-4f292f6b6f1f",
+   "itemType": "part",
+   "fileName": "Śruba",
+   "status": "wydany",
+   "revisionNumber": 1,
+   "itemNumber": 6,
+   "recordName": "6(Śruba)",
+   "projectId": "f1320236-b0f1-4079-83fc-ee2ce25983bd",
+   "history": 7
+  }
+ ],
+ "attachments": [
+  {
+   "id": "f2b88a3c-4429-4511-9fee-00ddaa4276ad",
+   "fileName": "plyta.pdf",
+   "role": "pdf",
+   "sha": "476399F11459590AF698EE197B70E316BBDA42196ABA64C2C82ECFF4B8EE9D2C"
+  },
+  {
+   "id": "db4e672d-c4d4-4714-9e15-68880335eb42",
+   "fileName": "plyta.B.step",
+   "role": "step",
+   "sha": "8F2FFE707862423FC04A2BC79ABD02072A6F8F89535DE60FF5E337726EFE26AC"
+  },
+  {
+   "id": "03646e15-aad8-4b04-9fbc-b7fe674553c2",
+   "fileName": "rolka.step",
+   "role": "step",
+   "sha": "9FEDFA2F0DC46BDE663330883DB5C9C7D3D4D308FF3E469BAF6B80CDFFDC6587"
+  },
+  {
+   "id": "5cf923b2-1f38-4534-b911-f00b45ff5310",
+   "fileName": "rolka.pdf",
+   "role": "pdf",
+   "sha": "1998706343C14509BC201857C04ACB9F833D43FC07D1F58D514067C4C4ED9117"
+  },
+  {
+   "id": "d044714d-823d-4018-82ef-e5a450d3869a",
+   "fileName": "sruba.step",
+   "role": "step",
+   "sha": "321BF6139343DA4BA8936328A780E6C55A733556C5957D01406190A82FDD7CE4"
+  },
+  {
+   "id": "da355c90-0961-44e3-800a-60ed4c186477",
+   "fileName": "sruba.pdf",
+   "role": "pdf",
+   "sha": "B922F3970009D49E031B45D829372BF436005874D43357F147432A43E711AC4A"
+  },
+  {
+   "id": "9a84344a-93cf-4265-ba9d-8cc7f7470d64",
+   "fileName": "atest.txt",
+   "role": null,
+   "sha": "9C639A301C2C9BF316EAEB00C53CE3B1E22930DA685D122CEBFDB2E992C82A9D"
+  }
+ ],
+ "bom": [
+  {
+   "parent": "988f9820-78fa-4bde-8afb-e30c0f9587a3",
+   "child": "62620f9b-028c-4468-90f3-346bc93453f7",
+   "quantity": 1.0
+  },
+  {
+   "parent": "988f9820-78fa-4bde-8afb-e30c0f9587a3",
+   "child": "58e23a58-bd91-4d83-8a0a-4f292f6b6f1f",
+   "quantity": 1.0
+  },
+  {
+   "parent": "988f9820-78fa-4bde-8afb-e30c0f9587a3",
+   "child": "69285753-d661-4d78-b423-9897481f70cc",
+   "quantity": 2.5
+  },
+  {
+   "parent": "a39fbfd5-b302-4136-b7bf-8181ec0382b8",
+   "child": "019c5555-2b62-448d-8d33-63c876806f42",
+   "quantity": 4.0
+  },
+  {
+   "parent": "a39fbfd5-b302-4136-b7bf-8181ec0382b8",
+   "child": "38b0c2cd-b4a1-4eb4-a621-2b3e1c71500e",
+   "quantity": 1.0
+  },
+  {
+   "parent": "62620f9b-028c-4468-90f3-346bc93453f7",
+   "child": "d78d0459-5bd8-4a99-ba90-5863eb023bba",
+   "quantity": 1.0
+  },
+  {
+   "parent": "62620f9b-028c-4468-90f3-346bc93453f7",
+   "child": "58e23a58-bd91-4d83-8a0a-4f292f6b6f1f",
+   "quantity": 4.0
+  }
+ ],
+ "gone": "b7739fef-0030-4f9f-9f83-b5f6c59d2488",
+ "counts": {
+  "projects": 3,
+  "clients": 1,
+  "manufacturers": 1,
+  "materials": 1,
+  "users": 3
+ }
+}

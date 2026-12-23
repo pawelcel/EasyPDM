@@ -333,7 +333,7 @@ static class SettingsEndpoints
         });
 
         // POST /api/settings/restore   multipart/form-data: file (ZIP z GET /settings/backup)
-        // Odtwarza bazę (pg_restore --clean, więc nadpisuje WSZYSTKIE bieżące dane) i podmienia
+        // Odtwarza bazę (DatabaseRestore, zastępuje WSZYSTKIE bieżące dane) i podmienia
         // cały magazyn plików na ten z kopii. To NIEODWRACALNA operacja — frontend pokazuje
         // ostrzeżenie przed wywołaniem. Po przywróceniu baza jest inna niż ta, z którą łączy
         // się pula połączeń Npgsql, więc czyścimy pule, żeby kolejne zapytania od razu
@@ -413,104 +413,11 @@ static class SettingsEndpoints
                     return Results.Problem($"The files of the backup could not be copied to the file storage: {e.Message} Nothing was changed.");
                 }
 
-                var csb = new NpgsqlConnectionStringBuilder(connectionString);
-                ProcessStartInfo PgRestore(bool allOrNothing)
-                {
-                    var psi = new ProcessStartInfo
-                    {
-                        FileName = "pg_restore",
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                    };
-                    psi.ArgumentList.Add("-h");
-                    psi.ArgumentList.Add(csb.Host ?? "localhost");
-                    psi.ArgumentList.Add("-p");
-                    psi.ArgumentList.Add((csb.Port == 0 ? 5432 : csb.Port).ToString());
-                    // Rola i hasło z connection stringa, jak przy pg_dump. Wcześniej było tu na sztywno
-                    // "postgres" bez hasła, z czasów gdy schemat zakładała ta rola; od 0.6 ładuje go rola
-                    // aplikacji (pdm_user w Dockerze i na Windows, easypdm w instalacji natywnej) i to
-                    // ona jest właścicielem tabel. Roli "postgres" bez hasła w tych wdrożeniach nie ma,
-                    // więc przywracanie kończyło się błędem logowania.
-                    psi.ArgumentList.Add("-U");
-                    psi.ArgumentList.Add(csb.Username ?? "");
-                    psi.ArgumentList.Add("-d");
-                    psi.ArgumentList.Add(csb.Database ?? "");
-                    psi.ArgumentList.Add("--clean");
-                    psi.ArgumentList.Add("--if-exists");
-                    // Kopia z innego wdrożenia ma innego właściciela i inne GRANT-y (np. pdm_user
-                    // zamiast easypdm). Obiekty mają należeć do roli, która przywraca, a uprawnienia
-                    // właściciel ma z urzędu — bez tych opcji każdy cudzy ALTER OWNER/GRANT to błąd.
-                    psi.ArgumentList.Add("--no-owner");
-                    psi.ArgumentList.Add("--no-privileges");
-                    if (allOrNothing)
-                        psi.ArgumentList.Add("--single-transaction");
-                    psi.ArgumentList.Add(dumpPath);
-                    psi.Environment["PGPASSWORD"] = csb.Password ?? "";
-                    return psi;
-                }
-
-                async Task<(int ExitCode, string Errors)> RunAsync(bool allOrNothing)
-                {
-                    using var process = Process.Start(PgRestore(allOrNothing))
-                        ?? throw new InvalidOperationException("Could not start pg_restore.");
-                    var errors = await process.StandardError.ReadToEndAsync();
-                    await process.WaitForExitAsync();
-                    return (process.ExitCode, errors);
-                }
-
-                // In one transaction, so that a restore cut short leaves the database as it was. A
-                // single error undoes all of it, and some are harmless, so then once more without.
-                var (exitCode, stderr) = await RunAsync(allOrNothing: true);
-                if (exitCode != 0)
-                    (exitCode, stderr) = await RunAsync(allOrNothing: false);
-
-                // Bez jednej transakcji pojedyncze, nieszkodliwe błędy (np. brak uprawnień do rozszerzenia, które i tak już
-                // istnieje) mogą dać niezerowy ExitCode mimo poprawnie odtworzonych danych,
-                // więc sam kod wyjścia nie jest wiarygodnym sygnałem sukcesu/porażki. Zamiast
-                // tego sprawdzamy, czy baza faktycznie ma podstawową, oczekiwaną strukturę
-                // (tabelę users) — dopiero jeśli to się uda, ruszamy (i potencjalnie kasujemy)
-                // magazyn plików. Jeśli restore naprawdę zawiódł, ten sanity-check to wykryje
-                // i magazyn zostaje nietknięty.
-                NpgsqlConnection.ClearAllPools();
+                // With errors everything stays as it was, the database and the files, unless the
+                // administrator has seen them and wants what could be restored.
+                var (restored, clean, stderr) = await DatabaseRestore.RunAsync(connectionString, dumpPath, replaceFilesDespiteErrors);
                 storage.Forget();
-
-                bool databaseLooksRestored;
-                try
-                {
-                    await using var checkConn = new NpgsqlConnection(connectionString);
-                    await checkConn.OpenAsync();
-                    await using var checkCmd = new NpgsqlCommand("SELECT COUNT(*) FROM users;", checkConn);
-                    await checkCmd.ExecuteScalarAsync();
-                    databaseLooksRestored = true;
-                }
-                catch (NpgsqlException)
-                {
-                    databaseLooksRestored = false;
-                }
-
-                if (!databaseLooksRestored)
-                {
-                    return Results.Problem(
-                        $"pg_restore most likely failed (exit code {exitCode}) — " +
-                        $"the database does not have the expected structure after the restore. File storage was NOT touched.\n{stderr}");
-                }
-
-                // pg_restore zgłosił błędy, ale baza ma podstawową strukturę. Może to być nieszkodliwe
-                // ostrzeżenie albo prawdziwy częściowy błąd — tego nie da się rozstrzygnąć z kodu
-                // wyjścia. Bez wyraźnej zgody pliki NIE są podmieniane, żeby baza i magazyn nie
-                // pochodziły z różnych chwil; administrator widzi błędy i może przywrócić jeszcze
-                // raz z zaznaczonym "podmień pliki mimo błędów". Migracje i tak się wykonują, bo baza
-                // jest już zmieniona.
-                if (exitCode != 0 && !replaceFilesDespiteErrors)
-                {
-                    try
-                    {
-                        await MigrationRunner.ApplyPendingMigrationsAsync(connectionString, app.Logger);
-                    }
-                    catch (Exception ex)
-                    {
-                        app.Logger.LogError(ex, "Restore: migrations after a restore with errors failed.");
-                    }
+                if (!restored)
                     return Results.Ok(new
                     {
                         success = false,
@@ -524,7 +431,6 @@ static class SettingsEndpoints
                         filesDamaged = 0,
                         damagedFiles = Array.Empty<string>(),
                     });
-                }
 
                 // The files of the backup go over the ones here. Nothing is deleted yet: a file the
                 // backup lacks may still be needed (below).
@@ -567,7 +473,7 @@ static class SettingsEndpoints
                 }
 
                 databaseRestored = false; // finished: nothing is left to do later
-                return Results.Ok(new { success = exitCode == 0, warnings = stderr, filesRestored = files.Count, filesReplaced = true, pathsRewritten, filesMissing, filesKept, filesKeptIntact, filesDamaged = damaged.Count, damagedFiles = damaged.Take(20) });
+                return Results.Ok(new { success = clean, warnings = stderr, filesRestored = files.Count, filesReplaced = true, pathsRewritten, filesMissing, filesKept, filesKeptIntact, filesDamaged = damaged.Count, damagedFiles = damaged.Take(20) });
             }
             catch (Exception e) when (databaseRestored && e is IOException or UnauthorizedAccessException)
             {

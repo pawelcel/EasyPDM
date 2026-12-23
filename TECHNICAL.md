@@ -1466,8 +1466,15 @@ right after logging in.
    file each path is found by its tail inside the restored storage. Moving the storage
    uses the same table list. The backup's files are first copied to `.incoming/restore-<id>/` in
    the storage (`RestoredFiles`; those already in place with the same content are skipped), so a
-   full disk is found out before the database is touched. `pg_restore` runs in one transaction,
-   and only if that fails once more without. Then the files are renamed into place. A restore cut
+   full disk is found out before the database is touched. The present database is put aside whole,
+   in the schema `easypdm_before_restore`, and the dump goes into an empty `public`
+   (`DatabaseRestore`). `pg_restore --clean` would not do: it drops only what the dump knows, and
+   a table added since the backup holds on to the ones it wants to drop, so no backup from before
+   a migration that adds one could be restored. After an error the database is put back as it was, and at
+   the next start if the program was stopped; only with "Restore despite database errors" is
+   what could be restored kept. Requests get a 503 meanwhile. Only `public` is restored: a
+   firm's own schemas are left alone. `EasyPDM.Api.Tests/OldReleases/` holds backups made by
+   old releases, and the tests both restore them and update from them. Then the files are renamed into place. A restore cut
    short in between is finished at the next start or within an hour: `restore.json` holds the
    number (oid) of the `users` table from before, which a restored database no longer has. If it
    is unchanged, the copied files are deleted. The backup's files go over the ones in the storage; what

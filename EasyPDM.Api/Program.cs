@@ -66,6 +66,7 @@ app.Services.GetRequiredService<ILoggerFactory>().AddProvider(new FileLoggerProv
 // Stosuje wszystkie jeszcze nie zastosowane migracje (db/migrations/, wbudowane w plik
 // wykonywalny) PRZED czymkolwiek innym, co dotyka bazy — dzięki temu aktualizacja programu
 // (Docker/Linux/Windows) sprowadza się do podmiany plików i restartu.
+await DatabaseRestore.RecoverAsync(connectionString, app.Logger);
 await MigrationRunner.ApplyPendingMigrationsAsync(connectionString, app.Logger);
 
 // Creates and marks the storage of a new installation (StorageSettings). An unavailable one does
@@ -93,6 +94,11 @@ app.Use(async (context, next) =>
 // DatabaseUnavailable).
 app.Use(async (context, next) =>
 {
+    if (DatabaseRestore.Running && context.Request.Path.StartsWithSegments("/api"))
+    {
+        await Results.Json(DatabaseRestore.RunningMessage, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(context);
+        return;
+    }
     try
     {
         await next();

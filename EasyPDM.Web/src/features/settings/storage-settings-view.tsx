@@ -399,7 +399,7 @@ function RestoreSection() {
               : result.filesReplaced
                 ? t("storage.restoreWarnings")
                 : t("storage.restoreFilesKept")}{" "}
-            {t("storage.restoreDetail", { count: result.filesRestored })}
+            {result.filesReplaced && t("storage.restoreDetail", { count: result.filesRestored })}
           </Hint>
           {result.filesKept > 0 && <Hint>{t("storage.restoreKept", { count: result.filesKept })}</Hint>}
           {result.filesKeptIntact > 0 && <Hint>{t("storage.restoreKeptIntact", { count: result.filesKeptIntact })}</Hint>}
