@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
+import type { CurrentUser } from "@/api/types"
 import { AppSidebar } from "@/components/app-sidebar"
+import { DownloadCheck } from "@/components/download-check"
 import { PhoneMenu } from "@/components/phone-menu"
 import { Button } from "@/components/ui/button"
 import { Hint } from "@/components/ui/hint"
@@ -78,8 +80,16 @@ function readUrlState() {
   }
 }
 
+// Everything that asks the server for data is below the login: before it, each request would only
+// be refused.
 function App() {
-  const { user, loading: authLoading, refetch: refetchAuth, logout } = useAuth()
+  const { user, loading, refetch, logout } = useAuth()
+  if (loading) return null
+  if (!user) return <LoginView onLoggedIn={refetch} />
+  return <Workspace key={user.id} user={user} logout={logout} />
+}
+
+function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) {
   const { t } = useLanguage()
 
   // Podejmuje prośby, które makro CAD zostawia na serwerze zamiast otwierać nową kartę na
@@ -112,20 +122,8 @@ function App() {
   } = useItems({ search: debouncedSearch, tags: selectedTags })
 
   const selectedProject = projects.find((p) => p.id === projectId) ?? null
-  const isAdmin = user?.role === "admin"
+  const isAdmin = user.role === "admin"
   const catalogsReadOnly = useCatalogReadOnly(isAdmin)
-
-  // useProjects/useTags/useItems montują się (i odpalają swój jedyny fetch) razem z App,
-  // czyli JESZCZE PRZED zalogowaniem — ten pierwszy fetch dostaje 401 i nigdy się sam nie
-  // powtarza. Dopiero to odświeża dane naprawdę PO udanym logowaniu (user zmienia się z
-  // null na realnego użytkownika).
-  useEffect(() => {
-    if (!user) return
-    refetchProjects()
-    refetchTags()
-    refetchItems()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user])
 
   // Wejście w "Całą bazę" odświeża listę elementów. useItems wisi na poziomie App, a nie w
   // samym widoku — przełączenie widoku go nie przemontowuje, więc bez tego lista pokazuje
@@ -135,19 +133,14 @@ function App() {
   // Po wejściu w widok, nie po każdej zmianie czegokolwiek: to jedno zapytanie w momencie,
   // w którym ktoś i tak czeka na pokazanie listy.
   useEffect(() => {
-    if (view === "database" && user) refetchItems()
+    if (view === "database") refetchItems()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, user])
+  }, [view])
 
   // "Użytkownicy"/"Magazyn plików" są dostępne tylko dla admina, ale każdy może wejść w
   // Ustawienia (Wygląd/Język) — gdyby zwykły użytkownik trafił tu z domyślnym
   // settingsSection="users", zamiast tego lądował na ekranie "Brak uprawnień".
-  //
-  // Dopiero gdy wiadomo, kto jest zalogowany: zaraz po wczytaniu strony user jest jeszcze
-  // null, więc isAdmin wychodził false także dla administratora i link prosto do
-  // ?view=settings&section=users przerzucał go na "Wygląd".
   useEffect(() => {
-    if (!user) return
     if (
       !isAdmin &&
       (settingsSection === "users" ||
@@ -162,7 +155,7 @@ function App() {
     ) {
       setSettingsSection("appearance")
     }
-  }, [user, isAdmin, settingsSection])
+  }, [isAdmin, settingsSection])
 
   useEffect(() => {
     const params = new URLSearchParams()
@@ -195,9 +188,6 @@ function App() {
     setView("database")
     setPendingItemSelection(id)
   }
-
-  if (authLoading) return null
-  if (!user) return <LoginView onLoggedIn={refetchAuth} />
 
   const userLabel = `${user.displayName} (${t(user.role === "admin" ? "app.role.admin" : "app.role.user")})`
   // On a phone the toolbars belong to the list and leave the screen together with it.
@@ -257,6 +247,7 @@ function App() {
           <PendingTicketBanner />
           <PendingDrawingTicketBanner />
           <DeviceLoginDialog />
+          <DownloadCheck />
           <TransferProgressPanel />
 
           {view === "settings" && (

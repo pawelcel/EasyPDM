@@ -63,12 +63,21 @@ static class StoredFiles
 
     // Sends a stored file, also from the middle: a large download that broke off goes on from
     // where it stopped (Range). A file that is not there because the storage is not is another
-    // matter than one that is lost, and the answer says which.
-    public static async Task<IResult> SendAsync(StorageSettings storage, string path, string fileName)
+    // matter than one that is lost, and the answer says which. One that is not what was saved is
+    // not sent: a damaged STEP opens in many programs, and would be made as it is.
+    public static async Task<IResult> SendAsync(StorageSettings storage, RecordedFile file) =>
+        await RefuseAsync(storage, await file.StateAsync()) ?? Send(file);
+
+    public static IResult Send(RecordedFile file) =>
+        Results.File(file.Path, "application/octet-stream", file.Name,
+            lastModified: File.GetLastWriteTimeUtc(file.Path), enableRangeProcessing: true);
+
+    public static async Task<IResult?> RefuseAsync(StorageSettings storage, StoredState state)
     {
-        if (File.Exists(path))
-            return Results.File(path, "application/octet-stream", fileName,
-                lastModified: File.GetLastWriteTimeUtc(path), enableRangeProcessing: true);
+        if (state == StoredState.Intact)
+            return null;
+        if (state == StoredState.Damaged)
+            return Results.Conflict("The file in the server's storage is damaged: its size or checksum is not the one recorded when it was saved.");
         await storage.EnsureAvailableAsync();
         return Results.NotFound("The file is missing from the server's storage.");
     }

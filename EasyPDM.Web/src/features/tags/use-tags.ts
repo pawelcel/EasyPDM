@@ -11,7 +11,9 @@ export function useTags() {
   }, [])
 
   useEffect(() => {
-    refetch()
+    refetch().catch(() => {
+      // An expired session: the login page is on its way (UNAUTHORIZED_EVENT).
+    })
   }, [refetch])
 
   return { tags, refetch }

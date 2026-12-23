@@ -242,8 +242,7 @@ static class DocumentationEndpoints
             return null;
 
         const string sql = """
-            SELECT ia.file_name, ia.file_path, i.item_number, i.item_number_prefix, i.file_name AS item_name,
-                   i.item_number_digits, i.item_number_with_name
+            SELECT ia.id, ia.file_name
             FROM item_attachments ia
             JOIN items i ON i.id = ia.item_id
             WHERE ia.item_id = ANY(@ids)
@@ -259,6 +258,7 @@ static class DocumentationEndpoints
         var zipPath = TempFiles.NewPath("pdm_docs", ".zip");
         var wroteAny = false;
         var missing = new List<string>();
+        var damaged = new List<string>();
         try
         {
             await using (var zipFile = new FileStream(zipPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous))
@@ -274,19 +274,32 @@ static class DocumentationEndpoints
                     wroteAny = true;
                 }
 
-                await using var reader = await cmd.ExecuteReaderAsync();
-                while (await reader.ReadAsync())
-                {
-                    var attachmentFileName = reader.GetString(0);
-                    var attachmentPath = reader.GetString(1);
+                var attachments = new List<(Guid Id, string FileName)>();
+                await using (var reader = await cmd.ExecuteReaderAsync())
+                    while (await reader.ReadAsync())
+                        attachments.Add((reader.GetGuid(0), reader.GetString(1)));
 
+                foreach (var (attachmentId, attachmentFileName) in attachments)
+                {
                     var extension = Path.GetExtension(attachmentFileName).TrimStart('.').ToLowerInvariant();
                     if (wantedExtensions is not null && !wantedExtensions.Contains(extension))
                         continue;
-                    // Opened before its entry is made: a file gone from the storage is listed
-                    // instead (below), not left in the archive as an empty one.
+                    // Looked at and opened before its entry is made: a file that is gone from the
+                    // storage, or is no longer the one that was saved, is listed instead (below).
+                    // Null: deleted or replaced since the list was read.
+                    if (await RecordedFile.AttachmentAsync(conn, attachmentId) is not { } attachment
+                        || attachment.State == StoredState.Missing)
+                    {
+                        missing.Add(attachmentFileName);
+                        continue;
+                    }
+                    if (attachment.State == StoredState.Damaged)
+                    {
+                        damaged.Add(attachmentFileName);
+                        continue;
+                    }
                     FileStream fileStream;
-                    try { fileStream = File.OpenRead(attachmentPath); }
+                    try { fileStream = File.OpenRead(attachment.File.Path); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {
                         missing.Add(attachmentFileName);
@@ -307,14 +320,17 @@ static class DocumentationEndpoints
 
                 // Documentation goes out to a workshop or a client: an archive that lacks files must
                 // not look complete.
-                if (missing.Count > 0)
+                async Task NoteAsync(string name, string text, List<string> files)
                 {
-                    var note = archive.CreateEntry(MakeUniqueEntryName("MISSING FILES.txt", usedEntryNames), CompressionLevel.Fastest);
+                    if (files.Count == 0)
+                        return;
+                    var note = archive.CreateEntry(MakeUniqueEntryName(name, usedEntryNames), CompressionLevel.Fastest);
                     await using var writer = new StreamWriter(note.Open(), new System.Text.UTF8Encoding(true));
-                    await writer.WriteAsync("These attachments are in EasyPDM, but their files could not be read from the server's storage,\r\nso they are not in this archive:\r\n\r\n"
-                        + string.Concat(missing.Select(name => $"- {name}\r\n")));
+                    await writer.WriteAsync($"{text}\r\nso they are not in this archive:\r\n\r\n" + string.Concat(files.Select(file => $"- {file}\r\n")));
                     wroteAny = true;
                 }
+                await NoteAsync("MISSING FILES.txt", "These attachments are in EasyPDM, but their files could not be read from the server's storage,", missing);
+                await NoteAsync("DAMAGED FILES.txt", "The files of these attachments in the server's storage are damaged (not what was saved),", damaged);
             }
         }
         catch

@@ -82,6 +82,27 @@ public class DrawingStampTests
         Assert.Equal(stamped.Length, pdf.GetProperty("fileSize").GetInt64());
     }
 
+    // The stamp records a new checksum. On a damaged PDF that would pass the damage off as saved.
+    [Fact]
+    public async Task A_damaged_PDF_is_not_stamped()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var start = factory.CreateClient();   // makes the storage
+        var before = factory.FilesInStorage().ToHashSet();
+        var original = BlankPdf(420, 297);
+        var (client, itemId) = await PartWithPdfAsync(factory, original, "easypdm-A3");
+        var file = factory.FilesInStorage().Single(f => !before.Contains(f));
+        byte[] damaged = [.. original, (byte)'\n'];
+        await File.WriteAllBytesAsync(file, damaged);
+
+        await ReleaseAsync(client, itemId);
+        Assert.Equal(damaged, await File.ReadAllBytesAsync(file));
+        var attachments = await client.GetFromJsonAsync<JsonElement>($"/api/items/{itemId}/attachments");
+        var answer = await client.GetAsync($"/api/attachments/{attachments[0].GetProperty("id").GetGuid()}/file");
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, answer.StatusCode);
+        Assert.Equal(before.Count + 1, factory.FilesInStorage().Count());
+    }
+
     // The stamp rewrites the PDF under the same attachment id, so the web app's preview needs
     // something that changes with the file to reload it, and browsers must not reuse the old copy.
     [Fact]

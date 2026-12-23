@@ -28,6 +28,7 @@ import { Hint } from "@/components/ui/hint"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useCatalogEditable } from "@/features/settings/catalog-editable-context"
+import { downloadFile } from "@/lib/download-file"
 import { useLanguage } from "@/i18n/use-language"
 
 type TreeNode = ClientNode & { children: TreeNode[] }
@@ -219,11 +220,10 @@ function ClientFileTree({
                 setDeletingNode(node)
               }}
               onDownload={(nodeId) =>
-                window.open(
+                downloadFile(
                   name2Id !== undefined
                     ? api.clientName2NodeDownloadUrl(clientId, name2Id, nodeId)
-                    : api.clientNodeDownloadUrl(clientId, nodeId),
-                  "_blank"
+                    : api.clientNodeDownloadUrl(clientId, nodeId)
                 )
               }
             />

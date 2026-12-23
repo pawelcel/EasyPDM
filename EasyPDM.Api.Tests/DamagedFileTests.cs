@@ -105,4 +105,62 @@ public partial class BackupRestoreTests
             Assert.Equal(before.Count + 1, factory.FilesInStorage().Count());
         }
     }
+
+    // Findings of the regression tests of 2026-12-23: a damaged STEP of a released part was
+    // downloaded and packed into the documentation as if nothing were wrong with it.
+    [Theory]
+    [InlineData("cut")]
+    [InlineData("changed")]
+    [InlineData("changed, same time")]
+    public async Task A_damaged_file_is_not_handed_out(string damage)
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync("admin", "admin");
+        var project = await client.CreateProjectAsync($"Damaged {Guid.NewGuid()}");
+        var item = await client.CreateNodeAsync(project, "Plate", "part");
+        async Task<(Guid Id, string File)> UploadAsync(string url, string name, string? role = null)
+        {
+            var before = factory.FilesInStorage().ToHashSet();
+            using var form = new MultipartFormDataContent { { new ByteArrayContent(RandomNumberGenerator.GetBytes(3000)), "file", name } };
+            if (role is not null)
+                form.Add(new StringContent(role), "role");
+            var answer = await client.PostAsync(url, form);
+            Assert.True(answer.IsSuccessStatusCode, await answer.Content.ReadAsStringAsync());
+            var id = (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            return (id, factory.FilesInStorage().Single(f => !before.Contains(f)));
+        }
+        var step = await UploadAsync($"/api/items/{item}/attachments", "Plate.step", "step");
+        await UploadAsync($"/api/items/{item}/attachments", "good.txt");
+        var link = $"/api/attachments/{step.Id}/file";
+        var good = await File.ReadAllBytesAsync(step.File);
+        if (damage != "changed, same time")
+            Assert.Equal(good, await client.GetByteArrayAsync(link));
+
+        var saved = File.GetLastWriteTimeUtc(step.File);
+        await DamageAsync(step.File, damage == "cut");
+        if (damage == "changed, same time")
+            File.SetLastWriteTimeUtc(step.File, saved);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync(link)).StatusCode);
+        using var range = new HttpRequestMessage(HttpMethod.Get, link);
+        range.Headers.Range = new(10, 20);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(range)).StatusCode);
+        foreach (var url in new[] { $"/api/items/{item}/documentation", $"/api/projects/{project}/documentation" })
+        {
+            using var archive = new ZipArchive(new MemoryStream(await client.GetByteArrayAsync(url)));
+            Assert.Equal(["DAMAGED FILES.txt", "good.txt"], archive.Entries.Select(e => e.Name).Order(StringComparer.Ordinal));
+            using var note = new StreamReader(archive.GetEntry("DAMAGED FILES.txt")!.Open());
+            Assert.Contains("- Plate.step", await note.ReadToEndAsync());
+        }
+
+        // The good file is back: handed out again.
+        await File.WriteAllBytesAsync(step.File, good);
+        Assert.Equal(good, await client.GetByteArrayAsync(link));
+
+        // Without a recorded checksum the size is compared.
+        var plain = await UploadAsync($"/api/projects/{project}/attachments", "offer.pdf");
+        await DamageAsync(plain.File, cutShort: true);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync($"/api/project-attachments/{plain.Id}/download")).StatusCode);
+    }
 }

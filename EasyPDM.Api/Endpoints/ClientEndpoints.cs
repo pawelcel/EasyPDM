@@ -722,23 +722,22 @@ static class ClientEndpoints
             await conn.OpenAsync();
 
             const string sql = """
-                SELECT file_path, name FROM client_nodes
+                SELECT file_path, name, file_hash, file_size FROM client_nodes
                 WHERE id = @nodeId AND client_id = @clientId AND node_type = 'file';
                 """;
             await using var cmd = new NpgsqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("nodeId", nodeId);
             cmd.Parameters.AddWithValue("clientId", id);
 
-            string path, fileName;
+            RecordedFile file;
             await using (var reader = await cmd.ExecuteReaderAsync())
             {
                 if (!await reader.ReadAsync())
                     return Results.NotFound();
-                path = reader.GetString(0);
-                fileName = reader.GetString(1);
+                file = RecordedFile.From(reader);
             }
 
-            return await StoredFiles.SendAsync(storage, path, fileName);
+            return await StoredFiles.SendAsync(storage, file);
         });
 
         // GET /api/clients/{id}/nodes/search?query=... — szuka plików po nazwie w całym
@@ -987,7 +986,7 @@ static class ClientEndpoints
             await conn.OpenAsync();
 
             const string sql = """
-                SELECT file_path, name FROM client_nodes
+                SELECT file_path, name, file_hash, file_size FROM client_nodes
                 WHERE id = @nodeId AND client_id = @clientId AND name2_id = @name2Id AND node_type = 'file';
                 """;
             await using var cmd = new NpgsqlCommand(sql, conn);
@@ -995,16 +994,15 @@ static class ClientEndpoints
             cmd.Parameters.AddWithValue("clientId", id);
             cmd.Parameters.AddWithValue("name2Id", name2Id);
 
-            string path, fileName;
+            RecordedFile file;
             await using (var reader = await cmd.ExecuteReaderAsync())
             {
                 if (!await reader.ReadAsync())
                     return Results.NotFound();
-                path = reader.GetString(0);
-                fileName = reader.GetString(1);
+                file = RecordedFile.From(reader);
             }
 
-            return await StoredFiles.SendAsync(storage, path, fileName);
+            return await StoredFiles.SendAsync(storage, file);
         });
 
         // GET /api/clients/{id}/name2/{name2Id}/nodes/search?query=... — szuka plików po

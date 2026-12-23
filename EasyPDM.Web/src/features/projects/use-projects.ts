@@ -17,7 +17,9 @@ export function useProjects() {
   }, [])
 
   useEffect(() => {
-    refetch()
+    refetch().catch(() => {
+      // An expired session: the login page is on its way (UNAUTHORIZED_EVENT).
+    })
   }, [refetch])
 
   return { projects, loading, refetch }

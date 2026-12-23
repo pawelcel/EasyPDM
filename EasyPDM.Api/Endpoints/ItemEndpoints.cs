@@ -571,12 +571,11 @@ static class ItemEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
 
-            const string sql = "SELECT file_path, file_name FROM items WHERE id = @id;";
+            const string sql = "SELECT file_path, file_name, file_hash, file_size FROM items WHERE id = @id;";
             await using var cmd = new NpgsqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("id", id);
 
-            string? path;
-            string fileName;
+            RecordedFile file;
             await using (var reader = await cmd.ExecuteReaderAsync())
             {
                 if (!await reader.ReadAsync())
@@ -585,13 +584,12 @@ static class ItemEndpoints
                 if (reader.IsDBNull(0))
                     return Results.BadRequest("This item has no file.");
 
-                path = reader.GetString(0);
-                fileName = reader.GetString(1);
+                file = RecordedFile.From(reader);
             }
 
             // Odczyt pliku elementu — świadomie otwarty dla KAŻDEGO zalogowanego użytkownika,
             // zob. GET /api/items niżej.
-            return await StoredFiles.SendAsync(storage, path, fileName);
+            return await StoredFiles.SendAsync(storage, file);
         });
 
         // ============================================================

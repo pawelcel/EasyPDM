@@ -1101,7 +1101,7 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | PATCH | `/api/projects/{projectId}/roots/reorder` | change the order of a project's tree roots |
 | GET | `/api/items/{id}/bom` \| `/bom/csv` \| `/bom/aggregated-csv` | nested BOM (JSON) / CSV export (full / aggregated) |
 | GET | `/api/items/{id}/used-in` | every assembly, at any depth, that contains this item — inverse of BOM |
-| GET | `/api/items/{id}/documentation/extensions`, `/documentation` | file extensions available to download / a ZIP with attachments (item + subtree); files missing from the storage are listed in its `MISSING FILES.txt` |
+| GET | `/api/items/{id}/documentation/extensions`, `/documentation` | file extensions available to download / a ZIP with attachments (item + subtree); files missing from the storage are listed in its `MISSING FILES.txt`, damaged ones in `DAMAGED FILES.txt` |
 | GET | `/api/projects/{projectId}/documentation/extensions`, `/documentation` | the same, for a whole project |
 | GET | `/api/tags` | tag list |
 | POST/DELETE | `/api/items/{id}/tags[/{tagName}]` | tag management |
@@ -1504,8 +1504,13 @@ right after logging in.
    differ in `damaged-files.txt`. A restore leaves a file in place that matches the restored
    database when the backup's copy does not (`filesKeptIntact`), and at the end checks every file
    (`filesDamaged`). A plain attachment uploaded again is answered with the existing entry only if
-   its file is intact; otherwise the upload mends that file. Code that rewrites a stored file must
-   therefore update its hash and size, as `DrawingStamp` does.
+   its file is intact; otherwise the upload mends that file. Files are handed out only through
+   `StoredFiles.SendAsync`, which answers 409 for a damaged one and 404 for a missing one. The
+   hash it computes is kept for ten minutes while the file's size and time stay the same, so that
+   the parts of a resumed download do not each read a large file through. In the pages
+   `DownloadCheck` asks for the first byte of a stored file before a download starts and shows
+   the reason of a refusal. Code that rewrites a stored file must therefore update its hash and
+   size in the same transaction, as `DrawingStamp` does.
    The storage may be a network share, and the folder under an unmounted share usually takes
    files. `StorageSettings` therefore puts a mark (`.easypdm-storage`) in the storage and
    remembers the marked folder in `system_state.storage_path`; without the mark every upload,

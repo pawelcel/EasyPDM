@@ -311,34 +311,19 @@ static class AttachmentEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
 
-            const string sql = """
-                SELECT ia.file_path, ia.file_name, ia.preview_role
-                FROM item_attachments ia
-                WHERE ia.id = @id;
-                """;
-            await using var cmd = new NpgsqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("id", id);
-
-            string path, fileName;
-            string? role;
-            await using (var reader = await cmd.ExecuteReaderAsync())
-            {
-                if (!await reader.ReadAsync())
-                    return Results.NotFound();
-
-                path = reader.GetString(0);
-                fileName = reader.GetString(1);
-                role = reader.IsDBNull(2) ? null : reader.GetString(2);
-            }
+            if (await RecordedFile.AttachmentAsync(conn, id) is not { } attachment)
+                return Results.NotFound();
+            if (await StoredFiles.RefuseAsync(storage, attachment.State) is { } refused)
+                return refused;
 
             // The same URL can serve another file: an upload of the same revision replaces it, and
             // the drawing stamp rewrites the PDF on review and release. Browsers may otherwise keep
             // the old copy on their own heuristics; "no-cache" makes them ask first, and the file's
             // modification time answers with a 304 when nothing changed.
             ctx.Response.Headers.CacheControl = "no-cache";
-            if (role == "mesh" && File.Exists(path) && AcceptsGzip(ctx.Request))
-                return await SendGzippedAsync(ctx, path, fileName);
-            return await StoredFiles.SendAsync(storage, path, fileName);
+            if (attachment.Role == "mesh" && AcceptsGzip(ctx.Request))
+                return await SendGzippedAsync(ctx, attachment.File.Path, attachment.File.Name);
+            return StoredFiles.Send(attachment.File);
         });
 
         // DELETE /api/attachments/{id}

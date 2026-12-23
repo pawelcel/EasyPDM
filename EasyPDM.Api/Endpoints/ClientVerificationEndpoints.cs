@@ -313,12 +313,12 @@ static class ClientVerificationEndpoints
             await conn.OpenAsync();
 
             const string sql = """
-                SELECT a.file_name, a.file_path, v.project_id
+                SELECT a.file_path, a.file_name, NULL, a.file_size, v.project_id
                 FROM item_client_verification_attachments a
                 JOIN item_client_verifications v ON v.id = a.verification_id
                 WHERE a.id = @id;
                 """;
-            string fileName, filePath;
+            RecordedFile file;
             Guid projectId;
             await using (var cmd = new NpgsqlCommand(sql, conn))
             {
@@ -326,15 +326,14 @@ static class ClientVerificationEndpoints
                 await using var reader = await cmd.ExecuteReaderAsync();
                 if (!await reader.ReadAsync())
                     return Results.NotFound();
-                fileName = reader.GetString(0);
-                filePath = reader.GetString(1);
-                projectId = reader.GetGuid(2);
+                file = RecordedFile.From(reader);
+                projectId = reader.GetGuid(4);
             }
 
             if (!await ItemEndpoints.HasProjectAccessAsync(conn, ctx, projectId))
                 return ItemEndpoints.ProjectAccessForbidden();
 
-            return await StoredFiles.SendAsync(storage, filePath, fileName);
+            return await StoredFiles.SendAsync(storage, file);
         });
 
         // DELETE /api/client-verifications/{id} — tylko administrator. Wpis weryfikacji to

@@ -128,24 +128,23 @@ static class ProjectAttachmentEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
 
-            string fileName, filePath;
+            RecordedFile file;
             Guid projectId;
             await using (var cmd = new NpgsqlCommand(
-                "SELECT file_name, file_path, project_id FROM project_attachments WHERE id = @id;", conn))
+                "SELECT file_path, file_name, NULL, file_size, project_id FROM project_attachments WHERE id = @id;", conn))
             {
                 cmd.Parameters.AddWithValue("id", id);
                 await using var reader = await cmd.ExecuteReaderAsync();
                 if (!await reader.ReadAsync())
                     return Results.NotFound();
-                fileName = reader.GetString(0);
-                filePath = reader.GetString(1);
-                projectId = reader.GetGuid(2);
+                file = RecordedFile.From(reader);
+                projectId = reader.GetGuid(4);
             }
 
             if (!await ItemEndpoints.HasProjectAccessAsync(conn, ctx, projectId))
                 return ItemEndpoints.ProjectAccessForbidden();
 
-            return await StoredFiles.SendAsync(storage, filePath, fileName);
+            return await StoredFiles.SendAsync(storage, file);
         });
 
         // DELETE /api/project-attachments/{id}

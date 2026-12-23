@@ -81,12 +81,14 @@ static class DrawingStamp
     // Called after a change to "sprawdzany" or "wydany" has been committed.
     public static async Task StampTitleBlockAsync(NpgsqlConnection conn, ILogger logger, Guid itemId, bool released)
     {
+        string? temp = null;
         try
         {
             Guid attachmentId;
-            string path, layout;
+            RecordedFile file;
+            string layout;
             await using (var cmd = new NpgsqlCommand("""
-                SELECT id, file_path, sheet_layout FROM item_attachments
+                SELECT file_path, file_name, file_hash, file_size, id, sheet_layout FROM item_attachments
                 WHERE item_id = @id AND preview_role = 'pdf' AND sheet_layout IS NOT NULL
                 ORDER BY uploaded_at DESC LIMIT 1;
                 """, conn))
@@ -95,13 +97,22 @@ static class DrawingStamp
                 await using var r = await cmd.ExecuteReaderAsync();
                 if (!await r.ReadAsync())
                     return;
-                attachmentId = r.GetGuid(0);
-                path = r.GetString(1);
-                layout = r.GetString(2);
+                file = RecordedFile.From(r);
+                attachmentId = r.GetGuid(4);
+                layout = r.GetString(5);
             }
+            var path = file.Path;
             if (!Layouts.TryGetValue(layout, out var size) || !File.Exists(path))
             {
                 logger.LogWarning("Drawing stamp: item {Item} has a {Layout} PDF that cannot be stamped (unknown layout or missing file).", itemId, layout);
+                return;
+            }
+
+            // The stamp records the file's new checksum: on a damaged one it would make the damage
+            // look like what was saved.
+            if (!await file.IsAtAsync(path))
+            {
+                logger.LogWarning("Drawing stamp: item {Item}'s PDF is damaged (not what was saved); left as it is.", itemId);
                 return;
             }
 
@@ -114,22 +125,36 @@ static class DrawingStamp
             if (fields.Count == 0)
                 return;
 
-            var stamped = Stamp(path, size.W, size.H, fields, out var pages);
+            temp = path + ".stamping";
+            var stamped = Stamp(path, temp, size.W, size.H, fields, out var pages);
             if (stamped == 0)
             {
                 logger.LogWarning("Drawing stamp: no page of item {Item}'s PDF matches {Layout} ({Pages} page(s)); left as it is.", itemId, layout, pages);
                 return;
             }
 
+            // The file and its checksum change together: a PDF that no longer matches its entry is
+            // refused as damaged. So the entry is written first and confirmed once the file is in
+            // place, and when it cannot be confirmed the file goes back.
+            var original = await File.ReadAllBytesAsync(path);
+            await using var tx = await conn.BeginTransactionAsync();
             await using (var cmd = new NpgsqlCommand(
-                "UPDATE item_attachments SET file_size = @size, file_hash = @hash, sheet_layout = CASE WHEN @released THEN NULL ELSE sheet_layout END WHERE id = @id;", conn))
+                "UPDATE item_attachments SET file_size = @size, file_hash = @hash, sheet_layout = CASE WHEN @released THEN NULL ELSE sheet_layout END WHERE id = @id;", conn, tx))
             {
                 cmd.Parameters.AddWithValue("id", attachmentId);
                 cmd.Parameters.AddWithValue("released", released);
-                cmd.Parameters.AddWithValue("size", new FileInfo(path).Length);
-                await using (var fs = File.OpenRead(path))
+                cmd.Parameters.AddWithValue("size", new FileInfo(temp).Length);
+                await using (var fs = File.OpenRead(temp))
                     cmd.Parameters.AddWithValue("hash", Convert.ToHexString(await SHA256.HashDataAsync(fs)));
                 await cmd.ExecuteNonQueryAsync();
+            }
+            File.Move(temp, path, overwrite: true);
+            try { await tx.CommitAsync(); }
+            catch
+            {
+                await File.WriteAllBytesAsync(temp, original);
+                File.Move(temp, path, overwrite: true);
+                throw;
             }
             logger.LogInformation("Drawing stamp: item {Item} drawn by {Drawn}, approved by {Approved}; {Count} page(s) stamped.",
                 itemId, drawn?.Name ?? "-", approved?.Name ?? "-", stamped);
@@ -138,14 +163,19 @@ static class DrawingStamp
         {
             logger.LogWarning(ex, "Drawing stamp: could not stamp item {Item}'s drawing PDF.", itemId);
         }
+        finally
+        {
+            if (temp is not null)
+                TempFiles.TryDelete(temp);
+        }
     }
 
     // Writes the fields onto every page of the sheet's size (a drawing can have several
-    // sheets, each with its title block) and replaces the file. Returns the pages stamped.
-    internal static int Stamp(string path, double widthMm, double heightMm, IReadOnlyList<Field> fields, out int pageCount)
+    // sheets, each with its title block) and saves the result as `target`. Returns the pages
+    // stamped; with none, nothing is saved.
+    internal static int Stamp(string path, string target, double widthMm, double heightMm, IReadOnlyList<Field> fields, out int pageCount)
     {
         EnsureFont();
-        var temp = path + ".stamping";
         int stamped = 0;
         using (var doc = PdfReader.Open(path, PdfDocumentOpenMode.Modify))
         {
@@ -180,10 +210,8 @@ static class DrawingStamp
                 stamped++;
             }
             if (stamped > 0)
-                doc.Save(temp);
+                doc.Save(target);
         }
-        if (stamped > 0)
-            File.Move(temp, path, overwrite: true);
         return stamped;
     }
 }

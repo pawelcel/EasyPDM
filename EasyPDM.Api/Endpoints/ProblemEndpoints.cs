@@ -294,9 +294,9 @@ static class ProblemEndpoints
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
-            string fileName, path;
+            RecordedFile file;
             await using (var cmd = new NpgsqlCommand("""
-                SELECT a.file_name, a.file_path FROM item_problem_attachments a
+                SELECT a.file_path, a.file_name, NULL, a.file_size FROM item_problem_attachments a
                 JOIN item_problems p ON p.id = a.problem_id JOIN items i ON i.id = p.item_id
                 WHERE a.id = @id;
                 """, conn))
@@ -305,9 +305,9 @@ static class ProblemEndpoints
                 await using var r = await cmd.ExecuteReaderAsync();
                 if (!await r.ReadAsync())
                     return Results.NotFound();
-                (fileName, path) = (r.GetString(0), r.GetString(1));
+                file = RecordedFile.From(r);
             }
-            return await StoredFiles.SendAsync(storage, path, fileName);
+            return await StoredFiles.SendAsync(storage, file);
         });
     }
 
