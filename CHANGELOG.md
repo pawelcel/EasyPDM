@@ -4,6 +4,15 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.24]
+
+**In short:** closes a hole that let any user with an account delete stored files of others, no longer hands out damaged files as good ones, restores backups made by older versions, and fits a phone screen. Updating is recommended to everyone.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. The database does not change. This version does not need new CAD add-ons.
+
+### Security
+- **Deleting files that belong to somebody else.** Any user with an account, even without a project, could add the stored file of another item or of a project to an item of their own, and delete it together with that. The same worked for the mark by which the server recognises its storage; without it no files are accepted. Only a file that belongs to nothing else can be added this way now. Attachments of items (STEP, PDF, CAD files) were not affected. Thanks to Ugur Celik ([@ucsurf](https://github.com/ucsurf)), who found this and reported it privately.
+
 ### Added
 - **EasyPDM on a phone.** On a narrow screen the pages no longer run off the edge. The menu, the language and Log out are behind one button at the top; the list and the details of an item, project, client or manufacturer are two separate screens, and the phone's own Back returns to the list. The model preview, attachments, history and dialogs fit the width, and a wide table such as the BOM scrolls sideways. On a computer nothing changes.
 - **See a file on its way.** While a CAD program uploads, the row of the item in progress in the transfer panel slowly fills as its file arrives, so a large file no longer looks stuck. An item is sent as several files (the CAD file, STEP, the 3D view, a picture), and the row fills for each of them. Works with the add-ons you have; files SolidWorks copies straight to the storage folder show only the spinner, as before.
@@ -20,6 +29,8 @@ All notable changes to EasyPDM are documented in this file.
 - **Remains of interrupted work in the temporary folder.** Uploads, backups and restores that did not finish because the program was stopped are cleared from the server's temporary folder after a day.
 - **Requests before logging in.** The login page already asked for projects, items and tags, was refused, and left errors in the browser's console. They are now asked for after the login.
 - **The Close button of dialogs for screen readers.** It was announced in English in every language.
+- **Two administrators removing each other.** When two administrators took the role from each other or deleted each other's accounts at the same moment, both succeeded and nobody was left who could manage users. One of them is now refused.
+- **Values a request cannot have.** A zero character in a text, a number out of range or an empty entry in a list ended with an error 500. They are now refused with a message. The next item number can be set to at most 1000000000: close to the largest number the database takes, no more items could have been made.
 
 ## [26.12.23]
 
