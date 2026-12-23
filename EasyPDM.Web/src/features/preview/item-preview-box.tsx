@@ -134,8 +134,8 @@ function ItemPreviewBox({ item, refreshSignal = 0 }: { item: Item; refreshSignal
   const showViewer = mode === "3d" && turning && mesh !== null
 
   return (
-    <div className="flex w-[32rem] shrink-0 flex-col gap-1.5">
-      <div className="relative h-[22rem] overflow-hidden rounded-xl bg-muted/30 ring-1 ring-foreground/10">
+    <div className="flex w-[32rem] max-w-full shrink-0 flex-col gap-1.5">
+      <div className="relative h-[22rem] max-md:h-64 overflow-hidden rounded-xl bg-muted/30 ring-1 ring-foreground/10">
         {showViewer ? (
           <Suspense fallback={null}>
             <ModelViewer url={mesh.url} />

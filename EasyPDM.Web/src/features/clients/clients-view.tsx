@@ -3,6 +3,7 @@ import { Plus } from "lucide-react"
 
 import { api, ApiError } from "@/api/client"
 import type { Client } from "@/api/types"
+import { PhoneBackButton } from "@/components/phone-back-button"
 import { Button } from "@/components/ui/button"
 import {
   Combobox,
@@ -26,11 +27,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
+import { usePhoneDetails } from "@/hooks/use-phone-details"
 import { ClientDetailPanel } from "@/features/clients/client-detail-panel"
 import { ClientName2DetailPanel } from "@/features/clients/client-name2-detail-panel"
 import { useClients } from "@/features/clients/use-clients"
 import { useCatalogEditable } from "@/features/settings/catalog-editable-context"
 import { useLanguage } from "@/i18n/use-language"
+import { cn } from "@/lib/utils"
 
 // Zaznaczenie w liście po lewej -- klient sam (name2Id null) albo jedna konkretna jego
 // Nazwa 2. Ten sam clientId niezależnie od tego, co dokładnie zaznaczono, bo obie ścieżki
@@ -44,14 +47,19 @@ function ClientsView({ onNavigateToProject }: { onNavigateToProject?: (id: strin
   const debouncedSearch = useDebouncedValue(search, 300)
   const { clients, refetch } = useClients(debouncedSearch)
   const [selection, setSelection] = useState<Selection | null>(null)
+  const details = usePhoneDetails()
   // Pick<>, nie Client -- ta sama akcja jest teraz wywoływana zarówno z wiersza klienta w
   // liście (ma pełny Client) jak i z ClientDetailPanel (ma szerszy ClientDetail) -- oknu
   // (QuickAddName2Dialog) i tak potrzeba tylko id/name.
   const [quickAddClient, setQuickAddClient] = useState<Pick<Client, "id" | "name"> | null>(null)
 
   return (
-    <div className="grid grid-cols-3 gap-4">
-      <div className="col-span-1 flex flex-col gap-2 rounded-xl bg-card p-2 ring-1 ring-foreground/10">
+    <div className="grid gap-4 md:grid-cols-3">
+      <div className={cn(
+          "flex min-w-0 flex-col gap-2 rounded-xl bg-card p-2 ring-1 ring-foreground/10",
+          details.open && "max-md:hidden"
+        )}
+     >
         <div className="flex items-center gap-2 p-0.5">
           <Input
             value={search}
@@ -80,7 +88,10 @@ function ClientsView({ onNavigateToProject }: { onNavigateToProject?: (id: strin
               {clients.map((c) => (
                 <Fragment key={c.id}>
                   <TableRow
-                    onClick={() => setSelection({ clientId: c.id, name2Id: null })}
+                    onClick={() => {
+                      setSelection({ clientId: c.id, name2Id: null })
+                      details.show()
+                    }}
                     data-state={
                       selection?.clientId === c.id && selection.name2Id === null ? "selected" : undefined
                     }
@@ -96,7 +107,7 @@ function ClientsView({ onNavigateToProject }: { onNavigateToProject?: (id: strin
                           size="icon-xs"
                           variant="ghost"
                           aria-label={t("client.quickAddName2Aria")}
-                          className="opacity-0 group-hover:opacity-100"
+                          className="opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                           onClick={(e) => {
                             e.stopPropagation()
                             setQuickAddClient(c)
@@ -110,7 +121,10 @@ function ClientsView({ onNavigateToProject }: { onNavigateToProject?: (id: strin
                   {c.name2s.map((n) => (
                     <TableRow
                       key={`${c.id}-${n.id}`}
-                      onClick={() => setSelection({ clientId: c.id, name2Id: n.id })}
+                      onClick={() => {
+                        setSelection({ clientId: c.id, name2Id: n.id })
+                        details.show()
+                      }}
                       data-state={
                         selection?.clientId === c.id && selection.name2Id === n.id ? "selected" : undefined
                       }
@@ -142,7 +156,13 @@ function ClientsView({ onNavigateToProject }: { onNavigateToProject?: (id: strin
         />
       )}
 
-      <div className="col-span-2 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+      <div
+        className={cn(
+          "min-w-0 rounded-xl bg-card p-4 ring-1 ring-foreground/10 max-md:p-3 md:col-span-2",
+          !details.open && "max-md:hidden"
+        )}
+      >
+        <PhoneBackButton onClick={details.back} />
         {selection === null ? (
           <Hint>{t("client.selectHint")}</Hint>
         ) : selection.name2Id === null ? (
@@ -150,7 +170,10 @@ function ClientsView({ onNavigateToProject }: { onNavigateToProject?: (id: strin
             key={selection.clientId}
             id={selection.clientId}
             onClientsRefetch={refetch}
-            onDeleted={() => setSelection(null)}
+            onDeleted={() => {
+              setSelection(null)
+              details.back()
+            }}
             onNavigateToProject={onNavigateToProject}
             onAddName2={setQuickAddClient}
           />

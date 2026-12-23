@@ -307,7 +307,7 @@ function TreeRow({
           <span className="shrink-0 text-[12px] text-muted-foreground">{formatSize(node.fileSize)}</span>
         )}
 
-        <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100">
+        <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
           {isFolder && !readOnly && (
             <>
               <NewFolderDialog

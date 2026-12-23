@@ -5,6 +5,7 @@ All notable changes to EasyPDM are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **EasyPDM on a phone.** On a narrow screen the pages no longer run off the edge. The menu, the language and Log out are behind one button at the top; the list and the details of an item, project, client or manufacturer are two separate screens, and the phone's own Back returns to the list. The model preview, attachments, history and dialogs fit the width, and a wide table such as the BOM scrolls sideways. On a computer nothing changes.
 - **See a file on its way.** While a CAD program uploads, the row of the item in progress in the transfer panel slowly fills as its file arrives, so a large file no longer looks stuck. An item is sent as several files (the CAD file, STEP, the 3D view, a picture), and the row fills for each of them. Works with the add-ons you have; files SolidWorks copies straight to the storage folder show only the spinner, as before.
 
 ### Fixed

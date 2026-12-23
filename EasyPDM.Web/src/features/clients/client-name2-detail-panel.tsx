@@ -135,7 +135,7 @@ function ClientName2DetailPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-2 max-md:flex-col max-md:items-stretch">
         <div className="flex-1 flex flex-col gap-2">
           {/* Rodzic wypisany na samej górze -- w odróżnieniu od klienta ta Nazwa 2 nie
               istnieje samodzielnie, więc zanim cokolwiek innego, jasne jest, czyja to

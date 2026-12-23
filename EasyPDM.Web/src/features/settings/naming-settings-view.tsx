@@ -356,7 +356,7 @@ function ResetSequenceSection() {
               : t("naming.resetSequenceMaxAssigned", { number: maxAssigned })}
           </div>
 
-          <div className="mt-2 flex items-end gap-3">
+          <div className="mt-2 flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="reset-sequence-target">{t("naming.resetSequenceTargetLabel")}</Label>
               <Input

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react"
-import { FilterX } from "lucide-react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { FilterX, SlidersHorizontal } from "lucide-react"
 
 import { api } from "@/api/client"
 import type { Item, Project } from "@/api/types"
+import { PhoneBackButton } from "@/components/phone-back-button"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { FormError } from "@/components/ui/form-error"
@@ -27,10 +28,12 @@ import { ProductSubtypeFilterSelect } from "@/features/manufacturers/product-sub
 import { ProductTypeFilterSelect } from "@/features/manufacturers/product-type-filter-select"
 import { ProjectDetailPanel } from "@/features/projects/project-detail-panel"
 import { ProjectRow } from "@/features/projects/project-row"
+import { usePhoneDetails } from "@/hooks/use-phone-details"
 import { useResizableWidth } from "@/hooks/use-resizable-width"
 import { ITEMS_LIMIT } from "@/features/items/use-items"
 import { useLanguage } from "@/i18n/use-language"
 import { useRecycleBinDays } from "@/lib/use-recycle-bin-days"
+import { cn } from "@/lib/utils"
 
 type Selection = { kind: "item"; id: string } | { kind: "project"; id: string }
 
@@ -97,6 +100,9 @@ function ItemList({
   // Zapamiętywana per przeglądarka, niezależnie od szerokości drzewa w widoku projektu
   // (features/tree/project-tree-view.tsx) — to inny układ (płaska lista, nie drzewo).
   const { width: listWidth, startResize } = useResizableWidth("easypdm.databaseListWidth", 220, 640, 320)
+  const details = usePhoneDetails()
+  // Phone only: the filters take half the screen, so they wait behind a button.
+  const [filtersOpen, setFiltersOpen] = useState(false)
   // Element pobrany BEZPOŚREDNIO po ID (przez przycisk "Przejdź" na wierszu BOM-u), z
   // pominięciem aktualnie przefiltrowanej/wyszukanej listy po lewej — cel nawigacji może
   // wcale nie pasować do bieżących filtrów (inny rodzaj/producent/wynik wyszukiwania), więc
@@ -131,6 +137,7 @@ function ItemList({
   }
 
   async function handleSelectChild(childId: string) {
+    details.show()
     setSelection(null)
     const requestId = ++selectChildRequestId.current
     try {
@@ -230,6 +237,7 @@ function ItemList({
       setConfirmingDeleteId(null)
       setSelection(null)
       leaveExternalItem()
+      details.back()
       await onItemsRefetch()
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : t("item.deleteFailed"))
@@ -259,6 +267,7 @@ function ItemList({
       await api.deleteProject(selectedProject.id)
       setConfirmingProjectDelete(false)
       setSelection(null)
+      details.back()
       await onProjectsRefetch()
     } catch (err) {
       setProjectDeleteError(err instanceof Error ? err.message : t("project.deleteFailed"))
@@ -351,8 +360,18 @@ function ItemList({
     : null
 
   return (
-    <div className="flex h-full flex-col gap-3">
-      <div className="flex flex-wrap gap-2">
+    <div className="flex h-full flex-col gap-3" data-phone-details={details.open || undefined}>
+      <Button
+        size="sm"
+        variant={hasActiveFilters ? "secondary" : "outline"}
+        className={cn("self-start md:hidden", details.open && "hidden")}
+        aria-expanded={filtersOpen}
+        onClick={() => setFiltersOpen((o) => !o)}
+      >
+        <SlidersHorizontal className="size-4" />
+        {t("filter.toggle")}
+      </Button>
+      <div className={cn("flex flex-wrap gap-2", (details.open || !filtersOpen) && "max-md:hidden")}>
         <RecordTypeSelect value={recordType} onChange={changeRecordType} />
         <PartKindSelect
           value={partKind}
@@ -405,11 +424,17 @@ function ItemList({
           (listWidth + szerokość ResizeHandle), tak samo jak w widoku projektu (zob.
           features/tree/project-tree-view.tsx). Dawniej renderowane wewnątrz
           ProjectDetailPanel/ItemDetailPanel — stamtąd całkowicie usunięte (hideActions). */}
-      <div className="relative h-9 rounded-xl bg-card p-2 ring-1 ring-foreground/10">
+      <div
+        className={cn(
+          "relative flex flex-col gap-1.5 rounded-xl bg-card p-2 ring-1 ring-foreground/10 md:h-9",
+          !details.open && "max-md:hidden"
+        )}
+      >
+        <PhoneBackButton onClick={details.back} />
         {selectedProject && (
           <div
-            className="absolute top-1/2 flex -translate-y-1/2 flex-wrap items-center gap-1.5"
-            style={{ left: listWidth + 16, maxWidth: `calc(100% - ${listWidth + 16}px)` }}
+            className="flex flex-wrap items-center gap-1.5 md:absolute md:top-1/2 md:left-(--details-left) md:max-w-[calc(100%-var(--details-left))] md:-translate-y-1/2"
+            style={{ "--details-left": `${listWidth + 16}px` } as CSSProperties}
           >
             <Button size="sm" variant="outline" onClick={() => onNavigateToProject(selectedProject.id)}>
               {t("project.goToProject")}
@@ -440,8 +465,8 @@ function ItemList({
 
         {selectedItem && (
           <div
-            className="absolute top-1/2 flex -translate-y-1/2 flex-wrap items-center gap-1.5"
-            style={{ left: listWidth + 16, maxWidth: `calc(100% - ${listWidth + 16}px)` }}
+            className="flex flex-wrap items-center gap-1.5 md:absolute md:top-1/2 md:left-(--details-left) md:max-w-[calc(100%-var(--details-left))] md:-translate-y-1/2"
+            style={{ "--details-left": `${listWidth + 16}px` } as CSSProperties}
           >
             {(selectedItem.itemType === "part" || selectedItem.itemType === "assembly") && (
               <Button size="sm" variant="outline" onClick={handleDuplicateSelected}>
@@ -480,7 +505,7 @@ function ItemList({
       </div>
       <FormError>{itemActionError}</FormError>
 
-      {visibleProjects.length === 0 && visibleItems.length === 0 ? (
+      {visibleProjects.length === 0 && visibleItems.length === 0 && !details.open ? (
         <Hint>{t("database.empty")}</Hint>
       ) : (
         <div className="flex min-h-0 flex-1">
@@ -489,8 +514,11 @@ function ItemList({
               korzeniu + overflow-hidden na <main> dla tego widoku, zob. App.tsx). Szerokość
               przeciągalna uchwytem niżej (zob. useResizableWidth). */}
           <div
-            className="flex min-h-0 shrink-0 flex-col gap-0.5 overflow-y-auto rounded-xl bg-card p-2 ring-1 ring-foreground/10"
-            style={{ width: listWidth }}
+            className={cn(
+              "flex min-h-0 w-full shrink-0 flex-col gap-0.5 overflow-y-auto rounded-xl bg-card p-2 ring-1 ring-foreground/10 md:w-(--list-width)",
+              details.open && "max-md:hidden"
+            )}
+            style={{ "--list-width": `${listWidth}px` } as CSSProperties}
           >
             {visibleProjects.map((project) => (
               <ProjectRow
@@ -500,6 +528,7 @@ function ItemList({
                 onSelect={() => {
                   leaveExternalItem()
                   setSelection({ kind: "project", id: project.id })
+                  details.show()
                 }}
               />
             ))}
@@ -512,6 +541,7 @@ function ItemList({
                 onSelect={() => {
                   leaveExternalItem()
                   setSelection({ kind: "item", id: item.id })
+                  details.show()
                 }}
               />
             ))}
@@ -519,7 +549,7 @@ function ItemList({
 
           <ResizeHandle onMouseDown={startResize} />
 
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto", !details.open && "max-md:hidden")}>
             {selectedItem ? (
               <ItemDetailPanel
                 key={selectedItem.id}
@@ -547,6 +577,7 @@ function ItemList({
                 onUpdated={onProjectsRefetch}
                 onDeleted={async () => {
                   setSelection(null)
+                  details.back()
                   await onProjectsRefetch()
                 }}
                 hideActions

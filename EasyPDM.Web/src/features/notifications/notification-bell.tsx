@@ -83,7 +83,7 @@ function NotificationBell({
               setOpen(false)
             }}
           />
-          <div className="absolute top-full right-0 z-[70] mt-2 w-96 rounded-xl bg-card p-2 shadow-lg ring-1 ring-foreground/10">
+          <div className="absolute top-full right-0 z-[70] mt-2 w-96 max-md:fixed max-md:inset-x-2 max-md:top-12 max-md:w-auto rounded-xl bg-card p-2 shadow-lg ring-1 ring-foreground/10">
             <div className="flex flex-wrap items-center justify-between gap-x-2 px-1.5 pt-1 pb-2">
               <span className="text-[12.5px] font-medium">{t("notifications.title")}</span>
               <div className="flex items-center gap-1">

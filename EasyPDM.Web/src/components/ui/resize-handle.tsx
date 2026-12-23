@@ -12,7 +12,7 @@ function ResizeHandle({ onMouseDown }: { onMouseDown: (e: MouseEvent) => void })
       aria-orientation="vertical"
       aria-label={t("common.resizePanelAria")}
       onMouseDown={onMouseDown}
-      className="mx-1.5 w-1 shrink-0 cursor-col-resize rounded bg-transparent transition-colors hover:bg-foreground/15 active:bg-foreground/25"
+      className="mx-1.5 w-1 max-md:hidden shrink-0 cursor-col-resize rounded bg-transparent transition-colors hover:bg-foreground/15 active:bg-foreground/25"
     />
   )
 }

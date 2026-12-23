@@ -120,7 +120,7 @@ function ClientDetailPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-2 max-md:flex-col max-md:items-stretch">
         <div className="flex-1 flex flex-col gap-2">
           {/* Tylko do odczytu: zwykły tekst zamiast zablokowanych pól — wyszarzone pole wyglądało
               na nieaktywne, a podpowiedź pustej lokalizacji („np. Warszawa”) na prawdziwą wartość. */}
@@ -156,7 +156,7 @@ function ClientDetailPanel({
           <FormError>{nameError}</FormError>
         </div>
         {editable && (
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 md:justify-end">
             <Button size="sm" variant="secondary" onClick={() => onAddName2(client)}>
               {t("client.addName2Button")}
             </Button>

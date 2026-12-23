@@ -590,6 +590,20 @@ and pickers expect. Migration 070 adds catalog `texts` to process entries of ite
 `w_pracy` that predate them; the item panel offers a manual refresh from the catalog for
 entries that differ from it.
 
+### The phone layout
+
+Below 768 px (Tailwind's `md`) a list and its details are two screens instead of two columns. The
+choice is made in CSS (`max-md:hidden` on the one that is not shown), so nothing is laid out by
+script and a wide window looks exactly as it did; column widths dragged by the user are passed as
+CSS variables that only `md:` classes read. `hooks/use-phone-details.ts` holds which of the two is
+shown and adds a browser history entry when the details open, so the phone's Back returns to the
+list. A new view with a list beside its details should use the same hook and `PhoneBackButton`.
+
+The view with open details carries `data-phone-details`; the toolbars in `App.tsx` hide themselves
+by it (`group-has`). The icon rail is replaced by `PhoneMenu`, which reads the same `NAV_OPTIONS`,
+and the settings column by a drop-down list. A button shown only on hover needs
+`[@media(hover:none)]:opacity-100`, or a touch screen never shows it.
+
 ### Selecting several items in the tree
 
 Rows are selected with Ctrl (Cmd) + click, alongside the older "Select multiple" button and

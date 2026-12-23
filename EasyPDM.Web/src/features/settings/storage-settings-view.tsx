@@ -338,7 +338,7 @@ function UploadRulesSection() {
         <Button variant="outline" onClick={() => addRow()}>
           {t("uploadRules.add")}
         </Button>
-        <Button variant="outline" onClick={addCadTypes} disabled={cadExtensions.every((e) => listed.has(e))}>
+        <Button variant="outline" className="max-md:h-auto max-md:max-w-full max-md:py-1.5 max-md:whitespace-normal" onClick={addCadTypes} disabled={cadExtensions.every((e) => listed.has(e))}>
           {t("uploadRules.addCad")}
         </Button>
         <Button onClick={save} disabled={saving}>

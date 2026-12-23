@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 import { api } from "@/api/client"
 import {
   itemDisplayLabel,
@@ -8,6 +8,7 @@ import {
   type ItemStatus,
   type Project,
 } from "@/api/types"
+import { PhoneBackButton } from "@/components/phone-back-button"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { FormError } from "@/components/ui/form-error"
@@ -28,6 +29,7 @@ import { ProjectDetailPanel } from "@/features/projects/project-detail-panel"
 import { ItemTree } from "@/features/tree/item-tree"
 import { ReportProblemButton } from "@/features/items/report-problem-button"
 import { useProjectTree } from "@/features/tree/use-project-tree"
+import { usePhoneDetails } from "@/hooks/use-phone-details"
 import { useResizableWidth } from "@/hooks/use-resizable-width"
 import { useLanguage } from "@/i18n/use-language"
 import { useRecycleBinDays } from "@/lib/use-recycle-bin-days"
@@ -37,6 +39,8 @@ import { useRecycleBinDays } from "@/lib/use-recycle-bin-days"
 // rodzic istnieje, ale to jakieś POD-złożenie, którego tu nie znamy). Rozróżnienie
 // null/undefined jest celowe — patrz handleRemoveFromStructure i miejsce, gdzie
 // onRemoveFromStructure jest (nie) przekazywane do ItemDetailPanel.
+import { cn } from "@/lib/utils"
+
 type Selection = { kind: "project" } | { kind: "item"; id: string; parentId: string | null | undefined }
 
 function ProjectTreeView({
@@ -71,8 +75,10 @@ function ProjectTreeView({
   const [selection, setSelection] = useState<Selection>(
     openItemId ? { kind: "item", id: openItemId, parentId: undefined } : { kind: "project" }
   )
+  const details = usePhoneDetails(!!openItemId)
   useEffect(() => {
     if (!openItemId) return
+    details.show()
     setSelection({ kind: "item", id: openItemId, parentId: undefined })
     onOpenItemConsumed?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,6 +224,7 @@ function ProjectTreeView({
     try {
       await detachFromStructure(selection.id, selection.parentId ?? null, new Set(), new Set())
       setSelection({ kind: "project" })
+      details.back()
       await tree.refetch()
     } catch (err) {
       setItemActionError(err instanceof Error ? err.message : t("item.removeFromStructureFailed"))
@@ -249,6 +256,7 @@ function ProjectTreeView({
       await api.deleteItem(selectedItem.id)
       setConfirmingDelete(false)
       setSelection({ kind: "project" })
+      details.back()
       await tree.refetch()
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : t("item.deleteFailed"))
@@ -374,10 +382,12 @@ function ProjectTreeView({
   }
 
   return (
-    <div className="flex h-full flex-col gap-3">
+    <div className="flex h-full flex-col gap-3" data-phone-details={details.open || undefined}>
       <div className="relative flex flex-wrap items-center gap-2 rounded-xl bg-card p-2 ring-1 ring-foreground/10">
+        {details.open && <PhoneBackButton onClick={details.back} />}
         <Button
           size="sm"
+          className={cn(details.open && "max-md:hidden")}
           variant={selectionMode ? "default" : "outline"}
           onClick={toggleSelectionMode}
         >
@@ -454,8 +464,11 @@ function ProjectTreeView({
             szeroka — oba rysowały się jedno na drugim (widać to na zrzucie z testu). */}
         {selection.kind === "project" && selectedIds.size === 0 && (
           <div
-            className="absolute top-2 flex flex-wrap items-center gap-1.5"
-            style={{ left: treeWidth + 16, maxWidth: `calc(100% - ${treeWidth + 16}px)` }}
+            className={cn(
+              "flex flex-wrap items-center gap-1.5 max-md:w-full md:absolute md:top-2 md:left-(--details-left) md:max-w-[calc(100%-var(--details-left))]",
+              !details.open && "max-md:hidden"
+            )}
+            style={{ "--details-left": `${treeWidth + 16}px` } as CSSProperties}
           >
             <DocumentationDialog
               trigger={
@@ -492,8 +505,11 @@ function ProjectTreeView({
             wyglądzie poznać, który jest który (wyłapane testem w przeglądarce). */}
         {selection.kind === "item" && selectedItem && selectedIds.size === 0 && (
           <div
-            className="absolute top-2 flex flex-wrap items-center gap-1.5"
-            style={{ left: treeWidth + 16, maxWidth: `calc(100% - ${treeWidth + 16}px)` }}
+            className={cn(
+              "flex flex-wrap items-center gap-1.5 max-md:w-full md:absolute md:top-2 md:left-(--details-left) md:max-w-[calc(100%-var(--details-left))]",
+              !details.open && "max-md:hidden"
+            )}
+            style={{ "--details-left": `${treeWidth + 16}px` } as CSSProperties}
           >
             {selectedItemParentId !== undefined && (
               <Button size="sm" variant="outline" onClick={handleRemoveFromStructure}>
@@ -557,8 +573,11 @@ function ProjectTreeView({
 
       <div className="flex min-h-0 flex-1">
         <div
-          className="flex min-h-0 shrink-0 flex-col overflow-y-auto rounded-xl bg-card ring-1 ring-foreground/10"
-          style={{ width: treeWidth }}
+          className={cn(
+            "flex min-h-0 w-full shrink-0 flex-col overflow-y-auto rounded-xl bg-card ring-1 ring-foreground/10 md:w-(--tree-width)",
+            details.open && "max-md:hidden"
+          )}
+          style={{ "--tree-width": `${treeWidth}px` } as CSSProperties}
         >
           <ItemTree
             tree={tree}
@@ -566,8 +585,14 @@ function ProjectTreeView({
             projectName={projectLabel(project)}
             isProjectSelected={selection.kind === "project"}
             selectedId={selection.kind === "item" ? selection.id : null}
-            onSelect={(id, parentId) => setSelection({ kind: "item", id, parentId })}
-            onSelectProject={() => setSelection({ kind: "project" })}
+            onSelect={(id, parentId) => {
+              setSelection({ kind: "item", id, parentId })
+              details.show()
+            }}
+            onSelectProject={() => {
+              setSelection({ kind: "project" })
+              details.show()
+            }}
             selectionMode={selectionMode}
             selectedIds={selectedIds}
             onToggleSelect={toggleSelectFromRow}
@@ -579,7 +604,7 @@ function ProjectTreeView({
 
         <ResizeHandle onMouseDown={startResize} />
 
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto", !details.open && "max-md:hidden")}>
           {selectedItem ? (
             <ItemDetailPanel
               key={selectedItem.id}

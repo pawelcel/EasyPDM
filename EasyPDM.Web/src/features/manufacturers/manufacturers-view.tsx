@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react"
 
 import { api, ApiError } from "@/api/client"
 import type { ManufacturerContact, ManufacturerDetail } from "@/api/types"
+import { PhoneBackButton } from "@/components/phone-back-button"
 import { Button } from "@/components/ui/button"
 import {
   Combobox,
@@ -28,9 +29,11 @@ import { Label } from "@/components/ui/label"
 import { SectionLabel } from "@/components/ui/section-label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
+import { usePhoneDetails } from "@/hooks/use-phone-details"
 import { useManufacturers } from "@/features/manufacturers/use-manufacturers"
 import { useCatalogEditable } from "@/features/settings/catalog-editable-context"
 import { useLanguage } from "@/i18n/use-language"
+import { cn } from "@/lib/utils"
 
 function ManufacturersView() {
   const { t } = useLanguage()
@@ -39,10 +42,15 @@ function ManufacturersView() {
   const debouncedSearch = useDebouncedValue(search, 300)
   const { manufacturers, refetch } = useManufacturers(debouncedSearch)
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  const details = usePhoneDetails()
 
   return (
-    <div className="grid grid-cols-3 gap-4">
-      <div className="col-span-1 flex flex-col gap-2 rounded-xl bg-card p-2 ring-1 ring-foreground/10">
+    <div className="grid gap-4 md:grid-cols-3">
+      <div className={cn(
+          "flex min-w-0 flex-col gap-2 rounded-xl bg-card p-2 ring-1 ring-foreground/10",
+          details.open && "max-md:hidden"
+        )}
+     >
         <div className="flex items-center gap-2 p-0.5">
           <Input
             value={search}
@@ -66,7 +74,10 @@ function ManufacturersView() {
               <li key={m.id}>
                 <button
                   type="button"
-                  onClick={() => setSelectedId(m.id)}
+                  onClick={() => {
+                    setSelectedId(m.id)
+                    details.show()
+                  }}
                   className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent ${
                     selectedId === m.id ? "bg-accent" : ""
                   }`}
@@ -85,13 +96,22 @@ function ManufacturersView() {
         )}
       </div>
 
-      <div className="col-span-2 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+      <div
+        className={cn(
+          "min-w-0 rounded-xl bg-card p-4 ring-1 ring-foreground/10 max-md:p-3 md:col-span-2",
+          !details.open && "max-md:hidden"
+        )}
+      >
+        <PhoneBackButton onClick={details.back} />
         {selectedId ? (
           <ManufacturerDetailPanel
             key={selectedId}
             id={selectedId}
             onManufacturersRefetch={refetch}
-            onDeleted={() => setSelectedId(null)}
+            onDeleted={() => {
+              setSelectedId(null)
+              details.back()
+            }}
           />
         ) : (
           <Hint>{t("manufacturer.selectHint")}</Hint>

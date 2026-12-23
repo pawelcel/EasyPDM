@@ -56,7 +56,7 @@ function RoleSlot({
   const headerLabel = role === "pdf" ? "PDF" : "3D (STEP/IGES/STL)"
 
   return (
-    <div className="flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
+    <div className="min-w-0 flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[12.5px] font-medium text-muted-foreground uppercase">{headerLabel}</span>
         <input
@@ -82,7 +82,7 @@ function RoleSlot({
       </div>
 
       {attachment ? (
-        <div className="flex items-center justify-between gap-1 text-[13px]">
+        <div className="flex items-center justify-between max-md:flex-wrap gap-1 text-[13px]">
           <a
             className="truncate text-primary hover:underline"
             href={api.attachmentDownloadUrl(attachment.id)}
@@ -90,7 +90,7 @@ function RoleSlot({
           >
             {attachment.fileName}
           </a>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1 max-md:shrink">
             {/* Data i rozmiar jak przy plikach CAD: nowy STEP/PDF zastępuje poprzedni pod
                 tą samą nazwą, więc bez daty nie widać, czy wysyłka go faktycznie nadpisała. */}
             <span className="text-muted-foreground">
@@ -244,8 +244,8 @@ function AttachmentsPanel({
       {/* CAD i Rysunki obok siebie (nie jeden pod drugim) -- oba to załączniki tego samego
           "kompletu" dokumentacji Części/Złożenia (model + jego rysunek techniczny), więc
           mają sens porównywane w jednym rzędzie, tak samo jak PDF/3D niżej. */}
-      <div className="mb-3 flex gap-2">
-        <div className="flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
+      <div className="mb-3 flex gap-2 max-md:flex-col">
+        <div className="min-w-0 flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
           <div className="mb-1 flex items-center justify-between">
             <span className="text-[12.5px] font-medium text-muted-foreground uppercase">
               {t("item.cadAttachments")}
@@ -275,7 +275,7 @@ function AttachmentsPanel({
                   // Odstęp przed pierwszą STARSZĄ rewizją (index 1) -- oddziela aktualny
                   // plik (na górze, po sortowaniu byNewestFirst) od historii poniżej,
                   // zamiast jednolitej listy bez wizualnego rozróżnienia "aktualny"/"stare".
-                  className={`flex items-center justify-between gap-2 text-[13px] ${index === 1 ? "mt-2" : ""}`}
+                  className={`flex items-center justify-between max-md:flex-wrap gap-2 text-[13px] ${index === 1 ? "mt-2" : ""}`}
                 >
                   <a
                     className="truncate text-primary hover:underline"
@@ -284,7 +284,7 @@ function AttachmentsPanel({
                   >
                     {attachment.fileName}
                   </a>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1 max-md:shrink">
                     <span className="text-muted-foreground">
                       {uploadMeta(attachment, language)}
                     </span>
@@ -316,7 +316,7 @@ function AttachmentsPanel({
           )}
         </div>
 
-        <div className="flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
+        <div className="min-w-0 flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
           <div className="mb-1 flex items-center justify-between">
             <span className="text-[12.5px] font-medium text-muted-foreground uppercase">
               {t("item.drawingAttachments")}
@@ -343,7 +343,7 @@ function AttachmentsPanel({
               {drawingAttachments.map((attachment, index) => (
                 <li
                   key={attachment.id}
-                  className={`flex items-center justify-between gap-2 text-[13px] ${index === 1 ? "mt-2" : ""}`}
+                  className={`flex items-center justify-between max-md:flex-wrap gap-2 text-[13px] ${index === 1 ? "mt-2" : ""}`}
                 >
                   <a
                     className="truncate text-primary hover:underline"
@@ -352,7 +352,7 @@ function AttachmentsPanel({
                   >
                     {attachment.fileName}
                   </a>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1 max-md:shrink">
                     <span className="text-muted-foreground">
                       {uploadMeta(attachment, language)}
                     </span>
@@ -388,7 +388,7 @@ function AttachmentsPanel({
       </div>
 
       {/* STEP pod plikami CAD, PDF pod rysunkami: każdy eksport stoi pod tym, z czego powstaje. */}
-      <div className="mb-3 flex gap-2">
+      <div className="mb-3 flex gap-2 max-md:flex-col">
         <RoleSlot
           role="step"
           attachment={stepAttachment}
@@ -412,7 +412,7 @@ function AttachmentsPanel({
           {genericAttachments.map((attachment) => (
             <li
               key={attachment.id}
-              className="flex items-center justify-between gap-2 text-[13px]"
+              className="flex items-center justify-between max-md:flex-wrap gap-2 text-[13px]"
             >
               <a
                 className="truncate text-primary hover:underline"
@@ -421,7 +421,7 @@ function AttachmentsPanel({
               >
                 {attachment.fileName}
               </a>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2 max-md:shrink">
                 <span className="text-muted-foreground">
                   {uploadMeta(attachment, language)}
                 </span>

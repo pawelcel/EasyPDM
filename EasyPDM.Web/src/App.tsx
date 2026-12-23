@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { AppSidebar } from "@/components/app-sidebar"
+import { PhoneMenu } from "@/components/phone-menu"
 import { Button } from "@/components/ui/button"
 import { Hint } from "@/components/ui/hint"
 import { Input } from "@/components/ui/input"
@@ -33,7 +34,7 @@ import { useCatalogReadOnly } from "@/features/settings/use-catalog-read-only"
 import { LanguageSettingsView } from "@/features/settings/language-settings-view"
 import { LogsView } from "@/features/settings/logs-view"
 import { MyProjectsView } from "@/features/settings/my-projects-view"
-import { SettingsSidebar } from "@/features/settings/settings-sidebar"
+import { SettingsSectionSelect, SettingsSidebar } from "@/features/settings/settings-sidebar"
 import { NamingSettingsView } from "@/features/settings/naming-settings-view"
 import { NotificationSettingsView } from "@/features/settings/notification-settings-view"
 import { NotificationBell } from "@/features/notifications/notification-bell"
@@ -198,9 +199,14 @@ function App() {
   if (authLoading) return null
   if (!user) return <LoginView onLoggedIn={refetchAuth} />
 
+  const userLabel = `${user.displayName} (${t(user.role === "admin" ? "app.role.admin" : "app.role.user")})`
+  // On a phone the toolbars belong to the list and leave the screen together with it.
+  const toolbarClass =
+    "flex flex-wrap gap-2.5 max-md:mt-2.5 max-md:gap-2 max-md:group-has-[[data-phone-details]]/app:hidden"
+
   return (
     <ProblemCountsProvider>
-    <div className="flex h-screen overflow-hidden bg-background text-foreground">
+    <div className="group/app flex h-dvh overflow-hidden bg-background text-foreground">
       <AppSidebar activeId={view} onSelect={(id) => setView(id as View)} />
 
       {view === "settings" && (
@@ -213,9 +219,15 @@ function App() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="border-b bg-background px-8 py-5">
-          <div className="mb-3.5 flex items-center justify-between">
-            <div className="flex items-baseline gap-1.5">
+        <header className="border-b bg-background px-3 py-2.5 md:px-8 md:py-5">
+          <div className="flex items-center justify-between md:mb-3.5">
+            <div className="flex items-baseline gap-1.5 max-md:items-center">
+              <PhoneMenu
+                activeId={view}
+                userLabel={userLabel}
+                onSelect={(id) => setView(id as View)}
+                onLogout={logout}
+              />
               <button
                 type="button"
                 onClick={() => setView("welcome")}
@@ -226,9 +238,7 @@ function App() {
               <span className="text-[12.5px] text-muted-foreground/60">v{APP_VERSION}</span>
             </div>
             <div className="flex items-center gap-2.5 text-[13px] text-muted-foreground">
-              <span>
-                {user.displayName} ({t(user.role === "admin" ? "app.role.admin" : "app.role.user")})
-              </span>
+              <span className="max-md:hidden">{userLabel}</span>
               <NotificationBell
                 onNavigateToItem={navigateToItem}
                 onNavigateToProject={navigateToProject}
@@ -237,8 +247,8 @@ function App() {
                   setSettingsSection("storage")
                 }}
               />
-              <LanguageSelect className="w-24" />
-              <Button size="sm" variant="outline" onClick={logout}>
+              <LanguageSelect className="w-24 max-md:hidden" />
+              <Button size="sm" variant="outline" className="max-md:hidden" onClick={logout}>
                 {t("app.logout")}
               </Button>
             </div>
@@ -249,8 +259,19 @@ function App() {
           <DeviceLoginDialog />
           <TransferProgressPanel />
 
+          {view === "settings" && (
+            <div className="mt-2.5 md:hidden">
+              <SettingsSectionSelect
+                activeId={settingsSection}
+                isAdmin={isAdmin}
+                myLabel={user.displayName}
+                onSelect={setSettingsSection}
+              />
+            </div>
+          )}
+
           {view === "projects" && (
-            <div className="flex flex-wrap gap-2.5">
+            <div className={toolbarClass}>
               <ProjectSelect projects={projects} value={projectId} onChange={setProjectId} />
               {isAdmin && (
                 <NewProjectDialog
@@ -282,7 +303,7 @@ function App() {
           )}
 
           {view === "database" && (
-            <div className="flex flex-wrap gap-2.5">
+            <div className={toolbarClass}>
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -305,7 +326,7 @@ function App() {
 
         <main
           className={cn(
-            "min-h-0 flex-1 px-8 py-6",
+            "min-h-0 flex-1 px-3 py-3 md:px-8 md:py-6",
             // Widoki Projektu i Całej bazy mają WŁASNY, dwukolumnowy scroll (lista/drzewo i
             // panel elementu przewijają się niezależnie, zob. ProjectTreeView/ItemList) —
             // reszta widoków przewija się normalnie, jako jeden, wspólny obszar.

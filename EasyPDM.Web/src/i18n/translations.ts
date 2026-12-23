@@ -230,6 +230,9 @@ const pl = {
   "nav.settings": "Ustawienia",
   "nav.expand": "Rozwiń pasek",
   "nav.collapse": "Zwiń pasek",
+  "nav.menu": "Menu",
+  "common.backToList": "Wróć do listy",
+  "filter.toggle": "Filtry",
 
   "settings.users": "Użytkownicy",
   "settings.storage": "Magazyn plików",
@@ -1428,6 +1431,9 @@ const en: Record<TranslationKey, string> = {
   "nav.settings": "Settings",
   "nav.expand": "Expand sidebar",
   "nav.collapse": "Collapse sidebar",
+  "nav.menu": "Menu",
+  "common.backToList": "Back to list",
+  "filter.toggle": "Filters",
 
   "settings.users": "Users",
   "settings.storage": "File storage",
@@ -2621,6 +2627,9 @@ const de: Record<TranslationKey, string> = {
   "nav.settings": "Einstellungen",
   "nav.expand": "Seitenleiste erweitern",
   "nav.collapse": "Seitenleiste einklappen",
+  "nav.menu": "Menü",
+  "common.backToList": "Zur Liste",
+  "filter.toggle": "Filter",
 
   "settings.users": "Benutzer",
   "settings.storage": "Dateispeicher",
