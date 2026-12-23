@@ -1,0 +1,52 @@
+name: Test on Windows
+
+# The server's whole test suite on Windows. Most installations run there, and what differs is just
+# what the server has to get right: names that are the same file in several spellings, files that
+# cannot be deleted while something has them open, other separators. build-windows-installer.yml
+# checks that the program installs and starts, not that it works.
+on:
+  push:
+    branches: [main, ci/windows-tests]
+    paths-ignore: ["**.md", "site/**", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      EASYPDM_TEST_CONNECTION_STRING: "Host=localhost;Port=5432;Database=pdm;Username=pdm_user;Password=haslo;Search Path=pdm_test"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      # The same installer as in build-windows-installer.yml, for the same reasons. The runner's own
+      # PostgreSQL is older than the dumps the tests make and holds the port.
+      - name: Install PostgreSQL 18
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Get-Service -Name 'postgresql*' -ErrorAction SilentlyContinue | Stop-Service -Force
+          $installer = Join-Path $env:TEMP "postgresql-18-installer.exe"
+          Invoke-WebRequest -Uri "https://get.enterprisedb.com/postgresql/postgresql-18.4-1-windows-x64.exe" -OutFile $installer -MaximumRetryCount 5 -RetryIntervalSec 10
+          $proc = Start-Process -FilePath $installer -ArgumentList @(
+            "--mode", "unattended", "--unattendedmodeui", "none",
+            "--superpassword", "postgres", "--serverport", "5432",
+            "--disable-components", "stackbuilder,pgAdmin"
+          ) -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "The PostgreSQL installer ended with $($proc.ExitCode)." }
+          $bin = "C:\Program Files\PostgreSQL\18\bin"
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $env:PGPASSWORD = "postgres"
+          & "$bin\psql.exe" -h localhost -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE pdm_user SUPERUSER LOGIN PASSWORD 'haslo';" -c "CREATE DATABASE pdm OWNER pdm_user;" postgres
+          if ($LASTEXITCODE -ne 0) { throw "The test database could not be created." }
+
+      - name: Run the tests
+        run: dotnet test EasyPDM.Api.Tests --logger "console;verbosity=normal"
