@@ -116,6 +116,38 @@ public static class StoragePaths
         return paths;
     }
 
+    // Whether anything in the database has this file, letter case aside: a storage on Windows or on
+    // a network share does not tell it apart.
+    public static async Task<bool> IsNamedAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string path)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT " + string.Join(" OR ", FileTables.Select(table =>
+            $"EXISTS (SELECT 1 FROM {table} WHERE fold_case(file_path) = fold_case(@path))")) + ";", conn, tx);
+        cmd.Parameters.AddWithValue("path", path);
+        return await cmd.ExecuteScalarAsync() is true;
+    }
+
+    // The path of an existing file under `root` with every name as the disk has it, or null.
+    public static string? AsOnDisk(string root, string path)
+    {
+        var current = root;
+        var segments = Path.GetRelativePath(root, path).Split(Path.DirectorySeparatorChar);
+        for (var i = 0; i < segments.Length; i++)
+        {
+            var directory = new DirectoryInfo(current);
+            if (!directory.Exists)
+                return null;
+            var names = (i == segments.Length - 1 ? directory.EnumerateFiles() : directory.EnumerateDirectories().Cast<FileSystemInfo>())
+                .Select(entry => entry.Name)
+                .Where(name => string.Equals(name, segments[i], StringComparison.OrdinalIgnoreCase)).ToList();
+            // Two names that differ only in case (Linux): the one that was asked for, or none.
+            var match = names.Contains(segments[i]) ? segments[i] : OperatingSystem.IsWindows() ? names.FirstOrDefault() : null;
+            if (match is null)
+                return null;
+            current = Path.Combine(current, match);
+        }
+        return current;
+    }
+
     private static string[] Segments(string path) =>
         path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
 

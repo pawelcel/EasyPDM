@@ -254,8 +254,13 @@ static class AttachmentEndpoints
                 return Results.BadRequest("The path must be inside the server's file storage.");
 
             await storage.EnsureAvailableAsync();
-            if (!File.Exists(fullPath))
+            // By the names on the disk: Windows finds the same file under several (another case,
+            // "MODEL~1.STE", "model.step::$DATA"), and each would pass for a file nobody has yet.
+            if (StoragePaths.AsOnDisk(storageRootFull, fullPath) is not { } onDisk)
                 return Results.NotFound("No file exists at the given path.");
+            fullPath = onDisk;
+            if (StoredFiles.IsInternal(storageRootFull, fullPath))
+                return Results.BadRequest("This file belongs to the storage itself.");
 
             if (body.Role == "mesh" && !IsGlb(fullPath))
                 return Results.BadRequest("A 'mesh' attachment must be a .glb file.");
@@ -276,6 +281,10 @@ static class AttachmentEndpoints
             if (refused is not null)
                 return refused;
             var replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, body.Role, fileName, user.Id);
+            // After the replacing, so that a macro can register its file again. Deleting an
+            // attachment deletes its file, so one that is something else's must not become one.
+            if (await StoragePaths.IsNamedAsync(conn, tx, fullPath))
+                return Results.Conflict("This file already belongs to something else in EasyPDM.");
 
             const string insertSql = """
                 INSERT INTO item_attachments (id, item_id, file_name, file_path, file_hash, file_size, uploaded_at, uploaded_by, preview_role, revision_number)
