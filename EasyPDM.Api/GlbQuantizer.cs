@@ -41,7 +41,7 @@ static class GlbQuantizer
         }
         catch (Exception e) when (e is InvalidDataException or FormatException or InvalidOperationException
                                      or ArgumentException or IndexOutOfRangeException or NullReferenceException
-                                     or System.Text.Json.JsonException)
+                                     or ArithmeticException or System.Text.Json.JsonException)
         {
             // A file that does not parse as this code expects is shown -- or not -- by the viewer as it
             // is; the upload must not fail because an optimisation could not be made.
@@ -70,7 +70,9 @@ static class GlbQuantizer
         foreach (var a in accessors)
             if (a?["sparse"] is not null) return null;
 
-        var output = new BinWriter();
+        // Many meshes may point at the same few bytes: re-encoded for each, a small file would grow
+        // without end. Past the original's size there is nothing to gain anyway.
+        var output = new BinWriter(glb.Length);
         var newViews = new JsonArray();
         var newAccessors = new JsonArray();
 
@@ -272,7 +274,7 @@ static class GlbQuantizer
     };
 
     // Where an accessor's elements are, as (start of the first, distance between two, size of one).
-    static (int Start, int Stride, int Size, int Count) Layout(JsonArray views, JsonNode accessor)
+    static (int Start, int Stride, int Size, int Count) Layout(int binLength, JsonArray views, JsonNode accessor)
     {
         var size = Components(accessor["type"]!.GetValue<string>()) * ComponentSize(accessor["componentType"]!.GetValue<int>());
         var count = accessor["count"]!.GetValue<int>();
@@ -280,6 +282,10 @@ static class GlbQuantizer
         var view = views[v.GetValue<int>()]!;
         var start = (view["byteOffset"]?.GetValue<int>() ?? 0) + (accessor["byteOffset"]?.GetValue<int>() ?? 0);
         var stride = view["byteStride"]?.GetValue<int>() ?? size;
+        // Looked at before any memory is taken for them: a few bytes of JSON can claim millions of
+        // elements, all of them outside the file or, with no distance between them, the same one.
+        if (count < 0 || start < 0 || stride < size || count > 0 && start + (long)(count - 1) * stride + size > binLength)
+            throw new InvalidDataException("accessor outside the binary chunk");
         return (start, stride, size, count);
     }
 
@@ -287,7 +293,7 @@ static class GlbQuantizer
     {
         if (accessor["componentType"]!.GetValue<int>() != Float || Components(accessor["type"]!.GetValue<string>()) != components)
             throw new InvalidDataException("expected float vectors");
-        var (start, stride, _, count) = Layout(views, accessor);
+        var (start, stride, _, count) = Layout(bin.Length, views, accessor);
         var values = new float[count * components];
         for (var i = 0; i < count; i++)
             for (var k = 0; k < components; k++)
@@ -298,7 +304,7 @@ static class GlbQuantizer
     static uint[] ReadIndices(byte[] bin, JsonArray views, JsonNode accessor)
     {
         var type = accessor["componentType"]!.GetValue<int>();
-        var (start, stride, size, count) = Layout(views, accessor);
+        var (start, stride, size, count) = Layout(bin.Length, views, accessor);
         var values = new uint[count];
         for (var i = 0; i < count; i++)
         {
@@ -319,7 +325,7 @@ static class GlbQuantizer
     // as glTF requires of a stride).
     static byte[] Pack(byte[] bin, JsonArray views, JsonNode accessor, out int? stride)
     {
-        var (start, sourceStride, size, count) = Layout(views, accessor);
+        var (start, sourceStride, size, count) = Layout(bin.Length, views, accessor);
         var padded = (size + 3) & ~3;
         stride = padded != size || sourceStride != size ? padded : null;
         var target = stride ?? size;
@@ -375,12 +381,13 @@ static class GlbQuantizer
         return glb;
     }
 
-    sealed class BinWriter
+    sealed class BinWriter(int limit)
     {
         readonly MemoryStream _stream = new();
 
         public int AddView(JsonArray views, byte[] bytes, int? stride, int? target)
         {
+            if (_stream.Length + bytes.Length > limit) throw new InvalidDataException("larger than the original");
             while (_stream.Length % 4 != 0) _stream.WriteByte(0);
             var view = new JsonObject { ["buffer"] = 0, ["byteOffset"] = (int)_stream.Length, ["byteLength"] = bytes.Length };
             if (stride is int s) view["byteStride"] = s;

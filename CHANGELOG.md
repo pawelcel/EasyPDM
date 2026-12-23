@@ -4,6 +4,16 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Security
+- **A file that ends the server.** A drawing PDF made for it ended the whole server when the drawing was sent for review, for everybody, and small 3D models could take all its memory or keep it busy for minutes. Any user with an account could send one. A drawing is now stamped in a process of its own, so a PDF that cannot be read only stays without its stamp, and models are checked before memory is taken for them.
+- **A 3D model that calls another server.** A model could name pictures at any address, and the browser of everybody who looked at it in 3D fetched them. Only what is inside the model is shown now.
+
+### Fixed
+- **A full disk.** With no room for the log, requests broke off without an answer and automatic backups stopped until the server was started again. The server now goes on without the log. When its temporary folder or the disk of the database is full, the message says so instead of an empty error; nothing already saved is lost.
+- **A stored file another program has open** was reported as missing. The message now says that the file is there but could not be read.
+- **An STL with impossible coordinates** ended in an error; it is refused with a message.
+- **The 3D view without WebGL** (switched off in the browser, or some remote desktops) took the whole page with it; it now says that the model cannot be shown.
+
 ## [26.12.24]
 
 **In short:** closes a hole that let any user with an account delete stored files of others, no longer hands out damaged files as good ones, restores backups made by older versions, and fits a phone screen. Updating is recommended to everyone.

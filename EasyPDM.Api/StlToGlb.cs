@@ -24,11 +24,16 @@ static class StlToGlb
     public static bool LooksLikeStl(string fileName) =>
         string.Equals(Path.GetExtension(fileName), ".stl", StringComparison.OrdinalIgnoreCase);
 
+    // Above this many triangles in one point their directions are grouped (Build).
+    private const int CrowdedPoint = 256;
+
     // The GLB, or null when the file holds no triangles this can read.
     public static byte[]? Convert(byte[] stl)
     {
         var triangles = ReadBinary(stl) ?? ReadAscii(stl);
         if (triangles is null || triangles.Count == 0) return null;
+        // Not a number, infinity, or so far away that the distances are: no model, and no JSON either.
+        if (triangles.Any(t => t.Any(v => !(Math.Abs(v) <= 1e18f)))) return null;
         return Build(triangles);
     }
 
@@ -125,6 +130,39 @@ static class StlToGlb
             return l > 0 ? (n.X / l, n.Y / l, n.Z / l) : (0, 0, 1);
         }
 
+        // At the tip of a cone every triangle meets every other, and comparing each with all takes
+        // the square of their number: a 5 MB file kept the server busy for minutes. In such a point
+        // the triangles facing nearly the same way (within about 10 degrees) count as one direction,
+        // and each direction is compared once.
+        var directions = new Dictionary<int, Dictionary<(int, int, int), (double X, double Y, double Z)>>();
+        var smoothed = new Dictionary<(int, (int, int, int)), (double, double, double)>();
+        static (int, int, int) Direction((double X, double Y, double Z) n) =>
+            ((int)Math.Round(n.X * 5), (int)Math.Round(n.Y * 5), (int)Math.Round(n.Z * 5));
+        (double, double, double) Crowded(int point, (double, double, double) own)
+        {
+            var direction = Direction(own);
+            if (smoothed.TryGetValue((point, direction), out var known)) return known;
+            if (!directions.TryGetValue(point, out var here))
+            {
+                directions[point] = here = [];
+                foreach (var g in facesAt[point])
+                {
+                    var key = Direction(Unit(faceNormals[g]));
+                    var sum = here.GetValueOrDefault(key);
+                    here[key] = (sum.X + faceNormals[g].X, sum.Y + faceNormals[g].Y, sum.Z + faceNormals[g].Z);
+                }
+            }
+            var mine = Unit(here[direction]);
+            double x = 0, y = 0, z = 0;
+            foreach (var sum in here.Values)
+            {
+                var other = Unit(sum);
+                if (mine.Item1 * other.Item1 + mine.Item2 * other.Item2 + mine.Item3 * other.Item3 < cosCrease) continue;
+                (x, y, z) = (x + sum.X, y + sum.Y, z + sum.Z);
+            }
+            return smoothed[(point, direction)] = Unit((x, y, z));
+        }
+
         var vertices = new Dictionary<(int, short, short, short), uint>();
         var positions = new List<float>();
         var normals = new List<float>();
@@ -136,7 +174,8 @@ static class StlToGlb
             {
                 var p = faceCorners[f * 3 + c];
                 double sx = 0, sy = 0, sz = 0;
-                foreach (var g in facesAt[p])
+                var crowded = facesAt[p].Count > CrowdedPoint;
+                if (!crowded) foreach (var g in facesAt[p])
                 {
                     var other = Unit(faceNormals[g]);
                     if (own.Item1 * other.Item1 + own.Item2 * other.Item2 + own.Item3 * other.Item3 < cosCrease) continue;
@@ -144,7 +183,7 @@ static class StlToGlb
                     sy += faceNormals[g].Y;
                     sz += faceNormals[g].Z;
                 }
-                var n = Unit((sx, sy, sz));
+                var n = crowded ? Crowded(p, own) : Unit((sx, sy, sz));
                 // Corners with the same position and (nearly) the same normal share a vertex.
                 var key = (p, (short)Math.Round(n.Item1 * 1000), (short)Math.Round(n.Item2 * 1000), (short)Math.Round(n.Item3 * 1000));
                 if (!vertices.TryGetValue(key, out var v))

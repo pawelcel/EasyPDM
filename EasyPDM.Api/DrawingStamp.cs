@@ -126,7 +126,7 @@ static class DrawingStamp
                 return;
 
             temp = path + ".stamping";
-            var stamped = Stamp(path, temp, size.W, size.H, fields, out var pages);
+            var (stamped, pages) = await StampProcess.StampAsync(path, temp, size.W, size.H, fields);
             if (stamped == 0)
             {
                 logger.LogWarning("Drawing stamp: no page of item {Item}'s PDF matches {Layout} ({Pages} page(s)); left as it is.", itemId, layout, pages);

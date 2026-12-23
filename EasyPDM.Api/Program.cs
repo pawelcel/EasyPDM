@@ -1,6 +1,10 @@
 using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
 
+// Started by the server itself to stamp one PDF (StampProcess.cs).
+if (StampProcess.IsAsked(args))
+    return StampProcess.Run();
+
 var builder = WebApplication.CreateBuilder(args);
 // Lokalne, prawdziwe dane dostępowe (hasło do bazy itd.) trzymane POZA repozytorium —
 // appsettings.json ma tylko placeholder, appsettings.Local.json (gitignored) go nadpisuje.
@@ -311,6 +315,7 @@ _ = new RecycleBinPurgeService(connectionString, app.Logger)
     .RunAsync(app.Lifetime.ApplicationStopping);
 
 app.Run();
+return 0;
 
 // Jeśli tabela users jest pusta (świeża instalacja), zakłada domyślne konto administratora.
 // Hasło trzeba zahaszować kodem — dlatego to tutaj, nie w migracji SQL.

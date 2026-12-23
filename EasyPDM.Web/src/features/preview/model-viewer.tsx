@@ -8,6 +8,7 @@ import {
   HemisphereLight,
   LineBasicMaterial,
   LineSegments,
+  LoadingManager,
   type Material,
   type Mesh,
   type Object3D,
@@ -74,7 +75,15 @@ function ModelViewer({ url }: { url: string }) {
     const host = hostRef.current
     if (!host) return
 
-    const renderer = new WebGLRenderer({ antialias: true, alpha: true })
+    // Without WebGL (switched off, or a remote desktop) this throws; out of here it would take the
+    // whole page with it.
+    let renderer: WebGLRenderer
+    try {
+      renderer = new WebGLRenderer({ antialias: true, alpha: true })
+    } catch {
+      setState("error")
+      return
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.setSize(host.clientWidth, host.clientHeight)
     host.appendChild(renderer.domElement)
@@ -110,7 +119,11 @@ function ModelViewer({ url }: { url: string }) {
 
     let model: Object3D | null = null
     let disposed = false
-    const loader = new GLTFLoader()
+    // A GLB may name pictures and buffers by address, and the loader fetches them: a model would make
+    // everybody who looks at it call a server of its author's choice. Ours carry everything inside.
+    const manager = new LoadingManager()
+    manager.setURLModifier((address) => (address === url || /^(blob|data):/.test(address) ? address : "data:,"))
+    const loader = new GLTFLoader(manager)
     loader.setMeshoptDecoder(MeshoptDecoder)
     // three.js points DRACOLoader at the decoder it ships, and Vite bundles those files as
     // assets of this chunk; they are fetched only when a model uses Draco.
