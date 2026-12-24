@@ -4,6 +4,12 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.26]
+
+**In short:** an item for a CAD file no longer keeps a name like "SolidCraft design" by accident: the form asks before it saves a name nobody changed.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. The database does not change. The CAD add-ons work as before; the question comes with each of them.
+
 ### Added
 - **A question about a name nobody changed** ([#14](https://github.com/pawelcel/EasyPDM/issues/14)). When a new item for a CAD file is saved under the name proposed for it (the file's name or the CAD program's default, such as "SolidCraft design"), the form asks whether to keep it: once the file is attached, the name can no longer be changed. "Change the name" goes back to the field with the name selected.
 
