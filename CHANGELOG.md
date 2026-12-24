@@ -4,6 +4,9 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **A question about a name nobody changed** ([#14](https://github.com/pawelcel/EasyPDM/issues/14)). When a new item for a CAD file is saved under the name proposed for it (the file's name or the CAD program's default, such as "SolidCraft design"), the form asks whether to keep it: once the file is attached, the name can no longer be changed. "Change the name" goes back to the field with the name selected.
+
 ## [26.12.25]
 
 **In short:** closes a hole that let any user with an account stop the server for everybody with a file made for it, and copes with a full disk. Updating is recommended to everyone.

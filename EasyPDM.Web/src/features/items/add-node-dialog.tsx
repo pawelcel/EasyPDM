@@ -11,6 +11,7 @@ import {
   type Project,
 } from "@/api/types"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   Dialog,
   DialogContent,
@@ -272,6 +273,7 @@ function AddNodeDialog({
   // Folder / Część
   const [name, setName] = useState(initialName ?? "")
   const hintFileName = cadFileName ?? initialName
+  const [confirmingName, setConfirmingName] = useState(false)
 
   // Podpowiedzi nazw Części/Złożeń w języku projektu. Wybór podpowiedzi (nazwa dokładnie równa
   // jednej z nich) dołącza do nowego elementu jej tłumaczenia — properties.nameTexts.
@@ -396,7 +398,7 @@ function AddNodeDialog({
     }
   }
 
-  async function handleCreateContainer(itemType: "folder" | "part" | "assembly") {
+  async function handleCreateContainer(itemType: "folder" | "part" | "assembly", nameConfirmed = false) {
     // Brak projektu jest tu poprawnym, świadomym wyborem, gdy skipProject (checkbox "Dodaj
     // do projektu" odznaczony) -- błąd walidacji ma sens tylko, gdy projekt jest faktycznie
     // wymagany, a po prostu nie został jeszcze wybrany.
@@ -429,6 +431,14 @@ function AddNodeDialog({
     const trimmed = name.trim()
     if (!trimmed) {
       setError(t("addNode.nameRequired"))
+      return
+    }
+
+    // The name proposed for a CAD file (often the program's own default) was confirmed unread, and
+    // once the file is attached the item cannot be renamed.
+    if (ticket && !nameConfirmed && trimmed === initialName?.trim()) {
+      setError("")
+      setConfirmingName(true)
       return
     }
 
@@ -1095,6 +1105,27 @@ function AddNodeDialog({
             {submitting ? t("common.saving") : t("common.add")}
           </Button>
         </DialogFooter>
+
+        <ConfirmDialog
+          open={confirmingName}
+          title={t("addNode.keepNameTitle")}
+          description={t("addNode.keepNameDescription", { name: name.trim() })}
+          confirmLabel={t("addNode.keepNameConfirm")}
+          cancelLabel={t("addNode.keepNameChange")}
+          onCancel={() => {
+            setConfirmingName(false)
+            // After the question has closed and given the focus back.
+            window.setTimeout(() => {
+              const input = document.getElementById("node-name") as HTMLInputElement | null
+              input?.focus()
+              input?.select()
+            }, 50)
+          }}
+          onConfirm={() => {
+            setConfirmingName(false)
+            if (mode === "part" || mode === "assembly") void handleCreateContainer(mode, true)
+          }}
+        />
       </DialogContent>
     </Dialog>
   )
