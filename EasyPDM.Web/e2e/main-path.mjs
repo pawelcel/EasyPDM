@@ -17,7 +17,10 @@ const page = await context.newPage()
 page.setDefaultTimeout(10_000)
 
 const errors = []
-page.on("pageerror", (e) => errors.push(`page: ${e.message}`))
+// WebKit reports a request that leaving the page cut short (the app asks for the progress of
+// uploads all the time) as one refused by access control. The app only calls its own server, where
+// that cannot happen.
+page.on("pageerror", (e) => /due to access control checks/.test(e.message) || errors.push(`page: ${e.message}`))
 page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.request().method()} ${r.url()}`))
 
 const dialog = () => page.getByRole("dialog")
