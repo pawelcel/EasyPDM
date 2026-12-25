@@ -4,6 +4,9 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **French.** The interface is available in French; everyone picks the language for themselves next to the bell or under Settings → Language. Translated by [@jpenalver64](https://github.com/jpenalver64) (#16). Labels on drawings and in CSV exports are built in for Polish, English and German as before, and French ones can be entered under Settings.
+
 ## [26.12.27]
 
 **In short:** closes a hole that let anybody who could reach the server stop it without an account, makes guessing passwords harder, and makes up for backups missed while the server was off. Every user can now change their own password, and has to give the current one. Updating is recommended to everyone.

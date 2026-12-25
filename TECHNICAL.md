@@ -18,7 +18,7 @@ used by `Api`.
 
 The frontend is a separate **React 19 + Vite + TypeScript** application (`EasyPDM.Web/`)
 built straight into `EasyPDM.Api/wwwroot/`. The interface is fully translated
-(Polish/English/German) and has a light/dark theme. Tested live on: CachyOS, .NET 10,
+(Polish/English/German/French) and has a light/dark theme. Tested live on: CachyOS, .NET 10,
 PostgreSQL 18.
 
 ## What's here
@@ -60,7 +60,7 @@ PostgreSQL 18.
   package) writes program logs to `logs/` (daily rotation, 30-day retention), visible
   under Settings → Logs.
 - **`EasyPDM.Web/`** — frontend: React 19 + Vite + TypeScript + Tailwind v4 + shadcn/ui
-  (components based on Base UI, "base-nova" style), i18n (pl/en/de), light/dark theme.
+  (components based on Base UI, "base-nova" style), i18n (pl/en/de/fr), light/dark theme.
 - **`EasyPDM.Api.Tests/`** — integration tests (xUnit + `WebApplicationFactory`), run the
   WHOLE application against a real PostgreSQL (a separate `pdm_test` schema in the same
   database, reset before every test class). Locally: `dotnet test EasyPDM.Api.Tests`

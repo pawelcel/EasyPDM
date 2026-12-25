@@ -5,7 +5,7 @@ name: Build & Test
 # dotąd tylko ręcznym uruchomieniem tych samych komend przy okazji jakiejś innej zmiany.
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci/**']
   pull_request:
 
 jobs:
@@ -85,9 +85,14 @@ jobs:
         working-directory: EasyPDM.Web
         run: npm run build
 
-  # The main path clicked through in Chromium, with the committed frontend and a fresh database.
+  # The main path clicked through in the engines of Chrome, Firefox and Safari, with the committed
+  # frontend and a fresh database.
   browser:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     services:
       postgres:
         image: postgres:18
@@ -117,7 +122,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/browser" && cd "$RUNNER_TEMP/browser"
           npm install --no-audit --no-fund playwright@1.58.2
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Start the server
         env:
@@ -137,8 +142,69 @@ jobs:
       - name: Click through the main path
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser/node_modules/playwright
+          BROWSER: ${{ matrix.browser }}
         run: node EasyPDM.Web/e2e/main-path.mjs http://127.0.0.1:5000
 
       - name: Show the server's log
         if: failure()
         run: tail -n 100 "$RUNNER_TEMP/server.log"
+
+  # docker-compose.yml as people run it, with images built from this commit: the main path, then a
+  # backup, new containers on the same data, and the backup restored.
+  docker:
+    runs-on: ubuntu-24.04
+    env:
+      URL: http://127.0.0.1:5000
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install the browser
+        run: |
+          mkdir "$RUNNER_TEMP/browser" && cd "$RUNNER_TEMP/browser"
+          npm install --no-audit --no-fund playwright@1.58.2
+          npx playwright install --with-deps chromium
+
+      - name: Start the containers
+        run: |
+          printf 'PDM_DB_PASSWORD=%s\nPDM_TIMEZONE=Asia/Tokyo\n' "$(openssl rand -hex 16)" > .env
+          docker compose up -d --build
+          curl -sSf --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null "$URL/"
+          test "$(docker compose exec -T api date +%z)" = +0900
+
+      - name: Click through the main path
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser/node_modules/playwright
+        run: node EasyPDM.Web/e2e/main-path.mjs "$URL"
+
+      - name: Back up, replace the containers, restore
+        run: |
+          login() {
+            curl -sSf -c "$RUNNER_TEMP/cookies" -o /dev/null -H 'Content-Type: application/json' \
+              -d '{"username":"admin","password":"admin"}' "$URL/api/auth/login"
+          }
+          get() { curl -sSf -b "$RUNNER_TEMP/cookies" "$URL$1"; }
+          login
+          get /api/projects | jq -S 'map(.name) | sort' > before.json
+          jq -e 'length > 0' before.json
+          get /api/settings/backup > backup.zip
+          unzip -l backup.zip | grep database.dump
+
+          docker compose down
+          docker compose up -d
+          curl -sSf --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null "$URL/"
+          login
+          get /api/projects | jq -S 'map(.name) | sort' | diff before.json -
+
+          curl -sSf -b "$RUNNER_TEMP/cookies" -H 'Content-Type: application/json' -d '{"name":"After the backup"}' -o /dev/null "$URL/api/projects"
+          curl -sSf -b "$RUNNER_TEMP/cookies" -F file=@backup.zip "$URL/api/settings/restore" | tee restored.json
+          jq -e '.success and .filesMissing == 0' restored.json
+          login
+          get /api/projects | jq -S 'map(.name) | sort' | diff before.json -
+
+      - name: Show the containers' log
+        if: failure()
+        run: docker compose logs --tail 100

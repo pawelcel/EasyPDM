@@ -1,15 +1,16 @@
 // The main path through the app in a real browser, with the committed frontend and a real server:
 //   node e2e/main-path.mjs [http://127.0.0.1:5000]
+// BROWSER picks the engine: chromium (default), firefox or webkit, which is Safari's.
 // Needs the package "playwright" and a server with the default administrator. It leaves a project
 // behind, so use a database made for it. On a failure it saves failure.png and exits with 1.
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 
-const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? "playwright")
+const browsers = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? "playwright")
 const url = process.argv[2] ?? "http://127.0.0.1:5000"
 const project = `Press ${Date.now()}`
 
-const browser = await chromium.launch()
+const browser = await browsers[process.env.BROWSER ?? "chromium"].launch()
 const context = await browser.newContext({ viewport: { width: 1360, height: 850 }, acceptDownloads: true })
 await context.addInitScript(() => localStorage.setItem("pdm_language", "en"))
 const page = await context.newPage()
