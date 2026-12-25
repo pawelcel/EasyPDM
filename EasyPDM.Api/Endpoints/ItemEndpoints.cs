@@ -176,7 +176,7 @@ static class ItemEndpoints
             }
 
             var itemId = Guid.NewGuid();
-            var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
+            var extension = FilenameSanitizing.StoredExtension(file.FileName);
             var projectStorageDir = Path.Combine(storage.Path, projectId.ToString());
             var storedPath = Path.Combine(projectStorageDir, $"{itemId}{extension}");
 

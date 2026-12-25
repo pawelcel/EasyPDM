@@ -43,6 +43,35 @@ public class StoragePathsRelocateTests
         Assert.Equal(target, result);
     }
 
+    // Unpacking on Windows changed the ending; a file that is there under its own name comes first.
+    [Theory]
+    [InlineData("/data/storage")]
+    [InlineData(null)]
+    public void A_file_unpacked_under_another_name_is_found(string? oldRoot)
+    {
+        var unpacked = Path.Combine("/nowy", "attachments", "i1", "x.a_b");
+        Assert.Equal(unpacked, StoragePaths.Relocate("/data/storage/attachments/i1/x.a:b", oldRoot, "/nowy", Existing(unpacked)));
+        var own = Path.Combine("/nowy", "attachments", "i1", "x.a:b");
+        Assert.Equal(own, StoragePaths.Relocate("/data/storage/attachments/i1/x.a:b", oldRoot, "/nowy", Existing(own, unpacked)));
+    }
+
+    [Theory]
+    [InlineData("rysunek.PDF", ".PDF")]
+    [InlineData("notatki.a:b", ".a_b")]
+    [InlineData("pytanie.co?", ".co_")]
+    [InlineData("kropka.txt.", "")]
+    [InlineData("folder\\plik.txt ", ".txt")]
+    [InlineData("bez", "")]
+    public void The_stored_ending_is_one_every_system_takes(string name, string ending) =>
+        Assert.Equal(ending, FilenameSanitizing.StoredExtension(name));
+
+    [Fact]
+    public void A_long_ending_is_cut_between_characters()
+    {
+        var ending = FilenameSanitizing.StoredExtension("a." + new string('x', 38) + "😀" + new string('x', 300));
+        Assert.Equal("." + new string('x', 38), ending);
+    }
+
     [Fact]
     public void Nieznaleziony_plik_zostaje_bez_zmian()
     {

@@ -30,4 +30,21 @@ static class FilenameSanitizing
         var leaf = new string(raw[(cut + 1)..].Where(c => !char.IsControl(c)).ToArray()).Trim();
         return leaf is "" or "." or ".." ? "file" : leaf;
     }
+
+    // The ending of a file's own name for the name it gets in the storage. Only what every system
+    // takes: a "?" from a Mac cannot be saved on Windows, a ":" there hides the content in a stream
+    // beside an empty file, and a backup made on Linux has to be restorable on Windows. The name
+    // the person sees is kept in the database as it was.
+    public static string StoredExtension(string? name)
+    {
+        var extension = BadChars.Replace(Path.GetExtension(Leaf(name)), "_").TrimEnd('.', ' ');
+        // Not in the middle of a character that takes two places.
+        var end = Math.Min(extension.Length, 40);
+        if (end < extension.Length && char.IsHighSurrogate(extension[end - 1]))
+            end--;
+        return extension[..end].TrimEnd('.', ' ');
+    }
+
+    // What unpacking a ZIP on Windows makes of a name the system does not take.
+    public static string AsUnpackedOnWindows(string segment) => BadChars.Replace(segment, "_");
 }

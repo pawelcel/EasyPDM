@@ -1,0 +1,45 @@
+name: Install EasyPDM on Windows
+description: A new server, with the database and the storage where the installer puts them; start.sh starts it
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: "10.0.x"
+
+    # As in test-windows.yml, for the same reasons.
+    - name: Install PostgreSQL 18
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        Get-Service -Name 'postgresql*' -ErrorAction SilentlyContinue | Stop-Service -Force
+        $installer = Join-Path $env:TEMP "postgresql-18-installer.exe"
+        Invoke-WebRequest -Uri "https://get.enterprisedb.com/postgresql/postgresql-18.4-1-windows-x64.exe" -OutFile $installer -MaximumRetryCount 5 -RetryIntervalSec 10
+        $proc = Start-Process -FilePath $installer -ArgumentList @(
+          "--mode", "unattended", "--unattendedmodeui", "none",
+          "--superpassword", "postgres", "--serverport", "5432",
+          "--disable-components", "stackbuilder,pgAdmin"
+        ) -Wait -PassThru
+        if ($proc.ExitCode -ne 0) { throw "The PostgreSQL installer ended with $($proc.ExitCode)." }
+        "C:\Program Files\PostgreSQL\18\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+    # The role and the database are the installer's (EasyPDM.iss), not those of the Docker images.
+    - name: Make the database and the server
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        $env:PGCLIENTENCODING = "UTF8"
+        $env:PGPASSWORD = "postgres"
+        psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE easypdm LOGIN PASSWORD 'haslo';" -c "CREATE DATABASE easypdm OWNER easypdm ENCODING 'UTF8' TEMPLATE template0;" postgres
+        if ($LASTEXITCODE -ne 0) { throw "The database could not be created." }
+        $env:PGPASSWORD = "haslo"
+        psql -h localhost -U easypdm -v ON_ERROR_STOP=1 -q -f db/schema.sql easypdm
+        if ($LASTEXITCODE -ne 0) { throw "The tables could not be created." }
+        dotnet publish EasyPDM.Api -c Release -o "$env:RUNNER_TEMP\easypdm"
+        if ($LASTEXITCODE -ne 0) { throw "The server could not be built." }
+        @(
+          "ConnectionString=Host=localhost;Port=5432;Database=easypdm;Username=easypdm;Password=haslo"
+          "StorageRoot=C:\ProgramData\EasyPDM\storage"
+          "ASPNETCORE_URLS=http://127.0.0.1:5000"
+        ) | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        New-Item -ItemType Directory -Force "C:\ProgramData\EasyPDM\storage" | Out-Null

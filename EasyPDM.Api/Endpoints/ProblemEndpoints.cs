@@ -181,7 +181,7 @@ static class ProblemEndpoints
                 {
                     var fileName = FilenameSanitizing.Leaf(file.FileName);
                     var attachmentId = Guid.NewGuid();
-                    var path = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(fileName)}");
+                    var path = Path.Combine(dir, $"{attachmentId}{FilenameSanitizing.StoredExtension(fileName)}");
                     using var incoming = await IncomingFile.ReceiveAsync(storage, file);
                     await incoming.MoveToAsync(path);
                     stored.Add(path);

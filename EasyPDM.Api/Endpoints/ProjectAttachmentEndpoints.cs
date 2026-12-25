@@ -87,7 +87,7 @@ static class ProjectAttachmentEndpoints
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             var attachmentId = Guid.NewGuid();
             var dir = Path.Combine(storage.Path, "project-attachments", projectId.ToString());
-            var storedPath = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(FilenameSanitizing.Leaf(file.FileName))}");
+            var storedPath = Path.Combine(dir, $"{attachmentId}{FilenameSanitizing.StoredExtension(file.FileName)}");
 
             using var incoming = await IncomingFile.ReceiveAsync(storage, file);
             if (role is null && await SameFileAsync(conn, projectId, FilenameSanitizing.Leaf(file.FileName), file.Length, incoming, storage) is { } same)

@@ -137,7 +137,7 @@ static class AttachmentEndpoints
 
             var attachmentId = Guid.NewGuid();
             var storedFileName = FilenameSanitizing.Leaf(file.FileName);
-            var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
+            var extension = FilenameSanitizing.StoredExtension(file.FileName);
             var attachmentDir = Path.Combine(storage.Path, "attachments", itemId.ToString());
             var storedPath = Path.Combine(attachmentDir, $"{attachmentId}{extension}");
 

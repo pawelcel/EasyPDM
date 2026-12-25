@@ -615,7 +615,7 @@ static class ClientEndpoints
 
             var nodeId = Guid.NewGuid();
             var clientDir = Path.Combine(storage.Path, "clients", id.ToString());
-            var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
+            var extension = FilenameSanitizing.StoredExtension(file.FileName);
             var storedPath = Path.Combine(clientDir, $"{nodeId}{extension}");
 
             using var incoming = await IncomingFile.ReceiveAsync(storage, file);
@@ -871,7 +871,7 @@ static class ClientEndpoints
 
             var nodeId = Guid.NewGuid();
             var clientDir = Path.Combine(storage.Path, "clients", id.ToString());
-            var extension = Path.GetExtension(FilenameSanitizing.Leaf(file.FileName));
+            var extension = FilenameSanitizing.StoredExtension(file.FileName);
             var storedPath = Path.Combine(clientDir, $"{nodeId}{extension}");
 
             using var incoming = await IncomingFile.ReceiveAsync(storage, file);

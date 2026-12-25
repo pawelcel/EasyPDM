@@ -233,7 +233,7 @@ static class ClientVerificationEndpoints
 
                     var attachmentId = Guid.NewGuid();
                     var dir = Path.Combine(storage.Path, "client-verifications", verificationId.ToString());
-                    var storedPath = Path.Combine(dir, $"{attachmentId}{Path.GetExtension(FilenameSanitizing.Leaf(file.FileName))}");
+                    var storedPath = Path.Combine(dir, $"{attachmentId}{FilenameSanitizing.StoredExtension(file.FileName)}");
 
                     using var incoming = await IncomingFile.ReceiveAsync(storage, file);
                     await incoming.MoveToAsync(storedPath);

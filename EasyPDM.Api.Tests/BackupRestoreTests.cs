@@ -388,8 +388,8 @@ public partial class BackupRestoreTests
         try
         {
             byte[] zip;
-            Guid part, attachment, binned, project, projectFile;
-            byte[] bytes = RandomNumberGenerator.GetBytes(4000), sheet = RandomNumberGenerator.GetBytes(700);
+            Guid part, attachment, binned, project, projectFile, odd;
+            byte[] bytes = RandomNumberGenerator.GetBytes(4000), sheet = RandomNumberGenerator.GetBytes(700), notes = RandomNumberGenerator.GetBytes(300);
             await using (var old = Factory(connection))
             {
                 using var admin = old.CreateClient();
@@ -402,6 +402,10 @@ public partial class BackupRestoreTests
                 var added = await admin.PostAsync($"/api/projects/{project}/attachments", form);
                 added.EnsureSuccessStatusCode();
                 projectFile = (await added.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+                using var named = new MultipartFormDataContent { { new ByteArrayContent(notes), "file", "notes.a:b" } };
+                var taken = await admin.PostAsync($"/api/items/{part}/attachments", named);
+                taken.EnsureSuccessStatusCode();
+                odd = (await taken.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
 
                 await using (var conn = new NpgsqlConnection(connection))
                 {
@@ -415,6 +419,10 @@ public partial class BackupRestoreTests
                         foreign.Parameters.AddWithValue("from", Path.GetFullPath(old.StorageRoot).Length + 1);
                         await foreign.ExecuteNonQueryAsync();
                     }
+                    // Stored on Linux before 26.12.28, under an ending that Windows does not take.
+                    await using var early = new NpgsqlCommand("UPDATE item_attachments SET file_path = replace(file_path, '.a_b', '.a:b') WHERE id = @id;", conn);
+                    early.Parameters.AddWithValue("id", odd);
+                    Assert.Equal(1, await early.ExecuteNonQueryAsync());
                 }
                 var made = new MemoryStream();
                 await made.WriteAsync(await admin.GetByteArrayAsync("/api/settings/backup"));
@@ -424,6 +432,15 @@ public partial class BackupRestoreTests
                     archive.GetEntry("storage-root.txt")!.Delete();
                     await using var writer = new StreamWriter(archive.CreateEntry("storage-root.txt").Open());
                     await writer.WriteAsync(root);
+                    await writer.FlushAsync();
+                }
+                using (var archive = new ZipArchive(made, ZipArchiveMode.Update, leaveOpen: true))
+                {
+                    var stored = Assert.Single(archive.Entries, e => e.FullName.EndsWith(".a_b"));
+                    var name = stored.FullName;
+                    stored.Delete();
+                    await using var early = archive.CreateEntry(name.Replace(".a_b", ".a:b")).Open();
+                    await early.WriteAsync(notes);
                 }
                 zip = made.ToArray();
             }
@@ -434,12 +451,13 @@ public partial class BackupRestoreTests
             await admin2.LoginAsync("admin", "admin");
             var result = await RestoreAsync(admin2, zip);
             Assert.Equal(0, result.GetProperty("filesMissing").GetInt32());
-            Assert.Equal(3, result.GetProperty("pathsRewritten").GetInt32());
+            Assert.Equal(4, result.GetProperty("pathsRewritten").GetInt32());
 
             using var again = moved.CreateClient();
             await again.LoginAsync("admin", "admin");
             Assert.Equal(bytes, await again.GetByteArrayAsync($"/api/attachments/{attachment}/file"));
             Assert.Equal(sheet, await again.GetByteArrayAsync($"/api/project-attachments/{projectFile}/download"));
+            Assert.Equal(notes, await again.GetByteArrayAsync($"/api/attachments/{odd}/file"));
             var entry = await again.RecycleBinEntryAsync(binned);
             (await again.PostAsync($"/api/recycle-bin/{entry}/restore", null)).EnsureSuccessStatusCode();
             // It works on: a new file goes to this server's storage, and a new backup is whole.

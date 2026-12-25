@@ -39,17 +39,26 @@ public static class StoragePaths
             if (storedPath.Length > root.Length
                 && storedPath.StartsWith(root, StringComparison.Ordinal)
                 && storedPath[root.Length] is '/' or '\\')
-                return Path.Combine([newRoot, .. Segments(storedPath[root.Length..])]);
+                return Here(Segments(storedPath[root.Length..]));
         }
 
         var segments = Segments(storedPath);
         for (var take = segments.Length - 1; take >= 1; take--)
         {
-            var candidate = Path.Combine([newRoot, .. segments[^take..]]);
+            var candidate = Here(segments[^take..]);
             if (fileExists(candidate))
                 return candidate;
         }
         return null;
+
+        // Before 26.12.28 a file could be stored under an ending that Windows does not take; there it
+        // was unpacked from the backup under another name.
+        string Here(string[] names)
+        {
+            var path = Path.Combine([newRoot, .. names]);
+            var unpacked = Path.Combine([newRoot, .. names.Select(FilenameSanitizing.AsUnpackedOnWindows)]);
+            return !fileExists(path) && fileExists(unpacked) ? unpacked : path;
+        }
     }
 
     // Przepisuje ścieżki we wszystkich tabelach z FileTables. Zwraca liczbę zmienionych wierszy

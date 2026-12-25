@@ -1,0 +1,92 @@
+name: Move a server between systems
+
+# A firm that changes its server takes a backup from one system and restores it on another: another
+# separator in the paths kept in the database, other names a file may have, another build of
+# PostgreSQL. So real data goes from Windows to Docker and, with what was added there, back.
+on:
+  push:
+    branches: [main, "ci/**"]
+    paths-ignore: ["**.md", "site/**", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  from-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/windows-server
+      - name: Work in it and back it up
+        shell: bash
+        run: |
+          source .github/actions/windows-server/start.sh
+          python .github/scripts/move-server.py fill http://127.0.0.1:5000 Windows
+          python .github/scripts/move-server.py list http://127.0.0.1:5000 windows.json
+          python .github/scripts/move-server.py backup http://127.0.0.1:5000 windows.zip
+      - uses: actions/upload-artifact@v5
+        with:
+          name: windows
+          path: windows.*
+          retention-days: 3
+      - name: Show the server's log
+        if: failure()
+        shell: bash
+        run: tail -n 100 "$RUNNER_TEMP/server.log"
+
+  through-docker:
+    needs: from-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v6
+        with:
+          name: windows
+      - name: Start the containers
+        run: |
+          printf 'PDM_DB_PASSWORD=%s\n' "$(openssl rand -hex 16)" > .env
+          docker compose up -d --build
+          curl -sSf --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:5000/
+      - name: Restore the backup from Windows
+        run: |
+          python3 .github/scripts/move-server.py restore http://127.0.0.1:5000 windows.zip
+          python3 .github/scripts/move-server.py list http://127.0.0.1:5000 restored.json
+          python3 .github/scripts/move-server.py compare windows.json restored.json
+      - name: Add to it and back it up
+        run: |
+          python3 .github/scripts/move-server.py fill http://127.0.0.1:5000 Docker
+          python3 .github/scripts/move-server.py list http://127.0.0.1:5000 docker.json
+          python3 .github/scripts/move-server.py backup http://127.0.0.1:5000 docker.zip
+      - uses: actions/upload-artifact@v5
+        with:
+          name: docker
+          path: docker.*
+          retention-days: 3
+      - name: Show the containers' log
+        if: failure()
+        run: docker compose logs --tail 100
+
+  back-to-windows:
+    needs: through-docker
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v6
+        with:
+          name: docker
+      - uses: ./.github/actions/windows-server
+      - name: Restore the backup from Docker
+        shell: bash
+        run: |
+          source .github/actions/windows-server/start.sh
+          python .github/scripts/move-server.py restore http://127.0.0.1:5000 docker.zip
+          python .github/scripts/move-server.py list http://127.0.0.1:5000 restored.json
+          python .github/scripts/move-server.py compare docker.json restored.json
+      - name: Show the server's log
+        if: failure()
+        shell: bash
+        run: tail -n 100 "$RUNNER_TEMP/server.log"
