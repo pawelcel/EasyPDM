@@ -439,10 +439,10 @@ function EntryRow({
   milestone: string
   onRun: (action: () => Promise<unknown>) => Promise<void>
 }) {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
   const [commenting, setCommenting] = useState(false)
   const [comment, setComment] = useState("")
-  const when = new Date(entry.createdAt).toLocaleString()
+  const when = new Date(entry.createdAt).toLocaleString(language)
 
   return (
     <li

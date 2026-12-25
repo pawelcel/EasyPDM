@@ -275,7 +275,7 @@ static class SettingsEndpoints
                 throw;
             }
 
-            var fileName = $"pdm-backup-{DateTime.Now:yyyy-MM-dd_HHmm}.zip";
+            var fileName = FormattableString.Invariant($"pdm-backup-{DateTime.Now:yyyy-MM-dd_HHmm}.zip");
             return Results.File(TempFiles.OpenDeleteOnClose(zipPath), "application/zip", fileName);
         });
 

@@ -25,8 +25,10 @@ static class AuthEndpoints
     private sealed class LoginAttemptState
     {
         public int Count;
-        public DateTime LockedUntil;
-        public DateTime LastFailure;
+        // Environment.TickCount64: a clock put back would otherwise keep an account locked until
+        // the time it showed before.
+        public long LockedUntil;
+        public long LastFailure;
     }
 
     // Powyżej tylu wpisów stare, już nieblokujące są wyrzucane — bez tego próby logowania na
@@ -35,19 +37,20 @@ static class AuthEndpoints
 
     private static void RecordFailedLogin(string username)
     {
-        var now = DateTime.UtcNow;
+        var now = Environment.TickCount64;
+        var lockout = (long)LockoutDuration.TotalMilliseconds;
         var state = FailedAttempts.GetOrAdd(username, _ => new LoginAttemptState());
         lock (state)
         {
             // Licznik dotyczy prób "z rzędu": po przerwie dłuższej niż czas blokady zaczyna od
             // zera. Wcześniej pomyłki sumowały się bez końca i dziesiąta literówka po miesiącach
             // blokowała konto tak samo jak dziesięć prób w minutę.
-            if (now - state.LastFailure > LockoutDuration)
+            if (now - state.LastFailure > lockout)
                 state.Count = 0;
             state.Count++;
             state.LastFailure = now;
             if (state.Count >= MaxFailedAttempts)
-                state.LockedUntil = now.Add(LockoutDuration);
+                state.LockedUntil = now + lockout;
         }
 
         if (FailedAttempts.Count > MaxTrackedUsernames)
@@ -55,7 +58,7 @@ static class AuthEndpoints
             foreach (var (name, entry) in FailedAttempts)
             {
                 bool stale;
-                lock (entry) { stale = entry.LockedUntil < now && now - entry.LastFailure > LockoutDuration; }
+                lock (entry) { stale = entry.LockedUntil < now && now - entry.LastFailure > lockout; }
                 if (stale)
                     FailedAttempts.TryRemove(name, out _);
             }
@@ -91,9 +94,9 @@ static class AuthEndpoints
 
         if (FailedAttempts.TryGetValue(username, out var attemptState))
         {
-            DateTime lockedUntil;
+            long lockedUntil;
             lock (attemptState) { lockedUntil = attemptState.LockedUntil; }
-            if (lockedUntil > DateTime.UtcNow)
+            if (lockedUntil > Environment.TickCount64)
                 return (null, Results.Text(
                     "Too many failed login attempts. Try again in a few minutes.",
                     statusCode: StatusCodes.Status429TooManyRequests));

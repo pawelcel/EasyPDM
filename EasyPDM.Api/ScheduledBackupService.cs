@@ -11,10 +11,9 @@ class ScheduledBackupService(
 {
     // Backup nie próbuje się TYLKO w dokładnie zaplanowanej minucie — jeśli ta jedna próba
     // zawiedzie (np. chwilowy brak miejsca na dysku), bez retry kopia zostałaby całkowicie
-    // pominięta na resztę dnia (kolejna szansa dopiero jutro, bez żadnego powiadomienia poza
-    // logiem błędu). Ponawiamy więc co RetryInterval, aż do sukcesu albo końca dnia.
+    // pominięta. Ponawiamy więc co RetryInterval, aż do sukcesu.
     private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(15);
-    private DateTime? _lastFailedAttemptAt;
+    private long? _lastFailedAttemptAt;   // Environment.TickCount64: a clock put back does not put off the next attempt
 
     // Uruchamiane ręcznie z Program.cs (nie przez DI/IHostedService — "app" jest tam budowane
     // przed rejestracją jakichkolwiek usług), z tokenem powiązanym z zamykaniem aplikacji
@@ -62,34 +61,16 @@ class ScheduledBackupService(
         // sprowadza obie strony porównania do tej samej, lokalnej doby.
         var lastRunLocal = schedule.LastRunAt?.ToLocalTime();
 
-        // Niezależnie od częstotliwości: nie uruchamiaj drugi raz tego samego dnia (jedno
-        // uruchomienie dziennie to i tak najczęstszy dopuszczalny wybór — "codziennie").
-        if (lastRunLocal is not null && lastRunLocal.Value.Date == now.Date)
+        if (!IsDue(schedule, lastRunLocal, now))
             return;
-
-        // Od zaplanowanej minuty AŻ DO KOŃCA DNIA (nie tylko dokładnie w niej) — dzięki temu
-        // jednorazowy błąd w catch niżej nie pomija całego dnia, tylko czeka na retry.
-        var scheduledTimeToday = now.Date.AddHours(schedule.Hour).AddMinutes(schedule.Minute);
-        if (now < scheduledTimeToday)
-            return;
-        if (_lastFailedAttemptAt is not null && now - _lastFailedAttemptAt.Value < RetryInterval)
-            return;
-
-        var dueToday = schedule.Frequency switch
-        {
-            "daily" => true,
-            "weekly" => (int)now.DayOfWeek == schedule.DayOfWeek,
-            "monthly" => now.Day == Math.Min(schedule.DayOfMonth ?? 1, DateTime.DaysInMonth(now.Year, now.Month)),
-            _ => false
-        };
-        if (!dueToday)
+        if (_lastFailedAttemptAt is { } failedAt && Environment.TickCount64 - failedAt < RetryInterval.TotalMilliseconds)
             return;
 
         logger.LogInformation("Automatyczna kopia zapasowa: uruchamiam ({Frequency}).", schedule.Frequency);
         try
         {
             Directory.CreateDirectory(backupRoot);
-            var fileName = $"pdm-auto-backup-{now:yyyy-MM-dd_HHmm}.zip";
+            var fileName = FormattableString.Invariant($"pdm-auto-backup-{now:yyyy-MM-dd_HHmm}.zip");
             // Najpierw pod nazwą roboczą, potem przemianowanie: przerwana kopia nie zostaje pod
             // nazwą pasującą do pdm-auto-backup-*.zip, więc nie udaje gotowej i nie wypycha przy
             // przycinaniu starszej, prawdziwej kopii.
@@ -108,7 +89,7 @@ class ScheduledBackupService(
                 throw;
             }
 
-            PruneOldBackups(schedule.RetentionCount);
+            PruneOldBackups(backupRoot, schedule.RetentionCount, fileName, now);
 
             const string sql = "UPDATE backup_schedule SET last_run_at = @now WHERE id = true;";
             await using var cmd = new NpgsqlCommand(sql, conn);
@@ -127,13 +108,41 @@ class ScheduledBackupService(
         }
         catch (Exception ex)
         {
-            _lastFailedAttemptAt = now;
+            _lastFailedAttemptAt = Environment.TickCount64;
             logger.LogError(ex,
-                "Automatic backup: it failed — retrying in {Minutes} min " +
-                "(unless the day changes).", RetryInterval.TotalMinutes);
+                "Automatic backup: it failed — retrying in {Minutes} min.", RetryInterval.TotalMinutes);
             await NotifyFailedAsync(ex, now);
         }
     }
+
+    // The last moment the schedule named, up to now. A day the month does not have is its last day.
+    internal static DateTime LastPlanned(BackupSchedule schedule, DateTime now)
+    {
+        var time = new TimeSpan(schedule.Hour, schedule.Minute, 0);
+        DateTime InMonth(DateTime month) => new DateTime(month.Year, month.Month,
+            Math.Min(schedule.DayOfMonth ?? 1, DateTime.DaysInMonth(month.Year, month.Month))) + time;
+        switch (schedule.Frequency)
+        {
+            case "weekly":
+                var day = now.Date.AddDays(-(((int)now.DayOfWeek - (schedule.DayOfWeek ?? 0) + 7) % 7)) + time;
+                return day <= now ? day : day.AddDays(-7);
+            case "monthly":
+                var firstOfMonth = new DateTime(now.Year, now.Month, 1);
+                return InMonth(firstOfMonth) is var planned && planned <= now ? planned : InMonth(firstOfMonth.AddMonths(-1));
+            default:
+                return now.Date + time <= now ? now.Date + time : now.Date.AddDays(-1) + time;
+        }
+    }
+
+    // Due when no backup has been made since the last planned moment. A weekly backup planned for
+    // a Sunday on which the server was off is therefore made when it is next on, and not left out
+    // until the Sunday after, when it may be off again. A time more
+    // than a day "in the future" was written while the clock was ahead and says nothing about the
+    // plan; less than that is the hour that comes twice in autumn, or a clock set right.
+    // A schedule just set counts as missed too: one backup too many does no harm, and saving the
+    // settings must not cancel one that is still owed.
+    internal static bool IsDue(BackupSchedule schedule, DateTime? lastRun, DateTime now) =>
+        lastRun is not { } last || last > now.AddDays(1) || last < LastPlanned(schedule, now);
 
     // Told once a day, with the first failure: the retries that follow are not news, and waiting
     // for the last of them would leave out a backup planned shortly before midnight.
@@ -177,18 +186,25 @@ class ScheduledBackupService(
             await Notifications.NotifyAsync(conn, logger, adminId, "backup_incomplete", new { count = gaps.Missing.Count, damaged = gaps.Damaged.Count, fileName });
     }
 
-    private void PruneOldBackups(int retentionCount)
+    // The newest `keep` stay, `justMade` always among them. Names carry the date, and one from a
+    // time when the clock was ahead sorts as the newest forever: such backups used to fill all the
+    // places, and every new backup was deleted the moment it was made. They count as the oldest.
+    internal static void PruneOldBackups(string folder, int keep, string justMade, DateTime now)
     {
-        if (!Directory.Exists(backupRoot))
+        if (!Directory.Exists(folder))
             return;
 
-        var files = Directory.GetFiles(backupRoot, "pdm-auto-backup-*.zip")
-            .OrderByDescending(f => f)
-            .Skip(retentionCount);
+        var tomorrow = FormattableString.Invariant($"pdm-auto-backup-{now.AddDays(1):yyyy-MM-dd_HHmm}.zip");
+        var old = Directory.GetFiles(folder, "pdm-auto-backup-*.zip")
+            .Select(path => (Path: path, Name: Path.GetFileName(path)))
+            .Where(f => f.Name != justMade)
+            .OrderBy(f => string.CompareOrdinal(f.Name, tomorrow) > 0)
+            .ThenByDescending(f => f.Name, StringComparer.Ordinal)
+            .Skip(keep - 1);
 
-        foreach (var file in files)
+        foreach (var (path, _) in old)
         {
-            try { File.Delete(file); } catch (IOException) { }
+            try { File.Delete(path); } catch (IOException) { }
         }
     }
 }

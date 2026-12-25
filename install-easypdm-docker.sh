@@ -141,6 +141,18 @@ if ! grep -q '^PDM_HOST_PORT=' .env; then
     GENERATED_PORT=1
 fi
 
+# The host's time zone, unless one is set: a container is on UTC otherwise, and a backup planned
+# for 02:00 would run at another hour. An unknown zone is left out (the container stays on UTC).
+if ! grep -q '^PDM_TIMEZONE=' .env; then
+    TIMEZONE="$(readlink -f /etc/localtime 2>/dev/null | sed -n 's#^.*/zoneinfo/##p')"
+    if [ -z "$TIMEZONE" ] && [ -r /etc/timezone ]; then
+        TIMEZONE="$(head -n 1 /etc/timezone)"
+    fi
+    if [ -n "$TIMEZONE" ]; then
+        echo "PDM_TIMEZONE=${TIMEZONE}" >> .env
+    fi
+fi
+
 msg step_build
 docker compose up -d --build
 

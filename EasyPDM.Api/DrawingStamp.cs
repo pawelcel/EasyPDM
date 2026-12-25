@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using Npgsql;
 using PdfSharp.Drawing;
@@ -119,9 +120,9 @@ static class DrawingStamp
             var (drawn, approved) = await TitleBlockEndpoints.SignaturesAsync(conn, itemId);
             var fields = new List<Field>();
             if (drawn is { } d)
-                fields.Add(new Field(8.5, d.Name ?? "", d.At.ToLocalTime().ToString("yyyy-MM-dd")));
+                fields.Add(new Field(8.5, d.Name ?? "", d.At.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
             if (approved is { } a)
-                fields.Add(new Field(19.5, a.Name ?? "", a.At.ToLocalTime().ToString("yyyy-MM-dd")));
+                fields.Add(new Field(19.5, a.Name ?? "", a.At.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
             if (fields.Count == 0)
                 return;
 

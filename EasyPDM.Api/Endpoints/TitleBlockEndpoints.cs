@@ -27,9 +27,11 @@ static class TitleBlockEndpoints
     public static async Task<(Signature? Drawn, Signature? Approved)> SignaturesAsync(NpgsqlConnection conn, Guid itemId)
     {
         Signature? drawn = null, approved = null;
+        // By seq, not by time: with the clock put back, a new revision began before the approval of
+        // the last one and took it onto its drawing.
         await using var cmd = new NpgsqlCommand($"""
             WITH rev_start AS (
-                SELECT COALESCE(MAX(changed_at), '-infinity'::timestamptz) AS at
+                SELECT COALESCE(MAX(seq), 0) AS seq
                 FROM item_status_history
                 WHERE item_id = @id AND to_status = 'w_pracy' AND from_status IN ('wydany', 'anulowana')
             )
@@ -37,8 +39,8 @@ static class TitleBlockEndpoints
             FROM item_status_history sh
             LEFT JOIN users u ON u.id = sh.changed_by
             WHERE sh.item_id = @id AND sh.to_status IN ('sprawdzany', 'wydany')
-              AND sh.changed_at >= (SELECT at FROM rev_start)
-            ORDER BY sh.to_status, sh.changed_at DESC;
+              AND sh.seq > (SELECT seq FROM rev_start)
+            ORDER BY sh.to_status, sh.seq DESC;
             """, conn);
         cmd.Parameters.AddWithValue("id", itemId);
         await using var r = await cmd.ExecuteReaderAsync();

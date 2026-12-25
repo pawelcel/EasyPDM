@@ -4,6 +4,17 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **The time zone in Docker.** `PDM_TIMEZONE` in `.env` (for example `Europe/Warsaw`) sets the server's time zone. Without it a container runs on UTC, so a backup planned for 02:00 ran at 03:00 or 04:00 in Poland, and a drawing released just after midnight got yesterday's date. `install-easypdm-docker.sh` writes the host's zone when none is set; with a `docker-compose.yml` of your own, take the new one too.
+
+### Fixed
+- **A weekly or monthly backup was skipped when the server was off on its day.** The next one came only a week or a month later, and a server switched off every Sunday made none at all. It is now made as soon as the server is on again. A backup that failed is tried again every 15 minutes until it succeeds, not only until midnight.
+- **After the server's clock was put back**, a new revision's title block could show the signatures of the revision before it, and an older answer of a client could count as the latest one. Both now go by the order in which things happened.
+- **Automatic backups made while the clock was ahead** took up all the places to keep, so each new backup was deleted right after it was made. The newest one is now always kept.
+- **A clock put back** could also stop the retry of a failed backup, keep an account locked after wrong passwords and hold on to old upload rules, each until the clock caught up. A NAS with a wrong clock could lose an upload in progress.
+- **Servers set to a Persian, Thai or Arabic locale** dated log files, backups and drawing stamps by their own calendar, and a Persian one deleted its logs at every start.
+- **The date of a price** entered just after midnight was yesterday's. The times in "My work" follow the language of the app.
+
 ## [26.12.26]
 
 **In short:** an item for a CAD file no longer keeps a name like "SolidCraft design" by accident: the form asks before it saves a name nobody changed.

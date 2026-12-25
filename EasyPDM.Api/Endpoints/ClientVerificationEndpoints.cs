@@ -32,7 +32,7 @@ static class ClientVerificationEndpoints
                 FROM item_client_verifications v
                 LEFT JOIN users u ON u.id = v.created_by
                 WHERE v.item_id = @itemId AND v.project_id = @projectId
-                ORDER BY v.created_at DESC;
+                ORDER BY v.seq DESC;
                 """;
             var entries = new List<Dictionary<string, object?>>();
             var byId = new Dictionary<Guid, List<object>>();
@@ -99,7 +99,7 @@ static class ClientVerificationEndpoints
                 return ItemEndpoints.ProjectAccessForbidden();
 
 
-            // DISTINCT ON (item_id) + ORDER BY created_at DESC daje dokładnie jeden, najnowszy
+            // DISTINCT ON (item_id) + ORDER BY seq DESC daje dokładnie jeden, najnowszy
             // wiersz na element — to samo co okienkowe row_number()=1, tylko krócej i taniej.
             //
             // Dane elementu (numer/nazwa/aktualna rewizja) dołączane tutaj, a nie dobierane
@@ -113,7 +113,7 @@ static class ClientVerificationEndpoints
                 FROM item_client_verifications v
                 JOIN items i ON i.id = v.item_id
                 WHERE v.project_id = @projectId
-                ORDER BY v.item_id, v.created_at DESC;
+                ORDER BY v.item_id, v.seq DESC;
                 """;
             await using var cmd = new NpgsqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("projectId", projectId);

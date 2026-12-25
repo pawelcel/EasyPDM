@@ -1,3 +1,4 @@
+import { localDate } from "@/lib/local-date"
 import type {
   Attachment,
   BackupSchedule,
@@ -139,15 +140,6 @@ function json(body: unknown): RequestInit {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   }
-}
-
-// Today's date as year-month-day in the user's own time zone, for the name of a downloaded
-// documentation ZIP: "5(Assembly).A 2026-11-25.zip" (sorts by date). Sent from the browser
-// because a server in Docker often runs on UTC and would name the wrong day around midnight.
-function localDateForFileName(): string {
-  const d = new Date()
-  const pad = (n: number) => String(n).padStart(2, "0")
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
 export const api = {
@@ -612,7 +604,7 @@ export const api = {
     `${BASE}/items/${itemId}/documentation?${[
       ...extensions.map((e) => `ext=${encodeURIComponent(e)}`),
       ...bom.map((b) => `bom=${encodeURIComponent(b)}`),
-      `date=${encodeURIComponent(localDateForFileName())}`,
+      `date=${encodeURIComponent(localDate())}`,
     ].join("&")}`,
 
   getProjectDocumentationExtensions: (projectId: string) =>
@@ -621,7 +613,7 @@ export const api = {
   projectDocumentationUrl: (projectId: string, extensions: string[]) =>
     `${BASE}/projects/${projectId}/documentation?${[
       ...extensions.map((e) => `ext=${encodeURIComponent(e)}`),
-      `date=${encodeURIComponent(localDateForFileName())}`,
+      `date=${encodeURIComponent(localDate())}`,
     ].join("&")}`,
 
   getMaterials: () => fetch(`${BASE}/materials`).then((r) => handleResponse<Material[]>(r)),

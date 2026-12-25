@@ -113,10 +113,21 @@ static class StoredFiles
             }
 
         var incoming = Path.Combine(storage.Path, IncomingFile.Folder);
-        if (Directory.Exists(incoming))
-            foreach (var file in Directory.EnumerateFiles(incoming).ToList())
-                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) >= unfinishedFor)
-                    TempFiles.TryDelete(file);
+        if (!Directory.Exists(incoming) || !Directory.EnumerateFiles(incoming).Any())
+            return;
+        // A network disk dates files by its own clock, which may be wrong by years: an upload in
+        // progress would look abandoned. So "now" is what that disk gives a file made this moment.
+        var probe = Path.Combine(incoming, Guid.NewGuid().ToString("N"));
+        DateTime now;
+        try
+        {
+            File.WriteAllBytes(probe, [0]);
+            now = File.GetLastWriteTimeUtc(probe);
+        }
+        finally { TempFiles.TryDelete(probe); }
+        foreach (var file in Directory.EnumerateFiles(incoming).ToList())
+            if (now - File.GetLastWriteTimeUtc(file) >= unfinishedFor)
+                TempFiles.TryDelete(file);
     }
 
     // The storage's own files, which are nobody's data: not counted, backed up or cleared.

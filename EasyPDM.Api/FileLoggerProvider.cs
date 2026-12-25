@@ -26,9 +26,13 @@ class FileLoggerProvider : ILoggerProvider
     public ILogger CreateLogger(string categoryName) =>
         loggers.GetOrAdd(categoryName, name => new FileLogger(name, this));
 
+    // Always the Gregorian calendar: under a Persian or Thai system locale the year would be 1405
+    // or 2569, and the clearing below would delete every log at each start, or none ever.
+    internal static string FileName(DateTime day) => FormattableString.Invariant($"easypdm-{day:yyyy-MM-dd}.log");
+
     internal void Write(string line)
     {
-        var path = Path.Combine(logDirectory, $"easypdm-{DateTime.Now:yyyy-MM-dd}.log");
+        var path = Path.Combine(logDirectory, FileName(DateTime.Now));
         lock (writeLock)
         {
             // Whatever is being logged matters more than the log. With its disk full, or the file
@@ -85,7 +89,7 @@ class FileLogger(string categoryName, FileLoggerProvider provider) : ILogger
             _ => "???"
         };
 
-        var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{levelCode}] {categoryName}: {formatter(state, exception)}";
+        var line = FormattableString.Invariant($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{levelCode}] {categoryName}: {formatter(state, exception)}");
         if (exception is not null)
             line += Environment.NewLine + exception;
 

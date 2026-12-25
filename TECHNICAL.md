@@ -1241,7 +1241,10 @@ starting: `http://localhost:5000`. If port 5000 is already taken on this machine
 `PDM_HOST_PORT=other_port` in `.env` (NOT via `docker-compose.override.yml` — Compose
 CONCATENATES list values like `ports` between files instead of replacing them, so an
 override with a different port would still try to bind both at once and fail on the one
-already taken).
+already taken). A container runs on UTC unless `PDM_TIMEZONE` in `.env` names a zone
+(`PDM_TIMEZONE=Europe/Warsaw`); the hour of the automatic backup, a milestone's deadline and
+the date stamped on a drawing follow it. The install script writes the host's zone there when
+none is set.
 
 **Update**: `git pull && docker compose up -d --build` — the new `api` image gets the
 new code, the container is recreated, and migrations apply automatically on startup, as
@@ -1474,6 +1477,10 @@ right after logging in.
    `ScheduledBackupService` in the background, saved to a separate `backups/` directory
    (independent of `storage/`, so a backup doesn't pack itself), with a configurable
    number of kept recent copies (14 by default — older ones are automatically deleted).
+   A backup missed because the server was off is made as soon as it is on again, also on
+   another day (`ScheduledBackupService.IsDue`), and a failed one is tried again every 15
+   minutes until it succeeds.
+   Backups dated in the future, made while the clock was ahead, never push out the one just made.
    Restoring runs `pg_restore` as the connection string's role with `--no-owner
    --no-privileges` (a backup from another deployment has another owner and other GRANTs),
    then applies pending migrations at once, so a backup from an older version is usable
@@ -1540,6 +1547,11 @@ right after logging in.
    BOM edits, structure moves and project or client changes do not. A property or name
    change is recorded only when the value really changes (compared as `jsonb`, so `1.50`
    equals `1.5`), so the mass and material a CAD macro sends on every save add nothing.
+   What came first is never read from the clock where it decides something: `seq` (migration
+   100) orders status changes and client answers, because a clock put back would otherwise let
+   an earlier revision's signatures or answer count as the latest. Waits and caches use
+   `Environment.TickCount64`, and dates in file names the invariant culture (a server set to
+   a Persian locale would date them 1405).
    The time of an entry is `change_time()` (migration 099): when the transaction made its first
    entry, so after it got hold of the item. `now()` is when it began, which put changes made at
    once in the wrong order. Entries of one transaction share the time, and the history graph

@@ -36,7 +36,7 @@ public sealed class UploadPolicy
     private readonly string _connectionString;
     private Snapshot? _snapshot;
 
-    private sealed record Snapshot(IReadOnlyDictionary<string, int?> Rules, DateTime LoadedAt);
+    private sealed record Snapshot(IReadOnlyDictionary<string, int?> Rules, long LoadedAt);
 
     public UploadPolicy(string connectionString) => _connectionString = connectionString;
 
@@ -46,9 +46,9 @@ public sealed class UploadPolicy
         get
         {
             var snapshot = _snapshot;
-            if (snapshot is null || DateTime.UtcNow - snapshot.LoadedAt > CacheLifetime)
+            if (snapshot is null || Environment.TickCount64 - snapshot.LoadedAt > CacheLifetime.TotalMilliseconds)
             {
-                snapshot = new Snapshot(Load(), DateTime.UtcNow);
+                snapshot = new Snapshot(Load(), Environment.TickCount64);
                 _snapshot = snapshot;
             }
             return snapshot.Rules;

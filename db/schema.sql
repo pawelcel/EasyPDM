@@ -655,8 +655,12 @@ CREATE TABLE item_status_history (
     from_status TEXT,
     to_status   TEXT NOT NULL,
     changed_by  UUID REFERENCES users(id) ON DELETE SET NULL,
-    changed_at  TIMESTAMPTZ NOT NULL DEFAULT change_time()
+    changed_at  TIMESTAMPTZ NOT NULL DEFAULT change_time(),
+    -- The order of the entries, whatever the server's clock said (migration 100).
+    seq         BIGINT
 );
+CREATE SEQUENCE item_status_history_seq OWNED BY item_status_history.seq;
+ALTER TABLE item_status_history ALTER COLUMN seq SET DEFAULT nextval('item_status_history_seq'), ALTER COLUMN seq SET NOT NULL;
 
 CREATE INDEX idx_item_status_history_item ON item_status_history (item_id);
 GRANT SELECT, INSERT ON item_status_history TO CURRENT_USER;
@@ -746,8 +750,12 @@ CREATE TABLE item_client_verifications (
     comment         TEXT,
     revision_number INTEGER,
     created_by      UUID REFERENCES users(id) ON DELETE SET NULL,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- The order of the entries, whatever the server's clock said (migration 100).
+    seq             BIGINT
 );
+CREATE SEQUENCE item_client_verifications_seq OWNED BY item_client_verifications.seq;
+ALTER TABLE item_client_verifications ALTER COLUMN seq SET DEFAULT nextval('item_client_verifications_seq'), ALTER COLUMN seq SET NOT NULL;
 
 CREATE INDEX idx_item_client_verifications_item_project
     ON item_client_verifications (item_id, project_id, created_at DESC);

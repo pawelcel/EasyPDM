@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 
+import { localDate } from "@/lib/local-date"
 import { api } from "@/api/client"
 import { canEditOwnerLocked, isLocked, readProcessRefs, type Item, type ProcessRef } from "@/api/types"
 import { useAuth } from "@/features/auth/use-auth"
@@ -369,7 +370,7 @@ function PriceRow({
       onError?.(null)
       await api.updateProperties(item.id, {
         ...fields,
-        priceDate: new Date().toISOString().slice(0, 10),
+        priceDate: localDate(),
       })
       await onChanged()
     } catch (err) {

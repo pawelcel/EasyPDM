@@ -55,6 +55,9 @@ services:
         condition: service_healthy
     environment:
       ConnectionString: Host=postgres;Port=5432;Database=pdm;Username=pdm_user;Password=${PDM_DB_PASSWORD:?Ustaw PDM_DB_PASSWORD w pliku .env (skopiuj z .env.example)}
+      # A container runs on UTC whatever its host's time zone, and the backup hour, a milestone's
+      # deadline and the date stamped on a drawing are read from the server's clock.
+      TZ: ${PDM_TIMEZONE:-Etc/UTC}
     ports:
       # Port hosta parametryzowany zmienną PDM_HOST_PORT (domyślnie 5000) — jeśli 5000 jest
       # już zajęte na tej maszynie (np. przez inny serwis), ustaw PDM_HOST_PORT w .env
