@@ -243,7 +243,7 @@ static class ProblemEndpoints
                 reporter = r.IsDBNull(1) ? null : r.GetGuid(1);
                 current = r.GetString(2);
             }
-            var info = await ItemEndpoints.GetItemTypeAndStatus(connectionString, itemId);
+            var info = await ItemEndpoints.GetItemTypeAndStatus(conn, null, itemId);
             if (info is null)
                 return Results.NotFound();
 

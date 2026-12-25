@@ -415,6 +415,7 @@ static class SettingsEndpoints
 
                 // With errors everything stays as it was, the database and the files, unless the
                 // administrator has seen them and wants what could be restored.
+                var signIns = await SignIns.RememberAsync(connectionString);
                 var (restored, clean, stderr) = await DatabaseRestore.RunAsync(connectionString, dumpPath, replaceFilesDespiteErrors);
                 storage.Forget();
                 if (!restored)
@@ -442,6 +443,7 @@ static class SettingsEndpoints
                 try
                 {
                     await MigrationRunner.ApplyPendingMigrationsAsync(connectionString, app.Logger);
+                    await signIns.RevokeOthersAsync(connectionString);
                 }
                 catch (Exception ex)
                 {

@@ -88,7 +88,8 @@ static class UserEndpoints
             return Results.Created($"/api/users/{userId}", new { id = userId });
         });
 
-        // PATCH /api/users/{id}   body: { displayName?, firstName?, lastName?, email?, role?, password? }
+        // PATCH /api/users/{id}   body: { displayName?, firstName?, lastName?, email?, role?, password?, currentPassword? }
+        // currentPassword: the administrator's own, whoever's password is being set.
         app.MapPatch("/api/users/{id:guid}", async (Guid id, HttpContext ctx, UpdateUserRequest body) =>
         {
             if (!AuthEndpoints.IsAdmin(ctx))
@@ -104,6 +105,11 @@ static class UserEndpoints
                 return Results.BadRequest(passwordError);
             if (body.DisplayName is { } d && string.IsNullOrWhiteSpace(d))
                 return Results.BadRequest("The display name cannot be empty.");
+
+            var actor = (CurrentUser)ctx.Items["CurrentUser"]!;
+            if (!string.IsNullOrEmpty(body.Password) && await AuthEndpoints.CheckOwnPasswordAsync(connectionString, actor, body.CurrentPassword,
+                    actor.Id == id ? "The current password is incorrect." : "Your own password is incorrect.") is { } refused)
+                return refused;
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
@@ -156,7 +162,6 @@ static class UserEndpoints
 
             // Pomiń, gdy admin zmienia WŁASNE hasło tędy — nie ma sensu informować kogoś o
             // czymś, co sam właśnie zrobił.
-            var actor = (CurrentUser)ctx.Items["CurrentUser"]!;
             // Hasło ustawione przez administratora unieważnia sesje tego konta (poza bieżącą, jeśli
             // administrator zmienia własne) — zob. AuthEndpoints.RevokeSessionsAsync.
             if (!string.IsNullOrEmpty(body.Password))
@@ -212,4 +217,4 @@ static class UserEndpoints
 record CreateUserRequest(string Username, string Password, string DisplayName, string? Email, string Role,
     string? FirstName = null, string? LastName = null);
 record UpdateUserRequest(string? DisplayName, string? Email, string? Role, string? Password,
-    string? FirstName = null, string? LastName = null);
+    string? FirstName = null, string? LastName = null, string? CurrentPassword = null);

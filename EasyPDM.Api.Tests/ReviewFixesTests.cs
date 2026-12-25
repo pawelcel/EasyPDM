@@ -59,7 +59,7 @@ public class ReviewFixesTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await second.GetAsync("/api/auth/me")).StatusCode);
 
         // Hasło ustawione przez administratora wylogowuje użytkownika wszędzie.
-        (await admin.PatchAsJsonAsync($"/api/users/{userId}", new { password = "admin789" })).EnsureSuccessStatusCode();
+        (await admin.PatchAsJsonAsync($"/api/users/{userId}", new { password = "admin789", currentPassword = "admin" })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Unauthorized, (await first.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/auth/me")).StatusCode);
     }

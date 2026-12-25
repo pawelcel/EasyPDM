@@ -146,7 +146,7 @@ static class ItemEndpoints
 
             if (parentId is not null)
             {
-                var parentInfo = await GetItemTypeAndStatus(connectionString, parentId.Value);
+                var parentInfo = await GetItemTypeAndStatus(conn, null, parentId.Value);
                 if (parentInfo is null)
                     return Results.NotFound("The parent item does not exist.");
                 if (!IsChildTypeAllowed(parentInfo.Value.ItemType, "file"))
@@ -279,7 +279,7 @@ static class ItemEndpoints
 
             if (body.ParentId is not null)
             {
-                var parentInfo = await GetItemTypeAndStatus(connectionString, body.ParentId.Value);
+                var parentInfo = await GetItemTypeAndStatus(conn, null, body.ParentId.Value);
                 if (parentInfo is null)
                     return Results.NotFound("The parent item does not exist.");
                 if (!IsChildTypeAllowed(parentInfo.Value.ItemType, body.ItemType))
@@ -488,7 +488,7 @@ static class ItemEndpoints
                     // The copy is a new line in the parent's BOM, so the parent has to allow it as
                     // it does for any other (POST .../children): a released assembly was changed
                     // this way without a new revision.
-                    if (await GetItemTypeAndStatus(connectionString, body.ParentId.Value) is not { } parentInfo)
+                    if (await GetItemTypeAndStatus(conn, null, body.ParentId.Value) is not { } parentInfo)
                         return Results.NotFound("The parent item does not exist.");
                     if (!await HasProjectAccessAsync(conn, ctx, parentInfo.ProjectId))
                         return ProjectAccessForbidden();
@@ -754,7 +754,7 @@ static class ItemEndpoints
 
             if (ids.Count > 0)
             {
-                var tagsByItem = await LoadTagsForItems(connectionString, ids);
+                var tagsByItem = await LoadTagsForItems(conn, ids);
                 foreach (var item in items)
                 {
                     var id = (Guid)item["id"]!;
@@ -854,7 +854,7 @@ static class ItemEndpoints
             }
 
             var byNumberId = (Guid)byNumberResult["id"]!;
-            var tagsByNumberItem = await LoadTagsForItems(connectionString, new List<Guid> { byNumberId });
+            var tagsByNumberItem = await LoadTagsForItems(conn, new List<Guid> { byNumberId });
             byNumberResult["tags"] = tagsByNumberItem.TryGetValue(byNumberId, out var byNumberTags) ? byNumberTags : new List<string>();
 
             return Results.Ok(byNumberResult);
@@ -931,7 +931,7 @@ static class ItemEndpoints
                 };
             }
 
-            var tagsByItem = await LoadTagsForItems(connectionString, new List<Guid> { id });
+            var tagsByItem = await LoadTagsForItems(conn, new List<Guid> { id });
             result["tags"] = tagsByItem.TryGetValue(id, out var t) ? t : new List<string>();
 
             return Results.Ok(result);
@@ -2037,12 +2037,9 @@ static class ItemEndpoints
                 reader.IsDBNull(3) ? null : reader.GetBoolean(3));
     }
 
-    internal static async Task<Dictionary<Guid, List<string>>> LoadTagsForItems(string connectionString, List<Guid> ids)
+    internal static async Task<Dictionary<Guid, List<string>>> LoadTagsForItems(NpgsqlConnection conn, List<Guid> ids)
     {
         var result = ids.ToDictionary(id => id, _ => new List<string>());
-
-        await using var conn = new NpgsqlConnection(connectionString);
-        await conn.OpenAsync();
 
         const string sql = """
             SELECT it.item_id, t.name

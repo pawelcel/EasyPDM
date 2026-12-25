@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Menu } from "lucide-react"
+import { KeyRound, Menu } from "lucide-react"
 
 import { NAV_OPTIONS } from "@/components/nav-options"
 import { Button } from "@/components/ui/button"
@@ -13,11 +13,13 @@ function PhoneMenu({
   activeId,
   userLabel,
   onSelect,
+  onChangePassword,
   onLogout,
 }: {
   activeId: string | null
   userLabel: string
   onSelect: (id: string) => void
+  onChangePassword: () => void
   onLogout: () => void
 }) {
   const { t } = useLanguage()
@@ -53,6 +55,18 @@ function PhoneMenu({
         </nav>
         <div className="flex items-center justify-between gap-2 border-t pt-3">
           <LanguageSelect className="w-28" />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="ml-auto"
+            aria-label={t("security.changePassword")}
+            onClick={() => {
+              setOpen(false)
+              onChangePassword()
+            }}
+          >
+            <KeyRound className="size-4" />
+          </Button>
           <Button size="sm" variant="outline" onClick={onLogout}>
             {t("app.logout")}
           </Button>

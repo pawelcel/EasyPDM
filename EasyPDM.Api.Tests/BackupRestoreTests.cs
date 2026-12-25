@@ -320,6 +320,137 @@ public partial class BackupRestoreTests
     }
 
     [Fact]
+    public async Task A_sign_in_revoked_since_the_backup_stays_revoked()
+    {
+        var connection = await FreshDatabaseAsync();
+        try
+        {
+            await using var factory = Factory(connection);
+            using var admin = factory.CreateClient();
+            await admin.LoginAsync("admin", "admin");
+            var user = await admin.CreateUserAsync("ola", "good-password-1");
+            async Task<HttpClient> ProgramAsync(string name)
+            {
+                using var anyone = factory.CreateClient(new() { HandleCookies = false });
+                var answer = await anyone.PostAsJsonAsync("/api/auth/macro-login", new { username = "ola", password = "good-password-1", client = name });
+                var client = factory.CreateClient(new() { HandleCookies = false });
+                client.DefaultRequestHeaders.Add("Cookie", "pdm_session=" + (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sessionToken").GetString());
+                return client;
+            }
+            using var stolen = await ProgramAsync("Stolen laptop");
+            using var kept = await ProgramAsync("Workstation");
+            var zip = await admin.GetByteArrayAsync("/api/settings/backup");
+            var token = (await admin.GetFromJsonAsync<JsonElement>("/api/macro-tokens")).EnumerateArray().Single(t => t.GetProperty("client").GetString() == "Stolen laptop");
+            (await admin.DeleteAsync($"/api/macro-tokens/{token.GetProperty("id").GetGuid()}")).EnsureSuccessStatusCode();
+
+            await RestoreAsync(admin, zip);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await stolen.GetAsync("/api/auth/me")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await kept.GetAsync("/api/auth/me")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/auth/me")).StatusCode);
+        }
+        finally { await DropDatabaseAsync(); }
+
+        // Another server, which knows none of them, signs nobody out.
+        connection = await FreshDatabaseAsync();
+        try
+        {
+            byte[] zip;
+            string session;
+            await using (var old = Factory(connection))
+            {
+                using var admin = old.CreateClient();
+                await admin.LoginAsync("admin", "admin");
+                await admin.CreateUserAsync("ola", "good-password-1");
+                using var anyone = old.CreateClient(new() { HandleCookies = false });
+                session = (await (await anyone.PostAsJsonAsync("/api/auth/macro-login", new { username = "ola", password = "good-password-1", client = "CAD" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sessionToken").GetString()!;
+                zip = await admin.GetByteArrayAsync("/api/settings/backup");
+            }
+            await DropDatabaseAsync();
+            await using var moved = Factory(await FreshDatabaseAsync());
+            using var admin2 = moved.CreateClient();
+            await admin2.LoginAsync("admin", "admin");
+            await RestoreAsync(admin2, zip);
+            using var program = moved.CreateClient(new() { HandleCookies = false });
+            program.DefaultRequestHeaders.Add("Cookie", "pdm_session=" + session);
+            Assert.Equal(HttpStatusCode.OK, (await program.GetAsync("/api/auth/me")).StatusCode);
+        }
+        finally { await DropDatabaseAsync(); }
+    }
+
+    // From Windows to Docker or the other way round: another separator, another root, a server that
+    // was never used.
+    [Fact]
+    public async Task A_server_moves_to_another_system_with_all_its_files()
+    {
+        const string windows = @"C:\ProgramData\EasyPDM\storage", linux = "/data/storage";
+        var (root, separator) = OperatingSystem.IsWindows() ? (linux, "/") : (windows, "\\");
+        var connection = await FreshDatabaseAsync();
+        try
+        {
+            byte[] zip;
+            Guid part, attachment, binned, project, projectFile;
+            byte[] bytes = RandomNumberGenerator.GetBytes(4000), sheet = RandomNumberGenerator.GetBytes(700);
+            await using (var old = Factory(connection))
+            {
+                using var admin = old.CreateClient();
+                await admin.LoginAsync("admin", "admin");
+                (part, attachment) = await ItemWithFileAsync(admin, "Śruba żółta", bytes);
+                (binned, _) = await ItemWithFileAsync(admin, "W koszu", bytes);
+                (await admin.DeleteAsync($"/api/items/{binned}")).EnsureSuccessStatusCode();
+                project = await admin.CreateProjectAsync("Prasa");
+                using var form = new MultipartFormDataContent { { new ByteArrayContent(sheet), "file", "Zakres prac.pdf" } };
+                var added = await admin.PostAsync($"/api/projects/{project}/attachments", form);
+                added.EnsureSuccessStatusCode();
+                projectFile = (await added.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+                await using (var conn = new NpgsqlConnection(connection))
+                {
+                    await conn.OpenAsync();
+                    foreach (var table in StoragePaths.FileTables)
+                    {
+                        await using var foreign = new NpgsqlCommand(
+                            $"UPDATE {table} SET file_path = @root || replace(replace(substr(file_path, @from), '/', @separator), '\\', @separator) WHERE file_path IS NOT NULL;", conn);
+                        foreign.Parameters.AddWithValue("root", root);
+                        foreign.Parameters.AddWithValue("separator", separator);
+                        foreign.Parameters.AddWithValue("from", Path.GetFullPath(old.StorageRoot).Length + 1);
+                        await foreign.ExecuteNonQueryAsync();
+                    }
+                }
+                var made = new MemoryStream();
+                await made.WriteAsync(await admin.GetByteArrayAsync("/api/settings/backup"));
+                using (var archive = new ZipArchive(made, ZipArchiveMode.Update, leaveOpen: true))
+                {
+                    archive.GetEntry("missing-files.txt")?.Delete();   // the paths of another system
+                    archive.GetEntry("storage-root.txt")!.Delete();
+                    await using var writer = new StreamWriter(archive.CreateEntry("storage-root.txt").Open());
+                    await writer.WriteAsync(root);
+                }
+                zip = made.ToArray();
+            }
+            await DropDatabaseAsync();
+
+            await using var moved = Factory(await FreshDatabaseAsync());
+            using var admin2 = moved.CreateClient();
+            await admin2.LoginAsync("admin", "admin");
+            var result = await RestoreAsync(admin2, zip);
+            Assert.Equal(0, result.GetProperty("filesMissing").GetInt32());
+            Assert.Equal(3, result.GetProperty("pathsRewritten").GetInt32());
+
+            using var again = moved.CreateClient();
+            await again.LoginAsync("admin", "admin");
+            Assert.Equal(bytes, await again.GetByteArrayAsync($"/api/attachments/{attachment}/file"));
+            Assert.Equal(sheet, await again.GetByteArrayAsync($"/api/project-attachments/{projectFile}/download"));
+            var entry = await again.RecycleBinEntryAsync(binned);
+            (await again.PostAsync($"/api/recycle-bin/{entry}/restore", null)).EnsureSuccessStatusCode();
+            // It works on: a new file goes to this server's storage, and a new backup is whole.
+            await ItemWithFileAsync(again, "Nowa", bytes);
+            using (var archive = new ZipArchive(new MemoryStream(await again.GetByteArrayAsync("/api/settings/backup"))))
+                Assert.Null(archive.GetEntry("missing-files.txt"));
+        }
+        finally { await DropDatabaseAsync(); }
+    }
+
+    [Fact]
     public async Task A_backup_of_an_empty_storage_empties_it_again()
     {
         var connection = await FreshDatabaseAsync();

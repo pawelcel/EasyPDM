@@ -49,7 +49,7 @@
 ; ręcznie przetestowana — przy pierwszym uruchomieniu obserwuj przebieg i zgłoś, co nie zagra.
 
 #define MyAppName "EasyPDM"
-#define MyAppVersion "26.12.26"
+#define MyAppVersion "26.12.27"
 #define MyAppExeName "EasyPDM.Api.exe"
 #define MyServiceName "EasyPDM"
 #define MyDataDir "{commonappdata}\EasyPDM"
@@ -783,7 +783,7 @@ begin
       zostałby już NA ZAWSZE bez bazy/schematu przy każdym kolejnym uruchomieniu instalatora. }
     if not DatabaseExists(PgSuperPassword, DbName) then
     begin
-      DbOk := RunPsql(PgSuperPassword, '-U postgres -c "CREATE DATABASE ' + DbName + ' OWNER ' + DbUser + ';" postgres', 'CREATE DATABASE ' + DbName);
+      DbOk := RunPsql(PgSuperPassword, '-U postgres -c "CREATE DATABASE ' + DbName + ' OWNER ' + DbUser + ' ENCODING ''UTF8'' TEMPLATE template0;" postgres', 'CREATE DATABASE ' + DbName);
       if not DbOk then
       begin
         LogInstall('BLAD KRYTYCZNY: nie udalo sie utworzyc bazy danych ' + DbName + '.');

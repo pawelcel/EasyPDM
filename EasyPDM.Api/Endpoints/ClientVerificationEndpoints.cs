@@ -175,7 +175,7 @@ static class ClientVerificationEndpoints
             if (string.IsNullOrWhiteSpace(comment))
                 comment = null;
 
-            var info = await ItemEndpoints.GetItemTypeAndStatus(connectionString, itemId);
+            var info = await ItemEndpoints.GetItemTypeAndStatus(conn, null, itemId);
             if (info is null)
                 return Results.NotFound("The item does not exist.");
             if (info.Value.ItemType is not ("part" or "assembly"))

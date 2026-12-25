@@ -196,7 +196,7 @@ static class StructureEndpoints
 
             if (childIds.Count > 0)
             {
-                var tagsByItem = await ItemEndpoints.LoadTagsForItems(connectionString, childIds);
+                var tagsByItem = await ItemEndpoints.LoadTagsForItems(conn, childIds);
                 foreach (var (itemDict, _, _) in rows)
                 {
                     var childId = (Guid)itemDict["id"]!;

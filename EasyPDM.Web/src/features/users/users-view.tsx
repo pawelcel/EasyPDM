@@ -25,15 +25,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { ChangePasswordDialog } from "@/features/auth/change-password-dialog"
 import { useAuth } from "@/features/auth/use-auth"
 import { MacroTokensSection } from "@/features/users/macro-tokens-section"
 import { ProjectAccessView } from "@/features/users/project-access-view"
 import { useUsers } from "@/features/users/use-users"
 import { useLanguage } from "@/i18n/use-language"
-
-// Ta sama granica co PasswordPolicy.MinLength po stronie serwera — tu tylko po to, żeby
-// komunikat był w języku interfejsu, zanim serwer odpowie po angielsku.
-const MIN_PASSWORD_LENGTH = 8
+import { MIN_PASSWORD_LENGTH } from "@/lib/password"
 
 function UsersView() {
   const { t } = useLanguage()
@@ -178,7 +176,11 @@ function UsersView() {
       )}
 
       {resettingUser && (
-        <ResetPasswordDialog user={resettingUser} onClose={() => setResettingId(null)} />
+        <ChangePasswordDialog
+          other={resettingUser.id === me?.id ? undefined : resettingUser}
+          onClose={() => setResettingId(null)}
+          onChanged={refetchMe}
+        />
       )}
     </div>
   )
@@ -393,62 +395,6 @@ function EditUserDialog({ user, onSaved }: { user: ManagedUser; onSaved: () => v
           </Button>
           <Button onClick={save} disabled={pending}>
             {t("common.save")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function ResetPasswordDialog({ user, onClose }: { user: ManagedUser; onClose: () => void }) {
-  const { t } = useLanguage()
-  const [password, setPassword] = useState("")
-  const [error, setError] = useState("")
-  const [submitting, setSubmitting] = useState(false)
-
-  async function submit() {
-    if (!password) {
-      setError(t("users.newPasswordRequired"))
-      return
-    }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(t("users.passwordTooShort", { min: String(MIN_PASSWORD_LENGTH) }))
-      return
-    }
-    setSubmitting(true)
-    setError("")
-    try {
-      await api.updateUser(user.id, { password })
-      onClose()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t("users.resetPasswordFailed"))
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("users.resetPasswordTitle", { username: user.username })}</DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="reset-password">{t("users.newPasswordLabel")}</Label>
-          <Input
-            id="reset-password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <FormError>{error}</FormError>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-          <Button onClick={submit} disabled={submitting}>
-            {submitting ? t("common.saving") : t("common.save")}
           </Button>
         </DialogFooter>
       </DialogContent>

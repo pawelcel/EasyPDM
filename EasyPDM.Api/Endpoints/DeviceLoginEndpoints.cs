@@ -66,7 +66,9 @@ static class DeviceLoginEndpoints
     private static string? Address(HttpContext ctx)
     {
         var ip = ctx.Connection.RemoteIpAddress;
-        if (ip is null) return null;
+        // Left over by UseForwardedHeaders: the request came through a proxy that is not trusted
+        // (TrustedProxies), and the address is the proxy's, the same for everybody.
+        if (ip is null || ctx.Request.Headers.ContainsKey("X-Forwarded-For")) return null;
         return (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip).ToString();
     }
 
@@ -150,7 +152,7 @@ static class DeviceLoginEndpoints
                 return Results.NotFound("This sign-in request has expired or was already answered.");
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
-            var (token, _) = await AuthEndpoints.IssueMacroTokenAsync(conn, user.Id, r.Client);
+            var (token, _) = (await AuthEndpoints.IssueMacroTokenAsync(conn, user.Id, r.Client))!.Value;
             r.Username = user.Username;
             r.DisplayName = user.DisplayName;
             r.Token = token;

@@ -262,7 +262,10 @@ else
 fi
 
 if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1; then
-    sudo -u postgres createdb -O "${DB_USER}" "${DB_NAME}"
+    # UTF-8 whatever the cluster has: one made without a language set is SQL_ASCII, where searching
+    # for "śruba" does not find "Śruba". A cluster of an old encoding cannot hold it and keeps its own.
+    sudo -u postgres createdb -O "${DB_USER}" -E UTF8 -T template0 "${DB_NAME}" 2>/dev/null \
+        || sudo -u postgres createdb -O "${DB_USER}" "${DB_NAME}"
     msg schema
     PGPASSWORD="${DB_PASSWORD}" psql -h localhost -U "${DB_USER}" -d "${DB_NAME}" -f "${REPO_ROOT}/db/schema.sql"
 else

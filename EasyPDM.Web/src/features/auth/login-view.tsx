@@ -28,7 +28,15 @@ function LoginView({ onLoggedIn }: { onLoggedIn: () => void | Promise<void> }) {
       await api.login(username.trim(), password)
       await onLoggedIn()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t("login.errorGeneric"))
+      setError(
+        !(err instanceof ApiError)
+          ? t("login.errorGeneric")
+          : err.status === 400
+            ? t("login.errorWrong")
+            : err.status === 429
+              ? t("login.errorTooMany")
+              : err.message
+      )
     } finally {
       setSubmitting(false)
     }

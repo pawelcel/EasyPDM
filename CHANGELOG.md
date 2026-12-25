@@ -4,8 +4,24 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.27]
+
+**In short:** closes a hole that let anybody who could reach the server stop it without an account, makes guessing passwords harder, and makes up for backups missed while the server was off. Every user can now change their own password, and has to give the current one. Updating is recommended to everyone.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. The database is updated by itself at the first start; make a backup before. The CAD add-ons work as before.
+
 ### Added
 - **The time zone in Docker.** `PDM_TIMEZONE` in `.env` (for example `Europe/Warsaw`) sets the server's time zone. Without it a container runs on UTC, so a backup planned for 02:00 ran at 03:00 or 04:00 in Poland, and a drawing released just after midnight got yesterday's date. `install-easypdm-docker.sh` writes the host's zone when none is set; with a `docker-compose.yml` of your own, take the new one too.
+- **Changing your own password.** The key next to "Log out" (on a phone, in the menu) opens it for every user. Until now only an administrator could change a password in the app.
+- **A reverse proxy.** `TrustedProxies` in the settings (`PDM_TRUSTED_PROXIES` in Docker) names a proxy in front of the server. The session cookie is then marked as Secure over HTTPS, and signing in a CAD program shows the address of the computer instead of the proxy's.
+
+### Changed
+- **A change of password asks for the current one.** An administrator who sets somebody else's password gives their own. The new password is typed twice. A script that sets passwords through `PATCH /api/users/{id}` has to send `currentPassword` too.
+- **Restoring a backup** no longer brings back sign-ins that were revoked after it was made, such as the token of a stolen laptop.
+
+### Security
+- **A request without a login could take up the server's memory.** The server read a login request of any size into memory, so anybody who could reach it could stop it. Requests that are not files now have a limit, 64 KB where no login is needed.
+- **Guessing passwords.** Guesses sent all at once passed the limit of 10 together, and an open session could try the current password without any limit. A login finished at the moment a password was being changed stayed valid. Many logins at once could take up all the connections to the database.
 
 ### Fixed
 - **A weekly or monthly backup was skipped when the server was off on its day.** The next one came only a week or a month later, and a server switched off every Sunday made none at all. It is now made as soon as the server is on again. A backup that failed is tried again every 15 minutes until it succeeds, not only until midnight.
@@ -14,6 +30,9 @@ All notable changes to EasyPDM are documented in this file.
 - **A clock put back** could also stop the retry of a failed backup, keep an account locked after wrong passwords and hold on to old upload rules, each until the clock caught up. A NAS with a wrong clock could lose an upload in progress.
 - **Servers set to a Persian, Thai or Arabic locale** dated log files, backups and drawing stamps by their own calendar, and a Persian one deleted its logs at every start.
 - **The date of a price** entered just after midnight was yesterday's. The times in "My work" follow the language of the app.
+- **A backup right after a busy moment failed**, because the server held every connection the database takes. It now leaves some free. Many item lists opened at the same moment could also wait for each other until they failed.
+- **Searching in a database made on Linux without a language set** told "śruba" from "Śruba". New installations make the database in UTF-8 always; an existing one stays as it is.
+- **Messages of a failed login** are in the language of the app, and messages from the server no longer stand in quotation marks.
 
 ## [26.12.26]
 

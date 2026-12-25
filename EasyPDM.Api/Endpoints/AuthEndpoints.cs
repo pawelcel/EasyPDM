@@ -29,17 +29,20 @@ static class AuthEndpoints
         // the time it showed before.
         public long LockedUntil;
         public long LastFailure;
+        // One password at a time for one name. The limit is looked at before the slow check and
+        // counted after it, so guesses sent all at once used to pass it together.
+        public readonly SemaphoreSlim Turn = new(1, 1);
     }
 
     // Powyżej tylu wpisów stare, już nieblokujące są wyrzucane — bez tego próby logowania na
-    // losowe nazwy użytkowników powiększały słownik w nieskończoność.
+    // losowe nazwy użytkownika tylko powiększałyby słownik (wpis znika dopiero po udanym logowaniu).
     private const int MaxTrackedUsernames = 10_000;
+    private static long _lastSweep;
 
-    private static void RecordFailedLogin(string username)
+    private static void RecordFailure(LoginAttemptState state)
     {
         var now = Environment.TickCount64;
         var lockout = (long)LockoutDuration.TotalMilliseconds;
-        var state = FailedAttempts.GetOrAdd(username, _ => new LoginAttemptState());
         lock (state)
         {
             // Licznik dotyczy prób "z rzędu": po przerwie dłuższej niż czas blokady zaczyna od
@@ -53,8 +56,9 @@ static class AuthEndpoints
                 state.LockedUntil = now + lockout;
         }
 
-        if (FailedAttempts.Count > MaxTrackedUsernames)
+        if (FailedAttempts.Count > MaxTrackedUsernames && now - Interlocked.Read(ref _lastSweep) > 60_000)
         {
+            Interlocked.Exchange(ref _lastSweep, now);
             foreach (var (name, entry) in FailedAttempts)
             {
                 bool stale;
@@ -64,6 +68,52 @@ static class AuthEndpoints
             }
         }
     }
+
+    // Checks a password against its hash, with the lockout after a series of wrong ones. `what` names
+    // what is being guessed; only its hash is kept, because without a login it may be any text of any
+    // length. No hash means there is no such user: the check takes as long, so that the time of an
+    // answer does not tell which names exist.
+    private static async Task<IResult?> CheckPasswordAsync(string what, string password, string? hash, string wrong)
+    {
+        var key = HashToken(what);
+        var state = FailedAttempts.GetOrAdd(key, _ => new LoginAttemptState());
+        await state.Turn.WaitAsync();
+        try
+        {
+            long lockedUntil;
+            lock (state) { lockedUntil = state.LockedUntil; }
+            if (lockedUntil > Environment.TickCount64)
+                return Results.Text(
+                    "Too many failed login attempts. Try again in a few minutes.",
+                    statusCode: StatusCodes.Status429TooManyRequests);
+            if (!PasswordHasher.Verify(password, hash ?? NobodysHash.Value) || hash is null)
+            {
+                RecordFailure(state);
+                return Results.BadRequest(wrong);
+            }
+            FailedAttempts.TryRemove(key, out _);
+            return null;
+        }
+        finally { state.Turn.Release(); }
+    }
+
+    // Whoever changes a password first gives their own: a browser left open is not to be enough. The
+    // same limit as at login, or it would be a way to guess it; counted apart from it, so that this
+    // does not lock the owner out.
+    public static async Task<IResult?> CheckOwnPasswordAsync(string connectionString, CurrentUser user, string? password, string wrong)
+    {
+        string? hash;
+        await using (var conn = new NpgsqlConnection(connectionString))
+        await using (var cmd = new NpgsqlCommand("SELECT password_hash FROM users WHERE id = @id;", conn))
+        {
+            await conn.OpenAsync();
+            cmd.Parameters.AddWithValue("id", user.Id);
+            hash = await cmd.ExecuteScalarAsync() as string;
+        }
+        return await CheckPasswordAsync("change:" + user.Id, password ?? "", hash, wrong);
+    }
+
+    private static readonly Lazy<string> NobodysHash = new(() => PasswordHasher.Hash(Convert.ToHexString(RandomNumberGenerator.GetBytes(16))));
 
     // Unieważnia sesje użytkownika po zmianie hasła, poza sesją, z której zmieniono hasło
     // (exceptToken; null = wszystkie). Bez tego przejęta sesja działała jeszcze do 30 dni mimo
@@ -86,51 +136,52 @@ static class AuthEndpoints
 
     // Sprawdza nazwę użytkownika i hasło z blokadą po serii pomyłek. Wspólne dla logowania
     // przeglądarki i makr — ta sama ochrona przed zgadywaniem haseł na obu drogach.
-    private static async Task<(CurrentUser? User, IResult? Error)> VerifyCredentialsAsync(
-        NpgsqlConnection conn, string? username, string? password)
+    // PasswordHash is the one the password matched: see CreateSessionAsync.
+    private static async Task<(CurrentUser? User, string? PasswordHash, IResult? Error)> VerifyCredentialsAsync(
+        string connectionString, string? username, string? password)
     {
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
-            return (null, Results.BadRequest("Enter a username and password."));
+            return (null, null, Results.BadRequest("Enter a username and password."));
 
-        if (FailedAttempts.TryGetValue(username, out var attemptState))
-        {
-            long lockedUntil;
-            lock (attemptState) { lockedUntil = attemptState.LockedUntil; }
-            if (lockedUntil > Environment.TickCount64)
-                return (null, Results.Text(
-                    "Too many failed login attempts. Try again in a few minutes.",
-                    statusCode: StatusCodes.Status429TooManyRequests));
-        }
-
-        CurrentUser user;
-        string passwordHash;
+        CurrentUser? user = null;
+        string? passwordHash = null;
+        // Given back before the slow part: logins waiting their turn would otherwise take up every
+        // connection to the database, and nobody could work.
+        await using (var conn = new NpgsqlConnection(connectionString))
         await using (var cmd = new NpgsqlCommand(
             "SELECT id, username, display_name, role, password_hash FROM users WHERE username = @username;", conn))
         {
+            await conn.OpenAsync();
             cmd.Parameters.AddWithValue("username", username);
             await using var reader = await cmd.ExecuteReaderAsync();
-            // Ten sam komunikat dla złego loginu i złego hasła — nie zdradzamy, które z nich.
-            if (!await reader.ReadAsync())
+            if (await reader.ReadAsync())
             {
-                RecordFailedLogin(username);
-                return (null, Results.BadRequest("Incorrect username or password."));
+                user = new CurrentUser(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3));
+                passwordHash = reader.GetString(4);
             }
-            user = new CurrentUser(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3));
-            passwordHash = reader.GetString(4);
         }
 
-        if (!PasswordHasher.Verify(password, passwordHash))
-        {
-            RecordFailedLogin(username);
-            return (null, Results.BadRequest("Incorrect username or password."));
-        }
-
-        FailedAttempts.TryRemove(username, out _);
-        return (user, null);
+        // Ten sam komunikat dla złego loginu i złego hasła — nie zdradzamy, które z nich.
+        var error = await CheckPasswordAsync("login:" + username, password, passwordHash, "Incorrect username or password.");
+        return error is null ? (user, passwordHash, null) : (null, null, error);
     }
 
+    // The password was changed between checking it and signing in. RevokeSessionsAsync has run by
+    // then, so what was signed in with the old password would have stayed for a month (a year for a
+    // macro). FOR SHARE waits for a change under way.
+    private static async Task<bool> PasswordIsStillAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, string? passwordHash)
+    {
+        if (passwordHash is null)
+            return true;
+        await using var cmd = new NpgsqlCommand("SELECT password_hash FROM users WHERE id = @id FOR SHARE;", conn, tx);
+        cmd.Parameters.AddWithValue("id", userId);
+        return await cmd.ExecuteScalarAsync() as string == passwordHash;
+    }
+
+    private static IResult PasswordChangedMeanwhile() => Results.BadRequest("Incorrect username or password.");
+
     // Nowa sesja przeglądarki dla użytkownika (logowanie i most z makra do przeglądarki).
-    private static async Task<(string Token, DateTime ExpiresAt)> CreateSessionAsync(NpgsqlConnection conn, Guid userId)
+    private static async Task<(string Token, DateTime ExpiresAt)?> CreateSessionAsync(NpgsqlConnection conn, Guid userId, string? passwordHash = null)
     {
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var expiresAt = DateTime.UtcNow.Add(SessionLifetime);
@@ -140,12 +191,16 @@ static class AuthEndpoints
         await using (var cleanup = new NpgsqlCommand("DELETE FROM sessions WHERE expires_at < now();", conn))
             await cleanup.ExecuteNonQueryAsync();
 
+        await using var tx = await conn.BeginTransactionAsync();
+        if (!await PasswordIsStillAsync(conn, tx, userId, passwordHash))
+            return null;
         await using var cmd = new NpgsqlCommand(
-            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (@hash, @userId, @expiresAt);", conn);
+            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (@hash, @userId, @expiresAt);", conn, tx);
         cmd.Parameters.AddWithValue("hash", HashToken(token));
         cmd.Parameters.AddWithValue("userId", userId);
         cmd.Parameters.AddWithValue("expiresAt", expiresAt);
         await cmd.ExecuteNonQueryAsync();
+        await tx.CommitAsync();
         return (token, expiresAt);
     }
 
@@ -156,7 +211,7 @@ static class AuthEndpoints
     // A new macro token for `userId`: listed and revocable in Settings -> Users under `client`.
     // Shared by the password login (macro-login) and the browser-approved device login
     // (DeviceLoginEndpoints), so both issue exactly the same kind of token.
-    internal static async Task<(string Token, DateTime ExpiresAt)> IssueMacroTokenAsync(NpgsqlConnection conn, Guid userId, string? client)
+    internal static async Task<(string Token, DateTime ExpiresAt)?> IssueMacroTokenAsync(NpgsqlConnection conn, Guid userId, string? client, string? passwordHash = null)
     {
         var token = "pdmm_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var expiresAt = DateTime.UtcNow.Add(MacroTokenLifetime);
@@ -165,10 +220,13 @@ static class AuthEndpoints
 
         await using (var cleanup = new NpgsqlCommand("DELETE FROM macro_tokens WHERE expires_at < now();", conn))
             await cleanup.ExecuteNonQueryAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        if (!await PasswordIsStillAsync(conn, tx, userId, passwordHash))
+            return null;
         await using (var cmd = new NpgsqlCommand("""
             INSERT INTO macro_tokens (user_id, token_hash, client, expires_at)
             VALUES (@userId, @hash, @client, @expiresAt);
-            """, conn))
+            """, conn, tx))
         {
             cmd.Parameters.AddWithValue("userId", userId);
             cmd.Parameters.AddWithValue("hash", HashToken(token));
@@ -176,6 +234,7 @@ static class AuthEndpoints
             cmd.Parameters.AddWithValue("expiresAt", expiresAt);
             await cmd.ExecuteNonQueryAsync();
         }
+        await tx.CommitAsync();
         return (token, expiresAt);
     }
 
@@ -209,15 +268,14 @@ static class AuthEndpoints
         // POST /api/auth/login   body: { "username": "...", "password": "..." }
         app.MapPost("/api/auth/login", async (HttpContext ctx, LoginRequest body) =>
         {
+            var (user, passwordHash, error) = await VerifyCredentialsAsync(connectionString, body.Username, body.Password);
+            if (user is null)
+                return error!;
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
 
-            var (verified, error) = await VerifyCredentialsAsync(conn, body.Username, body.Password);
-            if (verified is null)
-                return error!;
-            var user = verified;
-
-            var (token, expiresAt) = await CreateSessionAsync(conn, user.Id);
+            if (await CreateSessionAsync(conn, user.Id, passwordHash) is not var (token, expiresAt))
+                return PasswordChangedMeanwhile();
 
             ctx.Response.Cookies.Append(CookieName, token, new CookieOptions
             {
@@ -253,14 +311,14 @@ static class AuthEndpoints
         // Ciasteczko to tylko nośnik dla makra; przeglądarka i tak loguje się przez /auth/login.
         app.MapPost("/api/auth/macro-login", async (HttpContext ctx, MacroLoginRequest body) =>
         {
+            var (user, passwordHash, error) = await VerifyCredentialsAsync(connectionString, body.Username, body.Password);
+            if (user is null)
+                return error!;
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
 
-            var (user, error) = await VerifyCredentialsAsync(conn, body.Username, body.Password);
-            if (user is null)
-                return error!;
-
-            var (token, expiresAt) = await IssueMacroTokenAsync(conn, user.Id, body.Client);
+            if (await IssueMacroTokenAsync(conn, user.Id, body.Client, passwordHash) is not var (token, expiresAt))
+                return PasswordChangedMeanwhile();
 
             ctx.Response.Cookies.Append(CookieName, token, new CookieOptions
             {
@@ -370,7 +428,7 @@ static class AuthEndpoints
                 token = null;
                 if (macroUser is not null)
                 {
-                    var (browserToken, browserExpires) = await CreateSessionAsync(conn, macroUser.Id);
+                    var (browserToken, browserExpires) = (await CreateSessionAsync(conn, macroUser.Id))!.Value;
                     ctx.Response.Cookies.Append(CookieName, browserToken, new CookieOptions
                     {
                         HttpOnly = true,
@@ -412,18 +470,10 @@ static class AuthEndpoints
             if (PasswordPolicy.Validate(body.NewPassword) is { } passwordError)
                 return Results.BadRequest(passwordError);
 
+            if (await CheckOwnPasswordAsync(connectionString, user, body.CurrentPassword, "The current password is incorrect.") is { } refused)
+                return refused;
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
-
-            string currentHash;
-            await using (var cmd = new NpgsqlCommand("SELECT password_hash FROM users WHERE id = @id;", conn))
-            {
-                cmd.Parameters.AddWithValue("id", user.Id);
-                currentHash = (string)(await cmd.ExecuteScalarAsync())!;
-            }
-
-            if (!PasswordHasher.Verify(body.CurrentPassword ?? "", currentHash))
-                return Results.BadRequest("The current password is incorrect.");
 
             var newHash = PasswordHasher.Hash(body.NewPassword);
             await using (var cmd = new NpgsqlCommand("UPDATE users SET password_hash = @hash WHERE id = @id;", conn))
@@ -447,6 +497,11 @@ static class AuthEndpoints
         displayName = user.DisplayName,
         role = user.Role,
     };
+
+    // Paths that answer without a login.
+    public static bool IsAnonymous(PathString path) =>
+        path.StartsWithSegments("/api/auth/login") || path.StartsWithSegments("/api/auth/macro-login")
+        || path.StartsWithSegments("/api/auth/browser-login") || DeviceLoginEndpoints.IsAnonymous(path);
 
     // Wywoływane przez middleware w Program.cs dla każdego żądania /api/* (poza login) —
     // odczytuje ciasteczko sesji i zwraca zalogowanego użytkownika albo null.

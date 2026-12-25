@@ -84,3 +84,59 @@ jobs:
       - name: Buduj
         working-directory: EasyPDM.Web
         run: npm run build
+
+  # The main path clicked through in Chromium, with the committed frontend and a fresh database.
+  browser:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: pdm_user
+          POSTGRES_PASSWORD: haslo
+          POSTGRES_DB: pdm
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install the browser
+        run: |
+          mkdir "$RUNNER_TEMP/browser" && cd "$RUNNER_TEMP/browser"
+          npm install --no-audit --no-fund playwright@1.58.2
+          npx playwright install --with-deps chromium
+
+      - name: Start the server
+        env:
+          ConnectionString: "Host=localhost;Port=5432;Database=pdm;Username=pdm_user;Password=haslo"
+          StorageRoot: ${{ runner.temp }}/storage
+          BackupRoot: ${{ runner.temp }}/backups
+          LogRoot: ${{ runner.temp }}/logs
+          ASPNETCORE_URLS: http://127.0.0.1:5000
+        run: |
+          dotnet build EasyPDM.Api
+          mkdir -p "$StorageRoot"
+          nohup dotnet run --no-build --no-launch-profile --project EasyPDM.Api > "$RUNNER_TEMP/server.log" 2>&1 &
+          curl -sSf --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:5000/
+
+      - name: Click through the main path
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser/node_modules/playwright
+        run: node EasyPDM.Web/e2e/main-path.mjs http://127.0.0.1:5000
+
+      - name: Show the server's log
+        if: failure()
+        run: tail -n 100 "$RUNNER_TEMP/server.log"

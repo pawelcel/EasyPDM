@@ -96,8 +96,9 @@ PostgreSQL 18.
 - **`.github/workflows/`** — eight CI workflows, all also runnable manually
   (`workflow_dispatch`) or via `gh workflow run <file>`:
   - `build.yml` — on every push/PR: backend build + integration tests
-    (`EasyPDM.Api.Tests`, against a `postgres` service in CI) and frontend
-    types/lint/build.
+    (`EasyPDM.Api.Tests`, against a `postgres` service in CI), frontend
+    types/lint/build, and the main path clicked through in Chromium
+    (`EasyPDM.Web/e2e/main-path.mjs`, against the committed frontend).
   - `build-windows-installer.yml` — builds `EasyPDM_Windows_v<version>.exe` (see above) and
     additionally **actually installs it** on a Windows runner (PostgreSQL via
     Chocolatey, `/VERYSILENT`), checking twice (fresh install + a simulated update)
@@ -1245,6 +1246,12 @@ already taken). A container runs on UTC unless `PDM_TIMEZONE` in `.env` names a 
 (`PDM_TIMEZONE=Europe/Warsaw`); the hour of the automatic backup, a milestone's deadline and
 the date stamped on a drawing follow it. The install script writes the host's zone there when
 none is set.
+
+**Behind a reverse proxy** (HTTPS): `TrustedProxies` in the settings, `PDM_TRUSTED_PROXIES` in
+`.env`, names the proxy's address or network (`172.16.0.0/12`). Its `X-Forwarded-Proto` marks the
+session cookie as Secure, and its `X-Forwarded-For` gives the address shown when a CAD program
+asks to sign in. A proxy on the same computer is trusted without it. From any other address the
+headers are ignored, since anybody can send them.
 
 **Update**: `git pull && docker compose up -d --build` — the new `api` image gets the
 new code, the container is recreated, and migrations apply automatically on startup, as

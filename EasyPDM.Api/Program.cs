@@ -26,10 +26,16 @@ builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 
 // Kestrel one above would still 413 on anything bigger than 128 MB. Same reasoning as
 // Kestrel's limit: no sane fixed cap for arbitrary CAD files, so it's removed too.
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = long.MaxValue);
+// Behind a reverse proxy the address and https are the ones it reports: for the cookie's Secure flag
+// and the address shown when a CAD program signs in. Believed only from this computer and from
+// TrustedProxies (addresses or networks, separated by commas), since anybody can send the headers.
+builder.Services.Configure<ForwardedHeadersOptions>(options => TrustedProxies.Configure(options, builder.Configuration["TrustedProxies"]));
 var app = builder.Build();
+app.UseForwardedHeaders();
 
 string connectionString = app.Configuration["ConnectionString"]
     ?? throw new InvalidOperationException("ConnectionString is missing from appsettings.json");
+connectionString = DatabaseConnections.Limited(connectionString);
 // Dozwolone typy i limity przesyłanych plików (Ustawienia -> Magazyn plików, zob. UploadPolicy).
 var uploadPolicy = new UploadPolicy(connectionString);
 
@@ -152,9 +158,33 @@ app.Use(async (context, next) =>
 // typów. Zadeklarowany Content-Length ponad limit jest odrzucany przed odczytem; ciało chunked
 // zatrzymuje Kestrel po przekroczeniu limitu, a jego błąd zamieniamy na tę samą 413. Reguły czyta
 // się przy każdym żądaniu (z pamięci), bo administrator zmienia je w ustawieniach bez restartu.
+//
+// Kestrel's own limit is off for the sake of CAD files, and those are all sent as forms. Anything
+// else is read into memory whole, so it gets a limit always: a small one where no login is needed,
+// or anybody who reaches the server could take all of its memory.
+app.Use(async (context, next) =>
+{
+    var anonymous = AuthEndpoints.IsAnonymous(context.Request.Path);
+    if (!context.Request.Path.StartsWithSegments("/api") || !anonymous && context.Request.HasFormContentType)
+    {
+        await next();
+        return;
+    }
+    long limit = anonymous ? 64 * 1024 : 30_000_000;
+    if (context.Request.ContentLength > limit)
+    {
+        await Results.Json("The request is too large.", statusCode: StatusCodes.Status413PayloadTooLarge).ExecuteAsync(context);
+        return;
+    }
+    if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+        size.MaxRequestBodySize = limit;
+    await next();
+});
+
 app.Use(async (context, next) =>
 {
     if (!context.Request.Path.StartsWithSegments("/api") || UploadPolicy.IsExempt(context.Request.Path)
+        || !context.Request.HasFormContentType || AuthEndpoints.IsAnonymous(context.Request.Path)
         || HttpMethods.IsGet(context.Request.Method) || uploadPolicy.MaxRequestBodyBytes is not long maxRequestBody)
     {
         await next();
@@ -205,11 +235,7 @@ app.UseStaticFiles(new StaticFileOptions
 // poszczególne handlery (np. do sprawdzenia roli administratora).
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/api") &&
-        !context.Request.Path.StartsWithSegments("/api/auth/login") &&
-        !context.Request.Path.StartsWithSegments("/api/auth/macro-login") &&
-        !context.Request.Path.StartsWithSegments("/api/auth/browser-login") &&
-        !DeviceLoginEndpoints.IsAnonymous(context.Request.Path))
+    if (context.Request.Path.StartsWithSegments("/api") && !AuthEndpoints.IsAnonymous(context.Request.Path))
     {
         var user = await AuthEndpoints.GetCurrentUser(context, connectionString);
         if (user is null)

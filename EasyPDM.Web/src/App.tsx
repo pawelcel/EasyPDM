@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { KeyRound } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import type { CurrentUser } from "@/api/types"
@@ -17,6 +18,7 @@ import { ProjectSelect } from "@/features/projects/project-select"
 import { useProjects } from "@/features/projects/use-projects"
 import { AddNodeDialog } from "@/features/items/add-node-dialog"
 import { ItemList } from "@/features/items/item-list"
+import { ChangePasswordDialog } from "@/features/auth/change-password-dialog"
 import { DeviceLoginDialog } from "@/features/auth/device-login-dialog"
 import { ProblemCountsProvider } from "@/features/items/problem-counts"
 import { PendingDrawingTicketBanner } from "@/features/items/pending-drawing-ticket-banner"
@@ -91,6 +93,8 @@ function App() {
 
 function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) {
   const { t } = useLanguage()
+  const { refetch: refetchUser } = useAuth()
+  const [changingPassword, setChangingPassword] = useState(false)
 
   // Podejmuje prośby, które makro CAD zostawia na serwerze zamiast otwierać nową kartę na
   // każdy komponent złożenia — zob. use-cad-requests.ts. Tu, a nie w PendingTicketBanner,
@@ -216,6 +220,7 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
                 activeId={view}
                 userLabel={userLabel}
                 onSelect={(id) => setView(id as View)}
+                onChangePassword={() => setChangingPassword(true)}
                 onLogout={logout}
               />
               <button
@@ -238,6 +243,16 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
                 }}
               />
               <LanguageSelect className="w-24 max-md:hidden" />
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="max-md:hidden"
+                aria-label={t("security.changePassword")}
+                title={t("security.changePassword")}
+                onClick={() => setChangingPassword(true)}
+              >
+                <KeyRound className="size-4" />
+              </Button>
               <Button size="sm" variant="outline" className="max-md:hidden" onClick={logout}>
                 {t("app.logout")}
               </Button>
@@ -247,6 +262,9 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
           <PendingTicketBanner />
           <PendingDrawingTicketBanner />
           <DeviceLoginDialog />
+          {changingPassword && (
+            <ChangePasswordDialog onClose={() => setChangingPassword(false)} onChanged={refetchUser} />
+          )}
           <DownloadCheck />
           <TransferProgressPanel />
 
@@ -330,10 +348,7 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => {
-                  setSettingsSection("users")
-                  setView("settings")
-                }}
+                onClick={() => setChangingPassword(true)}
               >
                 {t("security.changePassword")}
               </Button>

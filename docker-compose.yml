@@ -58,6 +58,8 @@ services:
       # A container runs on UTC whatever its host's time zone, and the backup hour, a milestone's
       # deadline and the date stamped on a drawing are read from the server's clock.
       TZ: ${PDM_TIMEZONE:-Etc/UTC}
+      # A reverse proxy in front of the server, see .env.example.
+      TrustedProxies: ${PDM_TRUSTED_PROXIES:-}
     ports:
       # Port hosta parametryzowany zmienną PDM_HOST_PORT (domyślnie 5000) — jeśli 5000 jest
       # już zajęte na tej maszynie (np. przez inny serwis), ustaw PDM_HOST_PORT w .env

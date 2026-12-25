@@ -121,13 +121,24 @@ export class ApiError extends Error {
 // Endpointy zwracają błędy jako zwykły tekst (Results.BadRequest("..."),
 // Results.Conflict("...")), nie jako JSON — dlatego czytamy body przez text(),
 // nie json(), zanim rzucimy błąd.
+// Results.BadRequest("...") sends the text as JSON, in quotes, which were shown with it.
+function messageOf(text: string): string {
+  if (!text.startsWith('"')) return text
+  try {
+    const message: unknown = JSON.parse(text)
+    return typeof message === "string" ? message : text
+  } catch {
+    return text
+  }
+}
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const text = await res.text().catch(() => "")
     if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
     // Komunikaty błędów serwera są po angielsku (zob. TECHNICAL.md), więc i zapasowy tekst dla
     // odpowiedzi bez treści.
-    throw new ApiError(res.status, text || `Request failed (${res.status}).`)
+    throw new ApiError(res.status, messageOf(text) || `Request failed (${res.status}).`)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()
@@ -1312,6 +1323,7 @@ export const api = {
       email?: string
       role?: UserRole
       password?: string
+      currentPassword?: string
     }
   ) =>
     fetch(`${BASE}/users/${id}`, {
