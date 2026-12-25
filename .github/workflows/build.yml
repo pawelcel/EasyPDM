@@ -127,6 +127,8 @@ jobs:
           LogRoot: ${{ runner.temp }}/logs
           ASPNETCORE_URLS: http://127.0.0.1:5000
         run: |
+          # As the installers do: the server updates a database, but does not make its tables.
+          PGPASSWORD=haslo psql -q -v ON_ERROR_STOP=1 -h localhost -U pdm_user -d pdm -f db/schema.sql
           dotnet build EasyPDM.Api
           mkdir -p "$StorageRoot"
           nohup dotnet run --no-build --no-launch-profile --project EasyPDM.Api > "$RUNNER_TEMP/server.log" 2>&1 &
