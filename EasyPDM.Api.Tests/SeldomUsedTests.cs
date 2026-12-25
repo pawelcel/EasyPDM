@@ -78,11 +78,12 @@ public class SeldomUsedTests
         var attachment = Assert.Single(entry.GetProperty("attachments").EnumerateArray()).GetProperty("id").GetGuid();
         Assert.Equal("signed", await admin.GetStringAsync($"/api/client-verification-attachments/{attachment}/download"));
 
-        int Stored() => Directory.EnumerateFiles(factory.StorageRoot, "*answer.txt", SearchOption.AllDirectories).Count();
+        int Stored(string text = "signed") => Directory.EnumerateFiles(factory.StorageRoot, "*", SearchOption.AllDirectories).Count(f => File.ReadAllText(f) == text);
         Assert.Equal(1, Stored());
         (await admin.DeleteAsync($"/api/client-verifications/{entry.GetProperty("id").GetGuid()}")).EnsureSuccessStatusCode();
         Assert.Equal(0, (await admin.GetFromJsonAsync<JsonElement>(entries)).GetArrayLength());
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/client-verification-attachments/{attachment}/download")).StatusCode);
         Assert.Equal(0, Stored());
+        Assert.Equal(1, Stored("offer"));
     }
 }
