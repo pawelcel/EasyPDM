@@ -4,6 +4,12 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.28]
+
+**In short:** the interface is available in French.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. The database does not change. The CAD add-ons work as before.
+
 ### Added
 - **French.** The interface is available in French; everyone picks the language for themselves next to the bell or under Settings → Language. Translated by [@jpenalver64](https://github.com/jpenalver64) (#16). Labels on drawings and in CSV exports are built in for Polish, English and German as before, and French ones can be entered under Settings.
 
