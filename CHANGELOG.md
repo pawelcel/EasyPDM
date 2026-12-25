@@ -6,12 +6,16 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [26.12.28]
 
-**In short:** the interface is available in French.
+**In short:** the interface is available in French, and moving a server between Windows and Linux or Docker keeps files with unusual names too.
 
 Update as usual: run the new installer over the old one, or pull the new Docker images. The database does not change. The CAD add-ons work as before.
 
 ### Added
 - **French.** The interface is available in French; everyone picks the language for themselves next to the bell or under Settings → Language. Translated by [@jpenalver64](https://github.com/jpenalver64) (#16). Labels on drawings and in CSV exports are built in for Polish, English and German as before, and French ones can be entered under Settings.
+
+### Fixed
+- **Files with an unusual ending in their name**, such as `notes.a:b` or `question.co?` from a Mac or Linux, could not be uploaded to a server on Windows. On a Linux or Docker server they were saved, but were missing after its backup was restored on Windows; restoring now finds them. The names people see stay as they were. Ordinary files such as STEP, PDF and CAD were not affected.
+- **The history of an item** could show entries of the same moment in a different order after a restore.
 
 ## [26.12.27]
 

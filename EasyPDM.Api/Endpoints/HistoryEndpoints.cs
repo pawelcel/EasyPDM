@@ -23,7 +23,10 @@ static class HistoryEndpoints
             await conn.OpenAsync();
 
             // First and last name like everywhere else on the item, see UserNames.
+            // What one action wrote has one time. The rest of the order is only there to be the same each
+            // time, also after a restore; the creation is the oldest of its moment.
             var sql = $"""
+                SELECT * FROM (
                 SELECT 'created' AS type, i.created_at AS at, {UserNames.FullNameSql("u")} AS user_display_name,
                        NULL::text AS from_status, NULL::text AS to_status,
                        NULL::int AS revision_number, NULL::text AS comment, NULL::text AS file_name,
@@ -73,7 +76,8 @@ static class HistoryEndpoints
                 LEFT JOIN users u ON u.id = ch.user_id
                 WHERE ch.item_id = @id
 
-                ORDER BY at DESC;
+                ) history
+                ORDER BY at DESC, (type = 'created'), type, file_name, prop_key, old_value, new_value;
                 """;
             await using var cmd = new NpgsqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("id", id);

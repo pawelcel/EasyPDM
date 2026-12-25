@@ -86,4 +86,19 @@ public class SeldomUsedTests
         Assert.Equal(0, Stored());
         Assert.Equal(1, Stored("offer"));
     }
+
+    // Releasing an item ends its lock in the same moment.
+    [Fact]
+    public async Task Entries_of_one_moment_have_a_fixed_order_in_the_history()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = factory.CreateClient();
+        await admin.LoginAsync("admin", "admin");
+        var part = await admin.CreateNodeAsync(await admin.CreateProjectAsync($"History {Guid.NewGuid()}"), "Pin", "part");
+        foreach (var status in new[] { "sprawdzany", "wydany" })
+            (await admin.PatchAsJsonAsync($"/api/items/{part}/status", new { status })).EnsureSuccessStatusCode();
+        var history = (await admin.GetFromJsonAsync<JsonElement>($"/api/items/{part}/history")).EnumerateArray().ToList();
+        Assert.Equal(history[0].GetProperty("at").GetDateTime(), history[1].GetProperty("at").GetDateTime());
+        Assert.Equal(["owner_released", "status", "status", "created"], history.Select(e => e.GetProperty("type").GetString()));
+    }
 }
