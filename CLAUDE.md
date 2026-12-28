@@ -90,9 +90,10 @@ two"    # -> <p>one<br>two</p>  (breaks)
 
 Versions are dates since December 2026 (after 0.10.1): always `YY.M.D`, the day of the release
 included even for the month's first one (`26.12.1`), so the tag says when it was made. The
-add-ons follow the same scheme. A second release on the same date adds a fourth number
-(`26.12.8.1`), never a suffix like `-1`. The Windows installer's downgrade check compares numerically,
-part by part, so `0.10.1` < `26.12.1` < `26.12.8` < `26.12.8.1` < `26.12.15`; a suffix is not a number
+add-ons follow the same scheme. A second release on the same date takes the next
+free day's date (`26.12.8`, then `26.12.9`), never a fourth number and never a suffix like `-1`. The
+Windows installer's downgrade check compares numerically, part by part, so `0.10.1` < `26.12.1` <
+`26.12.8` < `26.12.15`; a suffix is not a number
 there, and a version dated before one already released would be refused as a downgrade.
 
 Pushing a `vYY.M.D` tag builds the installers and opens a **draft** release; publishing
