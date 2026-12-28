@@ -10,7 +10,8 @@ namespace EasyPDM.Api.Tests;
 [Collection("EasyPDM database")]
 public class FileVersionTests : IAsyncLifetime
 {
-    // The setting and what was kept belong to the whole database, which the other tests use too.
+    // The settings and what was kept belong to the whole database, which the other tests use too: a
+    // recycle bin left off made every later test that restores an item fail.
     public Task InitializeAsync() => ResetAsync();
     public Task DisposeAsync() => ResetAsync();
 
@@ -21,7 +22,7 @@ public class FileVersionTests : IAsyncLifetime
         await using var conn = new NpgsqlConnection(EasyPDMWebApplicationFactory.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
-            "DELETE FROM item_file_versions; UPDATE system_state SET keep_file_versions = DEFAULT, file_versions_limit = DEFAULT;", conn);
+            "DELETE FROM item_file_versions; UPDATE system_state SET keep_file_versions = DEFAULT, file_versions_limit = DEFAULT, recycle_bin_days = DEFAULT;", conn);
         await cmd.ExecuteNonQueryAsync();
     }
 
