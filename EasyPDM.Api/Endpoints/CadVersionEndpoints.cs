@@ -33,7 +33,7 @@ static partial class CadVersionEndpoints
         role == "cad" && value is not null && ContentVersionPattern().IsMatch(value) ? value : null;
 
     public static async Task RecordAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, Guid attachmentId, string fileName,
-        string? contentVersion, string hash, int? revisionNumber, Guid userId)
+        string? contentVersion, string? hash, int? revisionNumber, Guid userId)
     {
         await using var cmd = new NpgsqlCommand("""
             INSERT INTO item_cad_versions (item_id, attachment_id, file_name, content_version, file_hash, revision_number, uploaded_by)
@@ -43,7 +43,7 @@ static partial class CadVersionEndpoints
         cmd.Parameters.AddWithValue("attachmentId", attachmentId);
         cmd.Parameters.AddWithValue("fileName", fileName);
         cmd.Parameters.AddWithValue("contentVersion", (object?)contentVersion ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("hash", hash);
+        cmd.Parameters.AddWithValue("hash", (object?)hash ?? DBNull.Value);
         cmd.Parameters.AddWithValue("revisionNumber", (object?)revisionNumber ?? DBNull.Value);
         cmd.Parameters.AddWithValue("userId", userId);
         await cmd.ExecuteNonQueryAsync();

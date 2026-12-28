@@ -52,17 +52,23 @@ function clampDigits(raw: string): number {
 function formatNumberExample(
   prefix: string,
   digits: number,
+  hex: boolean,
   sample: number,
   sampleName: string,
   withName: boolean
 ): string {
-  const text = String(sample)
+  const text = sample.toString(hex ? 16 : 10).toUpperCase()
   const number = `${prefix}${digits > 0 ? text.padStart(digits, "0") : text}`
   // Pełna postać, a nie sam numer: dokładnie to widać w drzewku i taką nazwę nadaje plikowi
   // makro CAD (tam dochodzi jeszcze rozszerzenie zależne od programu). Rewizja zawsze "A",
   // bo nowy element zaczyna od pierwszej — revisionLabel(1), żeby nie zaszywać litery.
   const name = withName ? `(${sampleName})` : ""
   return `${number}${name}.${revisionLabel(1)}`
+}
+
+// 1 looks the same both ways; 31 (001F) shows what the option does.
+function exampleNumber(hex: boolean): number {
+  return hex ? 31 : 1
 }
 
 function NamingSettingsView() {
@@ -91,6 +97,10 @@ function NamingSettingsView() {
   // Czy nazwa elementu wchodzi w nazwę rekordu — osobne ustawienie, osobna sekcja niżej.
   const [withName, setWithName] = useState(true)
   const [savingWithName, setSavingWithName] = useState(false)
+  // New numbers written in hexadecimal; existing items keep theirs.
+  const [hex, setHex] = useState(false)
+  const [savingHex, setSavingHex] = useState(false)
+  const sample = exampleNumber(hex)
 
   useEffect(() => {
     Promise.all([api.getItemNumberPrefixes(), api.getItemNumberFormat()])
@@ -101,6 +111,7 @@ function NamingSettingsView() {
         setPaddingEnabled(format.digits > 0)
         if (format.digits > 0) setDigitsText(String(format.digits))
         setWithName(format.withName)
+        setHex(format.hex)
       })
       .catch(() => setLoadError(true))
   }, [])
@@ -158,6 +169,20 @@ function NamingSettingsView() {
     }
   }
 
+  async function saveHex(next: boolean) {
+    setHex(next)
+    setSavingHex(true)
+    setError("")
+    try {
+      await api.setItemNumberFormat({ hex: next })
+    } catch (err) {
+      setHex(!next)
+      setError(err instanceof Error ? err.message : t("naming.saveFailed"))
+    } finally {
+      setSavingHex(false)
+    }
+  }
+
   if (loadError) {
     return (
       <div className="mx-auto max-w-2xl">
@@ -183,6 +208,7 @@ function NamingSettingsView() {
               label={t(kind.labelKey)}
               value={prefixes[kind.rodzaj] ?? ""}
               digits={digits}
+              hex={hex}
               withName={withName}
               disabled={saving === kind.rodzaj}
               placeholder={t("naming.prefixPlaceholder")}
@@ -200,6 +226,7 @@ function NamingSettingsView() {
             label={t(ASSEMBLY_KIND.labelKey)}
             value={prefixes[ASSEMBLY_KIND.rodzaj] ?? ""}
             digits={digits}
+            hex={hex}
             withName={withName}
             disabled={saving === ASSEMBLY_KIND.rodzaj}
             placeholder={t("naming.prefixPlaceholder")}
@@ -247,9 +274,27 @@ function NamingSettingsView() {
             onBlur={(e) => void saveDigits(paddingEnabled, clampDigits(e.target.value))}
           />
           <span className="flex-1 truncate text-right font-mono text-[13px] text-muted-foreground">
-            {t("naming.examplePrefix")} {formatNumberExample("", digits, 1, t("naming.exampleName"), withName)}
+            {t("naming.examplePrefix")} {formatNumberExample("", digits, hex, sample, t("naming.exampleName"), withName)}
           </span>
         </div>
+      </div>
+
+      <div className="mt-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+        <SectionLabel>{t("naming.hexTitle")}</SectionLabel>
+        <Hint>{t("naming.hexHint")}</Hint>
+        <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={hex}
+            disabled={savingHex}
+            onChange={(e) => void saveHex(e.target.checked)}
+            className="size-3.5 shrink-0 accent-primary"
+          />
+          {t("naming.hexLabel")}
+          <span className="flex-1 truncate text-right font-mono text-[13px] text-muted-foreground">
+            {t("naming.examplePrefix")} {formatNumberExample("", digits, hex, sample, t("naming.exampleName"), withName)}
+          </span>
+        </label>
       </div>
 
       {/* Nazwa elementu w nazwie rekordu — osobna karta, bo to ustawienie innego rodzaju niż
@@ -271,12 +316,12 @@ function NamingSettingsView() {
           <span className="w-32 shrink-0" />
           <span className="flex-1 truncate text-right font-mono text-[13px] text-muted-foreground">
             {t("naming.examplePrefix")}{" "}
-            {formatNumberExample("", digits, 1, t("naming.exampleName"), withName)}
+            {formatNumberExample("", digits, hex, sample, t("naming.exampleName"), withName)}
           </span>
         </div>
       </div>
 
-      <ResetSequenceSection />
+      <ResetSequenceSection hex={hex} />
     </div>
   )
 }
@@ -288,7 +333,7 @@ function NamingSettingsView() {
 // elementach testowych (np. istnieją #1-#3, usunięto #4-#10 -> cofnięcie do 4 sprawia, że
 // kolejny element znów dostanie #4) -- pełny reset do 1 to tylko szczególny przypadek tej
 // samej reguły, wymagający pustej bazy.
-function ResetSequenceSection() {
+function ResetSequenceSection({ hex }: { hex: boolean }) {
   const { t } = useLanguage()
   const [nextNumber, setNextNumber] = useState<number | null>(null)
   const [maxAssigned, setMaxAssigned] = useState<number | null>(null)
@@ -349,7 +394,10 @@ function ResetSequenceSection() {
       ) : (
         <>
           <div className="mt-2 text-[13px] text-muted-foreground">
-            {t("naming.resetSequenceCurrentNext", { number: nextNumber ?? "…" })}
+            {t("naming.resetSequenceCurrentNext", {
+              // The field takes the plain number; in hexadecimal it will look different.
+              number: nextNumber === null ? "…" : hex ? `${nextNumber} (${nextNumber.toString(16).toUpperCase()})` : nextNumber,
+            })}
             {" · "}
             {maxAssigned === null
               ? t("naming.resetSequenceNoneAssigned")
@@ -411,6 +459,7 @@ function PrefixRow({
   label,
   value,
   digits,
+  hex,
   withName,
   disabled,
   placeholder,
@@ -421,6 +470,7 @@ function PrefixRow({
   label: string
   value: string
   digits: number
+  hex: boolean
   withName: boolean
   disabled: boolean
   placeholder: string
@@ -428,6 +478,7 @@ function PrefixRow({
   onSave: (value: string) => void
 }) {
   const { t } = useLanguage()
+  const sample = exampleNumber(hex)
   return (
     <div className="flex items-center gap-3">
       <Label htmlFor={`naming-prefix-${rodzaj}`} className="w-32 shrink-0">
@@ -447,7 +498,7 @@ function PrefixRow({
           zamiast zgadywać, czy "C" skleja się z numerem, czy dostaje separator. Aktualizuje
           się przy pisaniu, zanim cokolwiek zostanie zapisane. */}
       <span className="flex-1 truncate text-right font-mono text-[13px] text-muted-foreground">
-        {t("naming.examplePrefix")} {formatNumberExample(value.trim(), digits, 1, t("naming.exampleName"), withName)}
+        {t("naming.examplePrefix")} {formatNumberExample(value.trim(), digits, hex, sample, t("naming.exampleName"), withName)}
       </span>
     </div>
   )

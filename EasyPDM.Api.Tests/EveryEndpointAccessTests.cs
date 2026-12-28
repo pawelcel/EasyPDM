@@ -95,10 +95,11 @@ public partial class EveryEndpointAccessTests
         "PATCH /api/clients/{id}/nodes/{nodeId}", "GET /api/clients/{id}/nodes/{nodeId}/file",
         "GET /api/config",
         "GET /api/create-tickets/{ticket}",
+        "GET /api/file-versions/{id}/file", "GET /api/items/{id}/file-versions",
         "GET /api/document-labels/{languageId}",
         "GET /api/drawing-tickets/{ticket}",
         "GET /api/item-names",
-        "GET /api/items", "GET /api/items/by-number/{itemNumber}", "POST /api/items/cad-versions", "GET /api/items/{id}", "GET /api/items/{id}/bom",
+        "GET /api/items", "GET /api/items/by-number/{itemNumber}", "GET /api/items/by-label/{label}", "POST /api/items/cad-versions", "GET /api/items/{id}", "GET /api/items/{id}/bom",
         "GET /api/items/{id}/bom/aggregated-csv", "GET /api/items/{id}/bom/csv", "GET /api/items/{id}/children", "GET /api/items/{id}/documentation",
         "GET /api/items/{id}/documentation/extensions", "GET /api/items/{id}/file", "GET /api/items/{id}/history", "GET /api/items/{id}/revisions",
         "GET /api/items/{id}/status-precheck", "GET /api/items/{id}/title-block", "GET /api/items/{id}/used-in", "GET /api/items/{itemId}/attachments",
@@ -184,10 +185,13 @@ public partial class EveryEndpointAccessTests
         await Ok(admin.PostAsync($"/api/projects/{project}/items/{part}/client-verifications", File("files", ("result", "zweryfikowany"))));
         await One($"UPDATE items SET status = 'w_pracy' WHERE id = '{part}';");
 
+        await One($"INSERT INTO item_file_versions (item_id, preview_role, file_name, file_path, revision_number) VALUES ('{part}', 'cad', 'x.sldprt', '/nowhere/{part}', 1);");
+
         var ids = new Dictionary<string, string>
         {
             ["items"] = part.ToString(), ["projects"] = project.ToString(), ["users"] = member.ToString(), ["children"] = part.ToString(), ["assignees"] = member.ToString(),
             ["attachments"] = await One($"SELECT id FROM item_attachments WHERE item_id = '{part}'"),
+            ["file-versions"] = await One($"SELECT id FROM item_file_versions WHERE item_id = '{part}'"),
             ["project-attachments"] = await One($"SELECT id FROM project_attachments WHERE project_id = '{project}'"),
             ["problems"] = await One($"SELECT id FROM item_problems WHERE item_id = '{part}'"),
             ["problem-attachments"] = await One("SELECT id FROM item_problem_attachments LIMIT 1"),
@@ -210,7 +214,7 @@ public partial class EveryEndpointAccessTests
             {
                 ("projects", "t.id = @p"), ("project_users", "t.project_id = @p"), ("project_team", "t.project_id = @p"), ("project_milestones", "t.project_id = @p"),
                 ("milestones", "t.project_id = @p"), ("project_attachments", "t.project_id = @p"), ("project_contacts", "t.project_id = @p"),
-                ("items_all", "t.project_id = @p"), ("item_attachments", "t.item_id IN (@a, @i)"), ("item_tags", "t.item_id IN (@a, @i)"), ("item_assignees", "t.item_id IN (@a, @i)"),
+                ("items_all", "t.project_id = @p"), ("item_attachments", "t.item_id IN (@a, @i)"), ("item_file_versions", "t.item_id IN (@a, @i)"), ("item_tags", "t.item_id IN (@a, @i)"), ("item_assignees", "t.item_id IN (@a, @i)"),
                 ("item_progress", "t.item_id IN (@a, @i)"), ("item_milestone_skips", "t.item_id IN (@a, @i)"), ("item_client_verifications", "t.item_id IN (@a, @i)"),
                 ("item_relations", "t.parent_id IN (@a, @i) OR t.child_id IN (@a, @i)"), ("item_problems", "t.item_id IN (@a, @i) AND t.description LIKE 'Tajny%'"),
             })

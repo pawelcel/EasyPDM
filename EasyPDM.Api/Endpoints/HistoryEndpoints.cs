@@ -53,7 +53,7 @@ static class HistoryEndpoints
 
                 UNION ALL
 
-                SELECT CASE WHEN ah.action = 'added' THEN 'attachment_added' ELSE 'attachment_removed' END,
+                SELECT 'attachment_' || ah.action,
                        ah.at, {UserNames.FullNameSql("u")}, NULL, NULL, NULL, NULL, ah.file_name, NULL, NULL, NULL, ah.user_id
                 FROM item_attachment_history ah
                 LEFT JOIN users u ON u.id = ah.user_id

@@ -406,7 +406,19 @@ same revision sent again, and that row is replaced instead of a second one being
 (`ReplaceExistingRoleAttachmentAsync`). The old file is deleted only when it is not the path
 the new row uses, because `/register` with shared storage copies the new file over the same
 path first. Before this every re-send of a part in work added a row, and with shared storage
-all of them pointed at one file, so deleting any of them deleted it from under the rest. From a Project/Assembly/Part
+all of them pointed at one file, so deleting any of them deleted it from under the rest.
+
+With `system_state.keep_file_versions` on (Settings → File storage, off by default), a replaced or
+removed `cad`/`drawing` file is kept: its row moves to `item_file_versions` and the file stays where
+it is (`FileVersions.cs`). Not kept are a file with the same content as the new one and one the new
+one was written over. Restoring a version swaps the two rows without copying anything, only while
+the item is in progress and only within its current revision, because a released revision keeps the
+files it was released with. `item_file_versions` is one of `StoragePaths.FileTables`, so backups,
+moving the storage and final deletion include it. While the option is on, `GET /api/config` returns
+an empty `storageRoot`: a client sharing the disk copies the new file over the old one before the
+server hears of it, and without a location it uses HTTP instead.
+
+From a Project/Assembly/Part
 you can download **documentation** — a ZIP collected from all attachments within a given
 scope (the whole project, or a given Assembly/Part together with its subtree), with a
 choice of which file extensions to include.
@@ -431,6 +443,13 @@ where nothing can rewrite it after the fact. `ItemNumbering.Label` composes the 
 parts in one place and the API ships the result as `itemNumberLabel` next to
 `itemNumber`/`itemNumberPrefix` — the same pattern as `revisionLabel`, so that the web
 frontend and the CAD integrations never compose it themselves (and never disagree).
+
+With `system_state.item_number_hex` on, new items are numbered in hexadecimal. `item_number` stays an
+integer from the same sequence; the form is frozen as a **negative** `item_number_digits` (`-4` =
+hexadecimal, at least four digits), so everything that already passes that value to
+`ItemNumbering.Label` writes the number correctly. SQL has the same in `item_number_label()`. The
+two forms can meet (item 16 in hexadecimal is `10`), so numbers are taken through
+`next_item_number()`, which skips one whose label is in use.
 
 The one exception is a mistake caught early: changing a Part/Assembly's kind recomputes
 the prefix for as long as the item has no attachment in any of the dedicated slots
@@ -1138,7 +1157,11 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | POST/GET | `/api/cad-requests/take` \| `/taken` | the tab claims a request (`{ ticket, tab }`: the first tab gets it and may ask again) / the CAD program asks whether it was claimed (flat `1`/`0`) |
 | PUT/PATCH/GET/DELETE | `/api/progress` | the transfer list: a CAD program declares its files / marks them off / the browser polls / the person closes the list |
 | POST/GET | `/api/progress/finish` \| `/cancel` \| `/cancelled` | the run ended (leaves the report in notifications) / the person asks to stop / the CAD program asks whether to stop (flat `1`/`0`) |
-| GET | `/api/config` | file storage location (used by the SolidWorks macros) |
+| GET | `/api/config` | file storage location (used by the SolidWorks macros); empty while earlier file versions are kept |
+| GET | `/api/items/{id}/file-versions`, `/api/file-versions/{id}/file` | earlier versions of CAD and drawing files: list / download |
+| POST/DELETE | `/api/file-versions/{id}/restore`, `/api/file-versions/{id}` | make a version the current file again (item in progress, same revision) / delete it (administrator) |
+| GET/PATCH/DELETE | `/api/settings/file-versions` | whether versions are kept and how many per file (`{ enabled, limit }`, 0 = all), with their count and size / delete all of them — administrator |
+| GET | `/api/items/by-label/{label}` | an item by its number as shown (`C0005`, `E001F`) |
 | PATCH | `/api/items/{id}/name-texts` | changes single translations of the name: `{ forName, changes: [{ languageId, name, was }] }`, an empty `name` removes one. When a translation is no longer `was`, or the item no longer `forName`, nothing is saved and 409 returns `{ name, conflicts: [{ languageId, name }] }` as they are now |
 | GET/POST | `/api/items/{id}/name-texts/others` | the other items of the same project and kind with exactly this item's name that lack some of its name translations (`{ count }`), and POST gives them the missing ones (`{ updated }`) — their own translations stay, only items in progress and not locked by another owner, a history entry on each. The name translations dialog offers it after saving |
 | GET/PATCH | `/api/settings/bom` | the optional BOM columns and whether each is shown (`PATCH { hidden: [...] }`: administrator; migration 093 keeps the list of hidden ones, so a column added later shows up). Position, name, revision and quantity are always there; the item panel's BOM and both CSV exports follow it |

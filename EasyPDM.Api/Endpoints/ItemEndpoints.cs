@@ -320,18 +320,20 @@ static class ItemEndpoints
             // show_in_tree=false gdy element od razu powstaje jako podelement (parentId podany) —
             // inaczej pokazywałby się PODWÓJNIE: jako korzeń projektu ORAZ zagnieżdżony pod
             // rodzicem. Element bez rodzica dostaje domyślne true (widoczny jako korzeń).
-            const string insertSql = """
+            const string insertSql = $"""
                 INSERT INTO items (id, project_id, item_type, file_name, properties, item_number, item_number_prefix, item_number_digits, item_number_with_name, status, revision_number, modified_at, root_position, owner_id, owner_locked, created_by, show_in_tree)
                 VALUES (
                     @id, @projectId, @itemType, @name, @props::jsonb,
-                    CASE WHEN @itemType IN ('part', 'assembly') THEN nextval('item_number_seq') ELSE NULL END,
+                    CASE WHEN @itemType IN ('part', 'assembly')
+                         THEN next_item_number((SELECT prefix FROM item_number_prefixes WHERE rodzaj = @rodzaj), {ItemNumbering.NewDigitsSql})
+                         ELSE NULL END,
                     CASE WHEN @itemType IN ('part', 'assembly')
                          THEN (SELECT prefix FROM item_number_prefixes WHERE rodzaj = @rodzaj)
                          ELSE NULL END,
                     -- Zamrażane razem z prefiksem i z tego samego powodu: makro zapisze plik
                     -- pod tą nazwą, a plik na dysku nie przeliczy się po zmianie ustawień.
                     CASE WHEN @itemType IN ('part', 'assembly')
-                         THEN NULLIF((SELECT item_number_digits FROM system_state WHERE id), 0)
+                         THEN {ItemNumbering.NewDigitsSql}
                          ELSE NULL END,
                     CASE WHEN @itemType IN ('part', 'assembly')
                          THEN (SELECT item_number_with_name FROM system_state WHERE id)
@@ -642,10 +644,9 @@ static class ItemEndpoints
             var orderBy = sort == "number"
                 ? """
                   (@search::text IS NOT NULL AND fold_case(@search) IN (
-                       i.item_number::text,
-                       fold_case(COALESCE(i.item_number_prefix, '') || i.item_number::text),
-                       fold_case(COALESCE(i.item_number_prefix, '') || lpad(i.item_number::text,
-                           GREATEST(COALESCE(i.item_number_digits, 0), length(i.item_number::text)), '0')))) IS TRUE DESC,
+                       fold_case(item_number_label(NULL, i.item_number, LEAST(sign(i.item_number_digits)::int, 0))),
+                       fold_case(item_number_label(i.item_number_prefix, i.item_number, LEAST(sign(i.item_number_digits)::int, 0))),
+                       fold_case(item_number_label(i.item_number_prefix, i.item_number, i.item_number_digits)))) IS TRUE DESC,
                   i.item_number DESC NULLS LAST, i.file_name
                   """
                 : "left(i.file_name, 200), i.file_name";
@@ -784,12 +785,21 @@ static class ItemEndpoints
         // załącznika roli "drawing" do już istniejącej Części/Złożenia. Ten sam otwarty
         // dostęp (bez HasProjectAccessAsync) i ten sam kształt odpowiedzi co GET
         // /api/items/{id} poniżej -- lustro tamtego zapytania, tylko z innym WHERE.
-        app.MapGet("/api/items/by-number/{itemNumber:int}", async (int itemNumber) =>
+        app.MapGet("/api/items/by-number/{itemNumber:int}", (int itemNumber) => ByNumberAsync("i.item_number = @value", itemNumber));
+
+        // GET /api/items/by-label/{label} -- the same by the number as it is shown and as it stands in
+        // file names: "C0005", "E001F". A hexadecimal number cannot be told from a decimal one by
+        // looking, so a client that has only the file name asks with the label.
+        app.MapGet("/api/items/by-label/{label}", (string label) => ByNumberAsync(
+            "fold_case(item_number_label(i.item_number_prefix, i.item_number, i.item_number_digits)) = fold_case(@value) ORDER BY i.item_number LIMIT 1",
+            label.Trim()));
+
+        async Task<IResult> ByNumberAsync(string where, object value)
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
 
-            const string sql = """
+            var sql = $"""
                 SELECT i.id, i.project_id, i.file_name, i.file_type, i.file_path, i.properties, i.modified_at,
                        i.item_type, i.item_number, i.item_number_prefix, i.show_in_tree, i.status, i.revision_number,
                        i.root_position, i.owner_id, i.owner_locked, u.display_name, i.item_number_digits,
@@ -798,11 +808,11 @@ static class ItemEndpoints
                        i.item_number_with_name
                 FROM items i
                 LEFT JOIN users u ON u.id = i.owner_id
-                WHERE i.item_number = @itemNumber;
+                WHERE {where};
                 """;
 
             await using var cmd = new NpgsqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("itemNumber", itemNumber);
+            cmd.Parameters.AddWithValue("value", value);
 
             Dictionary<string, object?> byNumberResult;
             await using (var reader = await cmd.ExecuteReaderAsync())
@@ -858,7 +868,7 @@ static class ItemEndpoints
             byNumberResult["tags"] = tagsByNumberItem.TryGetValue(byNumberId, out var byNumberTags) ? byNumberTags : new List<string>();
 
             return Results.Ok(byNumberResult);
-        });
+        }
 
         app.MapGet("/api/items/{id:guid}", async (Guid id, HttpContext ctx) =>
         {
@@ -2002,12 +2012,12 @@ static class ItemEndpoints
         // z oryginału (oryginał mógł powstać dawno temu, przy innym mapowaniu). show_in_tree
         // jest false, gdy kopia od razu ląduje jako podelement (żeby nie pokazać się PODWÓJNIE:
         // jako korzeń projektu ORAZ zagnieżdżona pod rodzicem) — patrz wywołania.
-        const string sql = """
+        const string sql = $"""
             INSERT INTO items (id, project_id, item_type, file_name, properties, item_number, item_number_prefix, item_number_digits, item_number_with_name, status, revision_number, modified_at, root_position, owner_id, owner_locked, created_by, show_in_tree)
             SELECT @newId, src.project_id, src.item_type, src.file_name || ' (kopia)', src.properties,
-                   nextval('item_number_seq'),
+                   next_item_number(p.prefix, {ItemNumbering.NewDigitsSql}),
                    p.prefix,
-                   NULLIF((SELECT item_number_digits FROM system_state WHERE id), 0),
+                   {ItemNumbering.NewDigitsSql},
                    (SELECT item_number_with_name FROM system_state WHERE id),
                    'w_pracy', 1, now(),
                    COALESCE(@rootPosition, (SELECT COALESCE(MAX(root_position), 0) + 1 FROM items WHERE project_id = src.project_id)),

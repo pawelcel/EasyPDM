@@ -4,6 +4,11 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Earlier versions of CAD files.** Off by default. When an administrator turns it on under Settings → File storage, a CAD or drawing file replaced by a new upload of the same revision is no longer deleted: it stays in the item's list of earlier versions with its date and author, where everyone can download it. While the item is in progress a version of the current revision can be restored; the file it replaces becomes a version itself. The number of versions per file can be limited, and an administrator can delete them. STEP, PDF and previews are not kept, and the BOM shows the current state as before. While this is on, the SolidWorks macros send files over HTTP even if they share a disk with the server, because writing straight into the storage would overwrite the previous file.
+- **Hexadecimal item numbers.** Off by default, under Settings → Numbering. New items get their number written in hexadecimal, together with the prefix and the zero padding, e.g. `E001F`. Existing items keep their number as it is written. A number that some item already has in the other form is skipped.
+- `GET /api/items/by-label/{label}` finds an item by its number as shown, for CAD add-ons that know only the file name.
+
 ## [26.12.28]
 
 **In short:** the interface is available in French, and moving a server between Windows and Linux or Docker keeps files with unusual names too.

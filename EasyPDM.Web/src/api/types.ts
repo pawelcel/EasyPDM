@@ -300,6 +300,7 @@ export type HistoryEventType =
   | "revision"
   | "attachment_added"
   | "attachment_removed"
+  | "attachment_restored"
   | "owner_locked"
   | "owner_released"
   | "name_changed"
@@ -977,6 +978,30 @@ export interface Attachment {
   // Changes with the stored file -- also when the server rewrites it in place, as the drawing
   // stamp does on review and release. Put into the file's URL so a preview reloads.
   version: string | null
+}
+
+// A CAD or drawing file that a later upload of the same revision replaced, or that was removed;
+// kept only when Settings -> File storage says so (FileVersions.cs).
+export interface FileVersion {
+  id: string
+  fileName: string
+  role: "cad" | "drawing"
+  fileSize: number | null
+  revisionNumber: number | null
+  revisionLabel: string | null
+  uploadedAt: string | null
+  uploadedBy: string | null
+  replacedAt: string
+  replacedBy: string | null
+  currentRevision: boolean
+}
+
+export interface FileVersionsSetting {
+  enabled: boolean
+  // 0 = no limit.
+  limit: number
+  count: number
+  size: number
 }
 
 // Postęp wysyłki/pobierania prowadzonego przez makro CAD — stan żyje w pamięci serwera,

@@ -2,7 +2,7 @@ import { Loader2, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { api } from "@/api/client"
-import type { BackupFrequency, BackupSchedule, StorageInfo, UploadRule } from "@/api/types"
+import type { BackupFrequency, BackupSchedule, FileVersionsSetting, StorageInfo, UploadRule } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
@@ -27,6 +27,7 @@ import {
 import { SectionLabel } from "@/components/ui/section-label"
 import type { TranslationKey } from "@/i18n/translations"
 import { useLanguage } from "@/i18n/use-language"
+import { formatSize } from "@/lib/file-meta"
 
 const FREQUENCY_OPTIONS: { value: BackupFrequency; labelKey: TranslationKey }[] = [
   { value: "daily", labelKey: "backup.frequency.daily" },
@@ -167,6 +168,10 @@ function StorageSettingsView() {
       </div>
 
       <div className={`mt-4 ${CARD}`}>
+        <FileVersionsSection />
+      </div>
+
+      <div className={`mt-4 ${CARD}`}>
         <SectionLabel>{t("storage.backupLabel")}</SectionLabel>
         <Hint>{t("storage.backupHint")}</Hint>
         <div className="mt-2">
@@ -209,6 +214,105 @@ function StorageSettingsView() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+// Whether CAD files replaced by a new upload are kept (FileVersions.cs). Off by default.
+function FileVersionsSection() {
+  const { t } = useLanguage()
+  const [setting, setSetting] = useState<FileVersionsSetting | null>(null)
+  const [limitText, setLimitText] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  function show(next: FileVersionsSetting) {
+    setSetting(next)
+    setLimitText(next.limit > 0 ? String(next.limit) : "")
+  }
+
+  useEffect(() => {
+    api
+      .getFileVersionsSetting()
+      .then(show)
+      .catch(() => setError(t("database.loadError")))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function run(action: () => Promise<unknown>) {
+    setSaving(true)
+    setError("")
+    try {
+      await action()
+      show(await api.getFileVersionsSetting())
+      setConfirmOpen(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("keepVersions.saveFailed"))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (setting === null) return error ? <FormError>{error}</FormError> : null
+
+  function saveLimit() {
+    const limit = Math.min(1000, Number(limitText || "0"))
+    if (limit === setting!.limit) show(setting!)
+    else void run(() => api.setFileVersionsSetting({ limit }))
+  }
+
+  return (
+    <>
+      <SectionLabel>{t("keepVersions.label")}</SectionLabel>
+      <Hint>{t("keepVersions.hint")}</Hint>
+      <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={setting.enabled}
+          disabled={saving}
+          onChange={(e) => {
+            const enabled = e.target.checked
+            void run(() => api.setFileVersionsSetting({ enabled }))
+          }}
+          className="size-3.5 shrink-0 accent-primary"
+        />
+        {t("keepVersions.enable")}
+      </label>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Label htmlFor="file-versions-limit">{t("keepVersions.limit")}</Label>
+        <Input
+          id="file-versions-limit"
+          inputMode="numeric"
+          value={limitText}
+          placeholder={t("keepVersions.all")}
+          disabled={saving || !setting.enabled}
+          className="w-32"
+          onChange={(e) => setLimitText(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))}
+          onBlur={saveLimit}
+        />
+      </div>
+      <Hint>{t("keepVersions.limitHint")}</Hint>
+      {setting.count > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground">
+          {t("keepVersions.usage", { count: setting.count, size: formatSize(setting.size) })}
+          <Button size="sm" variant="outline" disabled={saving} onClick={() => setConfirmOpen(true)}>
+            <Trash2 className="size-3.5" /> {t("keepVersions.deleteAll")}
+          </Button>
+        </div>
+      )}
+      {!confirmOpen && <FormError>{error}</FormError>}
+      <ConfirmDialog
+        open={confirmOpen}
+        title={t("keepVersions.deleteAll")}
+        description={t("keepVersions.deleteAllDescription", { count: setting.count })}
+        confirmLabel={t("common.delete")}
+        variant="destructive"
+        onConfirm={() => void run(() => api.deleteAllFileVersions())}
+        onCancel={() => setConfirmOpen(false)}
+        pending={saving}
+        error={error}
+      />
+    </>
   )
 }
 

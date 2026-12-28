@@ -25,13 +25,14 @@ static class ItemNumbering
     // ustawienie — null albo 0 oznacza "bez dopełniania" (dotychczasowe 1, 2, 3). Numer
     // DŁUŻSZY niż digits nie jest przycinany: to minimalna szerokość, nie format o stałej
     // długości, więc przekroczenie 9999 przy ustawieniu 4 daje po prostu 10000.
+    // NEGATIVE digits: the number is written in hexadecimal, at least that many digits wide
+    // (migration 102). In SQL the same is item_number_label().
     public static string? Label(int? number, string? prefix, int? digits)
     {
         if (number is null) return null;
 
-        var text = number.Value.ToString(CultureInfo.InvariantCulture);
-        if (digits is > 0)
-            text = text.PadLeft(digits.Value, '0');
+        var text = number.Value.ToString(digits < 0 ? "X" : "D", CultureInfo.InvariantCulture)
+            .PadLeft(Math.Abs(digits ?? 0), '0');
         return (prefix ?? "") + text;
     }
 
@@ -48,6 +49,9 @@ static class ItemNumbering
         return withName == false ? label : $"{label}({fileName})";
     }
 
+    // SQL: what a new item gets as item_number_digits under the present settings.
+    public const string NewDigitsSql = "(SELECT CASE WHEN item_number_hex THEN -GREATEST(item_number_digits, 1) ELSE NULLIF(item_number_digits, 0) END FROM system_state WHERE id)";
+
     // Jedno zapytanie o jednowierszową tabelę. system_state bywa pusta aż do pierwszego
     // zasiania przykładowego projektu, a migracja 054 wstawia ten wiersz — ale brak wiersza
     // (np. baza sprzed migracji w testach) musi dawać 0, a nie wyjątek.
@@ -57,6 +61,12 @@ static class ItemNumbering
             "SELECT item_number_digits FROM system_state WHERE id = true;", conn, tx);
         var value = await cmd.ExecuteScalarAsync();
         return value is int digits ? digits : 0;
+    }
+
+    public static async Task<bool> GetHexAsync(NpgsqlConnection conn)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT item_number_hex FROM system_state WHERE id = true;", conn);
+        return await cmd.ExecuteScalarAsync() is true;
     }
 
     // Jak wyżej, dla drugiego ustawienia globalnego. Brak wiersza = true, czyli zachowanie

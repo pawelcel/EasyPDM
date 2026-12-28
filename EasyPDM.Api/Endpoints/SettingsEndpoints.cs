@@ -584,14 +584,13 @@ static class SettingsEndpoints
             {
                 digits = await ItemNumbering.GetDigitsAsync(conn),
                 withName = await ItemNumbering.GetWithNameAsync(conn),
+                hex = await ItemNumbering.GetHexAsync(conn),
             });
         });
 
-        // PATCH /api/settings/item-number-format   body: { "digits": 4 }
-        // W ODRÓŻNIENIU od prefiksu (zamrażanego przy tworzeniu elementu) ta zmiana działa
-        // WSTECZ: dopełnienie liczone jest przy wyświetlaniu, więc elementy utworzone wcześniej
-        // też zaczną się pokazywać jako 0001. Sam numer w bazie pozostaje liczbą.
-        // Oba pola są OPCJONALNE i zapisywane niezależnie: w interfejsie to dwie osobne
+        // PATCH /api/settings/item-number-format   body: { "digits": 4, "hex": true }
+        // For items created from now on: each keeps the form its number was given (ItemNumbering).
+        // Wszystkie pola są OPCJONALNE i zapisywane niezależnie: w interfejsie to dwie osobne
         // sekcje, więc zapis jednej nie może nadpisywać drugiej wartością domyślną.
         app.MapPatch("/api/settings/item-number-format", async (HttpContext ctx, ItemNumberFormatRequest body) =>
         {
@@ -599,8 +598,8 @@ static class SettingsEndpoints
                 return Forbidden();
             if (body.Digits is < 0 or > 10)
                 return Results.BadRequest("The number of digits must be in the range 0-10.");
-            if (body.Digits is null && body.WithName is null)
-                return Results.BadRequest("Give at least one of the fields: 'digits', 'withName'.");
+            if (body.Digits is null && body.WithName is null && body.Hex is null)
+                return Results.BadRequest("Give at least one of the fields: 'digits', 'withName', 'hex'.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
@@ -609,20 +608,23 @@ static class SettingsEndpoints
             // upsert, żeby ustawienie dało się zapisać także na całkiem świeżej bazie.
             // COALESCE(@x, kolumna) zostawia nietkniętą wartość, której żądanie nie podało.
             await using var cmd = new NpgsqlCommand("""
-                INSERT INTO system_state (id, item_number_digits, item_number_with_name)
-                VALUES (true, COALESCE(@digits, 0), COALESCE(@withName, true))
+                INSERT INTO system_state (id, item_number_digits, item_number_with_name, item_number_hex)
+                VALUES (true, COALESCE(@digits, 0), COALESCE(@withName, true), COALESCE(@hex, false))
                 ON CONFLICT (id) DO UPDATE SET
                     item_number_digits = COALESCE(@digits, system_state.item_number_digits),
-                    item_number_with_name = COALESCE(@withName, system_state.item_number_with_name);
+                    item_number_with_name = COALESCE(@withName, system_state.item_number_with_name),
+                    item_number_hex = COALESCE(@hex, system_state.item_number_hex);
                 """, conn);
             cmd.Parameters.AddWithValue("digits", (object?)body.Digits ?? DBNull.Value);
             cmd.Parameters.AddWithValue("withName", (object?)body.WithName ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("hex", (object?)body.Hex ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync();
 
             return Results.Ok(new
             {
                 digits = await ItemNumbering.GetDigitsAsync(conn),
                 withName = await ItemNumbering.GetWithNameAsync(conn),
+                hex = await ItemNumbering.GetHexAsync(conn),
             });
         });
 
@@ -1034,7 +1036,7 @@ record BackupScheduleRequest(
     bool Enabled, string Frequency, int? DayOfWeek, int? DayOfMonth, int Hour, int Minute, int RetentionCount);
 
 record ItemNumberPrefixRequest(string? Prefix);
-record ItemNumberFormatRequest(int? Digits, bool? WithName);
+record ItemNumberFormatRequest(int? Digits, bool? WithName, bool? Hex = null);
 record ReleasePolicyRequest(bool AdminOnly);
 record ResetItemNumberSequenceRequest(int NextNumber);
 

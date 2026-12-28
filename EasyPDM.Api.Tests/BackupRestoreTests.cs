@@ -468,6 +468,49 @@ public partial class BackupRestoreTests
         finally { await DropDatabaseAsync(); }
     }
 
+    // Earlier versions of CAD files (FileVersions.cs), on a server that keeps its storage elsewhere,
+    // together with an item numbered in hexadecimal, whose index calls functions during the restore.
+    [Fact]
+    public async Task A_backup_brings_back_earlier_file_versions_and_hexadecimal_numbers()
+    {
+        var connection = await FreshDatabaseAsync();
+        try
+        {
+            byte[] zip;
+            Guid item;
+            await using (var factory = Factory(connection))
+            {
+                using var admin = factory.CreateClient();
+                await admin.LoginAsync("admin", "admin");
+                (await admin.PatchAsJsonAsync("/api/settings/file-versions", new { enabled = true })).EnsureSuccessStatusCode();
+                (await admin.PatchAsJsonAsync("/api/settings/item-number-format", new { hex = true, digits = 4 })).EnsureSuccessStatusCode();
+                item = await admin.CreateNodeAsync(await admin.CreateProjectAsync("Versions"), "Shaft", "part");
+                foreach (var content in new byte[][] { [1, 1, 1], [2, 2] })
+                {
+                    using var form = new MultipartFormDataContent { { new ByteArrayContent(content), "file", "shaft.A.sldprt" }, { new StringContent("cad"), "role" } };
+                    (await admin.PostAsync($"/api/items/{item}/attachments", form)).EnsureSuccessStatusCode();
+                }
+                zip = await admin.GetByteArrayAsync("/api/settings/backup");
+            }
+            await using (var factory = Factory(connection))
+            {
+                using var admin = factory.CreateClient();
+                await admin.LoginAsync("admin", "admin");
+                Assert.Equal(0, (await RestoreAsync(admin, zip)).GetProperty("filesMissing").GetInt32());
+                // The same server: another one would have a storage folder of its own, without these files.
+                await admin.LoginAsync("admin", "admin");
+                var version = Assert.Single((await admin.GetFromJsonAsync<JsonElement>($"/api/items/{item}/file-versions")).EnumerateArray());
+                Assert.Equal([1, 1, 1], await admin.GetByteArrayAsync($"/api/file-versions/{version.GetProperty("id").GetGuid()}/file"));
+                var label = (await admin.GetFromJsonAsync<JsonElement>($"/api/items/{item}")).GetProperty("itemNumberLabel").GetString();
+                Assert.Equal(item, (await admin.GetFromJsonAsync<JsonElement>($"/api/items/by-label/{label}")).GetProperty("id").GetGuid());
+            }
+        }
+        finally
+        {
+            await DropDatabaseAsync();
+        }
+    }
+
     [Fact]
     public async Task A_backup_of_an_empty_storage_empties_it_again()
     {

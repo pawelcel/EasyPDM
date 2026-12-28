@@ -122,9 +122,10 @@ CREATE OR REPLACE FUNCTION item_search_text(file_name text, prefix text, number 
 RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT lower((
         COALESCE(file_name, '')
-        || COALESCE(E'\n' || COALESCE(prefix, '') || number::text, '')
+        || COALESCE(E'\n' || COALESCE(prefix, '') || CASE WHEN digits < 0 THEN to_hex(number) ELSE number::text END, '')
         || COALESCE(E'\n' || COALESCE(prefix, '')
-               || lpad(number::text, GREATEST(COALESCE(digits, 0), length(number::text)), '0')
+               || CASE WHEN digits < 0 THEN lpad(to_hex(number), GREATEST(-digits, length(to_hex(number))), '0')
+                       ELSE lpad(number::text, GREATEST(COALESCE(digits, 0), length(number::text)), '0') END
                || '(' || COALESCE(file_name, '') || ')', '')
         || COALESCE(E'\n' || (
                SELECT string_agg(v #>> '{}', E'\n')
@@ -135,6 +136,15 @@ $$
 END
 $do$;
 
+-- The number as shown, the counterpart of ItemNumbering.Label; a negative `digits` means
+-- hexadecimal (migration 102).
+CREATE OR REPLACE FUNCTION item_number_label(prefix text, number integer, digits integer)
+RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT COALESCE(prefix, '') || CASE
+        WHEN digits < 0 THEN lpad(upper(to_hex(number)), GREATEST(-digits, length(to_hex(number))), '0')
+        ELSE lpad(number::text, GREATEST(COALESCE(digits, 0), length(number::text)), '0') END
+$$;
+
 -- Tabela nazywa się items_all, a `items` to widok elementów SPOZA kosza (migracja 089) --
 -- cały kod czyta i pisze `items`; items_all nazywa tylko to, co musi widzieć kosz.
 CREATE TABLE items_all (
@@ -144,7 +154,7 @@ CREATE TABLE items_all (
                             CHECK (item_type IN ('folder', 'part', 'file', 'assembly')),
     item_number         INTEGER,                -- numer nadawany automatycznie Częściom i Złożeniom (item_number_seq)
     item_number_prefix  TEXT,                    -- opcjonalny prefiks-litera, zamrożony przy tworzeniu wg rodzaju + item_number_prefixes
-    item_number_digits  INTEGER,                 -- dopełnienie numeru zerami, zamrożone przy tworzeniu wg system_state.item_number_digits; NULL = bez dopełniania
+    item_number_digits  INTEGER,                 -- dopełnienie numeru zerami, zamrożone przy tworzeniu wg system_state.item_number_digits; NULL = bez dopełniania; ujemne = zapis szesnastkowy (migracja 102)
     item_number_with_name BOOLEAN,               -- czy nazwa elementu wchodzi w nazwę rekordu, zamrożone przy tworzeniu; NULL = wchodzi
     file_path           TEXT UNIQUE,             -- ścieżka w wewnętrznym magazynie API; puste dla folderów/Części (to kontenery bez własnego pliku)
     file_name           TEXT NOT NULL,           -- nazwa pliku (dla typu 'file') albo nazwa folderu/Części
@@ -170,6 +180,26 @@ CREATE TABLE items_all (
 );
 
 CREATE SEQUENCE item_number_seq START 1;
+
+CREATE INDEX idx_items_number_label
+    ON items_all (fold_case(item_number_label(item_number_prefix, item_number, item_number_digits)));
+
+-- The next number whose label nobody has. Item 16 written in hexadecimal is "10", which item 10
+-- may be called already, and two items of one name would share one file name in a CAD folder.
+CREATE OR REPLACE FUNCTION next_item_number(prefix text, digits integer)
+RETURNS integer LANGUAGE plpgsql VOLATILE AS $$
+DECLARE n integer;
+BEGIN
+    LOOP
+        n := nextval('item_number_seq');
+        EXIT WHEN NOT EXISTS (
+            SELECT 1 FROM items_all i
+            WHERE fold_case(item_number_label(i.item_number_prefix, i.item_number, i.item_number_digits))
+                  = fold_case(item_number_label(prefix, n, digits)));
+    END LOOP;
+    RETURN n;
+END
+$$;
 GRANT USAGE, SELECT ON SEQUENCE item_number_seq TO CURRENT_USER;
 
 CREATE INDEX idx_items_properties ON items_all USING GIN (properties);
@@ -632,6 +662,26 @@ CREATE TABLE item_cad_versions (
 
 CREATE INDEX idx_item_cad_versions_item ON item_cad_versions (item_id);
 
+-- CAD and drawing files that a new upload of the same revision replaced, or that were removed, kept
+-- when system_state.keep_file_versions is on (migration 101, FileVersions.cs).
+CREATE TABLE item_file_versions (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    item_id          UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
+    preview_role     TEXT NOT NULL CHECK (preview_role IN ('cad', 'drawing')),
+    file_name        TEXT NOT NULL,
+    file_path        TEXT NOT NULL UNIQUE,
+    file_hash        TEXT,
+    file_size        BIGINT,
+    revision_number  INTEGER,
+    content_version  TEXT,
+    uploaded_at      TIMESTAMPTZ,
+    uploaded_by      UUID REFERENCES users(id) ON DELETE SET NULL,
+    replaced_at      TIMESTAMPTZ NOT NULL DEFAULT change_time(),
+    replaced_by      UUID REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX idx_item_file_versions_item ON item_file_versions (item_id);
+GRANT SELECT, INSERT, UPDATE, DELETE ON item_file_versions TO CURRENT_USER;
+
 -- ============================================================
 -- Komentarze do rewizji Części/Złożenia (opcjonalne) — tworzone przy zmianie statusu
 -- Wydany -> W pracy, zarówno w aplikacji webowej, jak i przez makro FreeCAD.
@@ -671,7 +721,7 @@ CREATE TABLE item_attachment_history (
     id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     item_id   UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     file_name TEXT NOT NULL,
-    action    TEXT NOT NULL CHECK (action IN ('added', 'removed')),
+    action    TEXT NOT NULL CHECK (action IN ('added', 'removed', 'restored')),
     user_id   UUID REFERENCES users(id) ON DELETE SET NULL,
     at        TIMESTAMPTZ NOT NULL DEFAULT change_time()
 );
@@ -877,7 +927,12 @@ CREATE TABLE system_state (
     -- Ile dni usunięte elementy czekają w koszu (migracja 089); 0 = kosz wyłączony, usuwa od razu.
     recycle_bin_days        INTEGER NOT NULL DEFAULT 30 CHECK (recycle_bin_days BETWEEN 0 AND 3650),
     -- Kolumny BOM wyłączone w Ustawieniach -> BOM (migracja 093); nowe kolumny są domyślnie widoczne.
-    bom_hidden_columns      TEXT[] NOT NULL DEFAULT '{}'
+    bom_hidden_columns      TEXT[] NOT NULL DEFAULT '{}',
+    -- Replaced CAD files are kept (migration 101); at most that many per file, NULL = all.
+    keep_file_versions      BOOLEAN NOT NULL DEFAULT false,
+    file_versions_limit     INTEGER CHECK (file_versions_limit BETWEEN 1 AND 1000),
+    -- New items get their number written in hexadecimal (migration 102).
+    item_number_hex         BOOLEAN NOT NULL DEFAULT false
 );
 GRANT SELECT, INSERT, UPDATE ON system_state TO CURRENT_USER;
 

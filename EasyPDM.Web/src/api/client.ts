@@ -1,6 +1,8 @@
 import { localDate } from "@/lib/local-date"
 import type {
   Attachment,
+  FileVersion,
+  FileVersionsSetting,
   BackupSchedule,
   UploadRule,
   UploadRulesInfo,
@@ -1163,17 +1165,17 @@ export const api = {
 
   getItemNumberFormat: () =>
     fetch(`${BASE}/settings/item-number-format`).then((r) =>
-      handleResponse<{ digits: number; withName: boolean }>(r)
+      handleResponse<{ digits: number; withName: boolean; hex: boolean }>(r)
     ),
 
-  // Oba pola są opcjonalne i zapisywane niezależnie — w Ustawieniach to dwie osobne sekcje,
+  // Wszystkie pola są opcjonalne i zapisywane niezależnie — w Ustawieniach to osobne sekcje,
   // więc zapis jednej nie może nadpisać drugiej.
-  setItemNumberFormat: (format: { digits?: number; withName?: boolean }) =>
+  setItemNumberFormat: (format: { digits?: number; withName?: boolean; hex?: boolean }) =>
     fetch(`${BASE}/settings/item-number-format`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(format),
-    }).then((r) => handleResponse<{ digits: number; withName: boolean }>(r)),
+    }).then((r) => handleResponse<{ digits: number; withName: boolean; hex: boolean }>(r)),
 
   getItemNumberSequence: () =>
     fetch(`${BASE}/settings/item-number-sequence`).then((r) =>
@@ -1208,6 +1210,30 @@ export const api = {
     fetch(`${BASE}/attachments/${attachmentId}`, { method: "DELETE" }).then((r) =>
       handleResponse<void>(r)
     ),
+
+  getFileVersions: (itemId: string) =>
+    fetch(`${BASE}/items/${itemId}/file-versions`).then((r) => handleResponse<FileVersion[]>(r)),
+
+  fileVersionUrl: (versionId: string) => `${BASE}/file-versions/${versionId}/file`,
+
+  restoreFileVersion: (versionId: string) =>
+    fetch(`${BASE}/file-versions/${versionId}/restore`, { method: "POST" }).then((r) => handleResponse<{ id: string }>(r)),
+
+  deleteFileVersion: (versionId: string) =>
+    fetch(`${BASE}/file-versions/${versionId}`, { method: "DELETE" }).then((r) => handleResponse<void>(r)),
+
+  getFileVersionsSetting: () =>
+    fetch(`${BASE}/settings/file-versions`).then((r) => handleResponse<FileVersionsSetting>(r)),
+
+  setFileVersionsSetting: (setting: { enabled?: boolean; limit?: number }) =>
+    fetch(`${BASE}/settings/file-versions`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(setting),
+    }).then((r) => handleResponse<FileVersionsSetting>(r)),
+
+  deleteAllFileVersions: () =>
+    fetch(`${BASE}/settings/file-versions`, { method: "DELETE" }).then((r) => handleResponse<{ deleted: number }>(r)),
 
   // Weryfikacja klienta — zawsze W KONTEKŚCIE PROJEKTU (ta sama Część w innym projekcie ma
   // własne wpisy, bo akceptuje ją inny klient), stąd projectId w każdej ścieżce.

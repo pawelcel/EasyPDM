@@ -38,6 +38,8 @@ export function useHistoryDescriber() {
         return t("history.attachmentAdded", { fileName: entry.fileName ?? "" })
       case "attachment_removed":
         return t("history.attachmentRemoved", { fileName: entry.fileName ?? "" })
+      case "attachment_restored":
+        return t("history.attachmentRestored", { fileName: entry.fileName ?? "" })
       case "owner_locked":
         return t("history.ownerLocked")
       case "owner_released":

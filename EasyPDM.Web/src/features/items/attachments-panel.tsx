@@ -5,21 +5,11 @@ import { api } from "@/api/client"
 import type { Attachment } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { Hint } from "@/components/ui/hint"
+import { FileVersionsList } from "@/features/items/file-versions-list"
 import { PreviewDialog } from "@/features/preview/preview-dialog"
 import { useLanguage } from "@/i18n/use-language"
+import { formatSize, formatUploadedAt } from "@/lib/file-meta"
 import { previewKindOf } from "@/lib/file-preview"
-
-function formatSize(size: number | null): string {
-  if (size === null) return ""
-  if (size < 1024) return `${size} B`
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function formatUploadedAt(uploadedAt: string | null, language: string): string {
-  if (!uploadedAt) return ""
-  return new Date(uploadedAt).toLocaleString(language)
-}
 
 // "date · size · who" -- the who was only in the item's History before, so a CAD file showed
 // when it arrived but not who sent it.
@@ -386,6 +376,17 @@ function AttachmentsPanel({
           )}
         </div>
       </div>
+
+      <FileVersionsList
+        itemId={itemId}
+        locked={locked}
+        // A new upload or a deletion may have added one.
+        refreshSignal={attachments}
+        onRestored={async () => {
+          await refetch()
+          await onChanged?.()
+        }}
+      />
 
       {/* STEP pod plikami CAD, PDF pod rysunkami: każdy eksport stoi pod tym, z czego powstaje. */}
       <div className="mb-3 flex gap-2 max-md:flex-col">

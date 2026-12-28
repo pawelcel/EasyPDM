@@ -265,6 +265,8 @@ static class RecycleBin
             UNION ALL
             SELECT file_path FROM item_attachments WHERE item_id = ANY(@ids)
             UNION ALL
+            SELECT file_path FROM item_file_versions WHERE item_id = ANY(@ids)
+            UNION ALL
             SELECT a.file_path
             FROM item_client_verification_attachments a
             JOIN item_client_verifications v ON v.id = a.verification_id
