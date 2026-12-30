@@ -379,7 +379,7 @@ static class ItemEndpoints
             // wtedy katalog może go jeszcze nie znać -- zob. MaterialCatalog. Po utworzeniu, bo
             // wpis w katalogu ma sens tylko dla elementu, który naprawdę powstał.
             if (body.Properties.HasValue)
-                await MaterialCatalog.EnsureFromPropertiesAsync(body.Properties.Value, conn, tx);
+                await MaterialCatalog.EnsureFromPropertiesAsync(body.Properties.Value, conn, tx, user.Id);
 
             if (body.ParentId is not null)
             {

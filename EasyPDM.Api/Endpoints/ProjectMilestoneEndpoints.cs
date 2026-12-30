@@ -124,6 +124,7 @@ static class ProjectMilestoneEndpoints
             if (await EditRefusalAsync(conn, ctx, projectId) is { } refused) return refused;
             if (CleanName(body.Name) is not { } name) return InvalidName(body.Name);
             await using var tx = await conn.BeginTransactionAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId, tx);
             int id;
             await using (var cmd = new NpgsqlCommand("""
                 INSERT INTO milestones (position, project_id)
@@ -147,6 +148,7 @@ static class ProjectMilestoneEndpoints
                 cmd.Parameters.AddWithValue("m", id);
                 await cmd.ExecuteNonQueryAsync();
             }
+            await history.SaveAsync();
             await tx.CommitAsync();
             return Results.Ok(await ReadAsync(conn, ctx, projectId));
         });
@@ -159,6 +161,7 @@ static class ProjectMilestoneEndpoints
             if (await EditRefusalAsync(conn, ctx, projectId) is { } refused) return refused;
             if (CleanName(body.Name) is not { } name) return InvalidName(body.Name);
             await using var tx = await conn.BeginTransactionAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId, tx);
             await using (var check = new NpgsqlCommand("SELECT 1 FROM milestones WHERE id = @id AND project_id = @p;", conn, tx))
             {
                 check.Parameters.AddWithValue("id", milestoneId);
@@ -171,6 +174,7 @@ static class ProjectMilestoneEndpoints
                 await del.ExecuteNonQueryAsync();
             }
             await MilestoneEndpoints.WriteNamesAsync(conn, tx, milestoneId, new() { [await MainLanguageAsync(conn, tx, projectId)] = name });
+            await history.SaveAsync();
             await tx.CommitAsync();
             return Results.Ok(await ReadAsync(conn, ctx, projectId));
         });
@@ -182,6 +186,7 @@ static class ProjectMilestoneEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
             if (await EditRefusalAsync(conn, ctx, projectId) is { } refused) return refused;
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             await using (var cmd = new NpgsqlCommand("DELETE FROM milestones WHERE id = @id AND project_id = @p;", conn))
             {
                 cmd.Parameters.AddWithValue("id", milestoneId);
@@ -189,6 +194,7 @@ static class ProjectMilestoneEndpoints
                 if (await cmd.ExecuteNonQueryAsync() == 0) return Results.NotFound();
             }
             await MilestoneEndpoints.RenumberAsync(conn, null);
+            await history.SaveAsync();
             return Results.Ok(await ReadAsync(conn, ctx, projectId));
         });
 
@@ -220,6 +226,7 @@ static class ProjectMilestoneEndpoints
                 due = d;
             }
 
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             await using (var cmd = new NpgsqlCommand($"""
                 INSERT INTO project_milestones (project_id, milestone_id, disabled, due_date)
                 VALUES (@p, @m, COALESCE(@disabled, false), @due)
@@ -234,6 +241,7 @@ static class ProjectMilestoneEndpoints
                 cmd.Parameters.Add(new NpgsqlParameter("due", NpgsqlTypes.NpgsqlDbType.Date) { Value = (object?)due ?? DBNull.Value });
                 await cmd.ExecuteNonQueryAsync();
             }
+            await history.SaveAsync();
             return Results.Ok(await ReadAsync(conn, ctx, projectId));
         });
 
@@ -272,12 +280,14 @@ static class ProjectMilestoneEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
             if (await EditRefusalAsync(conn, ctx, projectId) is { } refused) return refused;
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             await using (var cmd = new NpgsqlCommand("UPDATE projects SET milestones_enabled = @on WHERE id = @p;", conn))
             {
                 cmd.Parameters.AddWithValue("on", body.Enabled.Value);
                 cmd.Parameters.AddWithValue("p", projectId);
                 await cmd.ExecuteNonQueryAsync();
             }
+            await history.SaveAsync();
             return Results.Ok(await ReadAsync(conn, ctx, projectId));
         });
 

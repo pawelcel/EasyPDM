@@ -121,13 +121,14 @@ static class ManufacturerEndpoints
         });
 
         // POST /api/manufacturers   body: { "name": "..." }
-        app.MapPost("/api/manufacturers", async (ManufacturerRequest body) =>
+        app.MapPost("/api/manufacturers", async (ManufacturerRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The manufacturer name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", null);
 
             await using var cmd = new NpgsqlCommand(
                 "INSERT INTO manufacturers (name) VALUES (@name) RETURNING id;", conn);
@@ -136,6 +137,7 @@ static class ManufacturerEndpoints
             try
             {
                 var id = (int)(await cmd.ExecuteScalarAsync())!;
+                await history.SaveAsync(id);
                 return Results.Created($"/api/manufacturers/{id}", new { id });
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -145,13 +147,14 @@ static class ManufacturerEndpoints
         });
 
         // PATCH /api/manufacturers/{id}   body: { "name": "..." }
-        app.MapPatch("/api/manufacturers/{id:int}", async (int id, ManufacturerRequest body) =>
+        app.MapPatch("/api/manufacturers/{id:int}", async (int id, ManufacturerRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The manufacturer name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             await using var cmd = new NpgsqlCommand("UPDATE manufacturers SET name = @name WHERE id = @id;", conn);
             cmd.Parameters.AddWithValue("id", id);
@@ -160,6 +163,7 @@ static class ManufacturerEndpoints
             try
             {
                 var affected = await cmd.ExecuteNonQueryAsync();
+                await history.SaveAsync();
                 return affected == 0 ? Results.NotFound() : Results.Ok();
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -169,24 +173,27 @@ static class ManufacturerEndpoints
         });
 
         // DELETE /api/manufacturers/{id} — kaskadowo usuwa też jego osoby kontaktowe.
-        app.MapDelete("/api/manufacturers/{id:int}", async (int id) =>
+        app.MapDelete("/api/manufacturers/{id:int}", async (int id, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             await using var cmd = new NpgsqlCommand("DELETE FROM manufacturers WHERE id = @id;", conn);
             cmd.Parameters.AddWithValue("id", id);
             await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
 
             return Results.Ok();
         });
 
         // POST /api/manufacturers/{id}/contacts
         // body: { firstName, lastName, phone, position, email, address } — wszystkie pola opcjonalne.
-        app.MapPost("/api/manufacturers/{id:int}/contacts", async (int id, ContactRequest body) =>
+        app.MapPost("/api/manufacturers/{id:int}/contacts", async (int id, ContactRequest body, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             await using (var checkCmd = new NpgsqlCommand("SELECT 1 FROM manufacturers WHERE id = @id;", conn))
             {
@@ -204,14 +211,16 @@ static class ManufacturerEndpoints
             AddContactParameters(cmd, id, body);
 
             var contactId = (int)(await cmd.ExecuteScalarAsync())!;
+            await history.SaveAsync();
             return Results.Created($"/api/manufacturers/{id}/contacts/{contactId}", new { id = contactId });
         });
 
         // PATCH /api/manufacturers/{id}/contacts/{contactId}
-        app.MapPatch("/api/manufacturers/{id:int}/contacts/{contactId:int}", async (int id, int contactId, ContactRequest body) =>
+        app.MapPatch("/api/manufacturers/{id:int}/contacts/{contactId:int}", async (int id, int contactId, ContactRequest body, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             const string sql = """
                 UPDATE manufacturer_contacts SET
@@ -224,32 +233,36 @@ static class ManufacturerEndpoints
             AddContactParameters(cmd, id, body);
 
             var affected = await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
             return affected == 0 ? Results.NotFound() : Results.Ok();
         });
 
         // DELETE /api/manufacturers/{id}/contacts/{contactId}
-        app.MapDelete("/api/manufacturers/{id:int}/contacts/{contactId:int}", async (int id, int contactId) =>
+        app.MapDelete("/api/manufacturers/{id:int}/contacts/{contactId:int}", async (int id, int contactId, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             await using var cmd = new NpgsqlCommand(
                 "DELETE FROM manufacturer_contacts WHERE id = @contactId AND manufacturer_id = @manufacturerId;", conn);
             cmd.Parameters.AddWithValue("contactId", contactId);
             cmd.Parameters.AddWithValue("manufacturerId", id);
             await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
 
             return Results.Ok();
         });
 
         // POST /api/manufacturers/{id}/product-types   body: { "name": "..." }
-        app.MapPost("/api/manufacturers/{id:int}/product-types", async (int id, ProductTypeRequest body) =>
+        app.MapPost("/api/manufacturers/{id:int}/product-types", async (int id, ProductTypeRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The product type name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             await using (var checkCmd = new NpgsqlCommand("SELECT 1 FROM manufacturers WHERE id = @id;", conn))
             {
@@ -267,6 +280,7 @@ static class ManufacturerEndpoints
             try
             {
                 var typeId = (int)(await cmd.ExecuteScalarAsync())!;
+                await history.SaveAsync();
                 return Results.Created($"/api/manufacturers/{id}/product-types/{typeId}", new { id = typeId });
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -276,13 +290,14 @@ static class ManufacturerEndpoints
         });
 
         // PATCH /api/manufacturers/{id}/product-types/{typeId}   body: { "name": "..." }
-        app.MapPatch("/api/manufacturers/{id:int}/product-types/{typeId:int}", async (int id, int typeId, ProductTypeRequest body) =>
+        app.MapPatch("/api/manufacturers/{id:int}/product-types/{typeId:int}", async (int id, int typeId, ProductTypeRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The product type name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             await using var cmd = new NpgsqlCommand(
                 "UPDATE manufacturer_product_types SET name = @name WHERE id = @typeId AND manufacturer_id = @manufacturerId;",
@@ -294,6 +309,7 @@ static class ManufacturerEndpoints
             try
             {
                 var affected = await cmd.ExecuteNonQueryAsync();
+                await history.SaveAsync();
                 return affected == 0 ? Results.NotFound() : Results.Ok();
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -305,16 +321,18 @@ static class ManufacturerEndpoints
         // DELETE /api/manufacturers/{id}/product-types/{typeId} — elementy, które mają tę
         // nazwę zapisaną w properties.productType, zostają nietknięte (to wolny tekst,
         // nie klucz obcy) — dokładnie tak samo jak przy usunięciu samego producenta.
-        app.MapDelete("/api/manufacturers/{id:int}/product-types/{typeId:int}", async (int id, int typeId) =>
+        app.MapDelete("/api/manufacturers/{id:int}/product-types/{typeId:int}", async (int id, int typeId, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             await using var cmd = new NpgsqlCommand(
                 "DELETE FROM manufacturer_product_types WHERE id = @typeId AND manufacturer_id = @manufacturerId;", conn);
             cmd.Parameters.AddWithValue("typeId", typeId);
             cmd.Parameters.AddWithValue("manufacturerId", id);
             await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
 
             return Results.Ok();
         });
@@ -322,13 +340,14 @@ static class ManufacturerEndpoints
         // POST /api/manufacturers/{id}/product-types/{typeId}/subtypes   body: { "name": "..." }
         // Podtyp należy do serii/typu, a ta do producenta — oba ogniwa sprawdzane razem, żeby
         // nie dało się dopisać podtypu do cudzego typu przez podmianę {id} w adresie.
-        app.MapPost("/api/manufacturers/{id:int}/product-types/{typeId:int}/subtypes", async (int id, int typeId, ProductTypeRequest body) =>
+        app.MapPost("/api/manufacturers/{id:int}/product-types/{typeId:int}/subtypes", async (int id, int typeId, ProductTypeRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The subtype name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             await using (var checkCmd = new NpgsqlCommand(
                 "SELECT 1 FROM manufacturer_product_types WHERE id = @typeId AND manufacturer_id = @manufacturerId;", conn))
@@ -348,6 +367,7 @@ static class ManufacturerEndpoints
             try
             {
                 var subtypeId = (int)(await cmd.ExecuteScalarAsync())!;
+                await history.SaveAsync();
                 return Results.Created($"/api/manufacturers/{id}/product-types/{typeId}/subtypes/{subtypeId}", new { id = subtypeId });
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -358,13 +378,14 @@ static class ManufacturerEndpoints
 
         // PATCH /api/manufacturers/{id}/product-types/{typeId}/subtypes/{subtypeId}   body: { "name": "..." }
         app.MapPatch("/api/manufacturers/{id:int}/product-types/{typeId:int}/subtypes/{subtypeId:int}",
-            async (int id, int typeId, int subtypeId, ProductTypeRequest body) =>
+            async (int id, int typeId, int subtypeId, ProductTypeRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The subtype name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             await using var cmd = new NpgsqlCommand(
                 """
@@ -381,6 +402,7 @@ static class ManufacturerEndpoints
             try
             {
                 var affected = await cmd.ExecuteNonQueryAsync();
+                await history.SaveAsync();
                 return affected == 0 ? Results.NotFound() : Results.Ok();
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -391,10 +413,11 @@ static class ManufacturerEndpoints
 
         // DELETE /api/manufacturers/{id}/product-types/{typeId}/subtypes/{subtypeId}
         app.MapDelete("/api/manufacturers/{id:int}/product-types/{typeId:int}/subtypes/{subtypeId:int}",
-            async (int id, int typeId, int subtypeId) =>
+            async (int id, int typeId, int subtypeId, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "manufacturer", id);
 
             await using var cmd = new NpgsqlCommand(
                 """
@@ -407,6 +430,7 @@ static class ManufacturerEndpoints
             cmd.Parameters.AddWithValue("typeId", typeId);
             cmd.Parameters.AddWithValue("manufacturerId", id);
             await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
 
             return Results.Ok();
         });

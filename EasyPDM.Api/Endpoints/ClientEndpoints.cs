@@ -164,13 +164,14 @@ static class ClientEndpoints
         });
 
         // POST /api/clients   body: { name, location? }
-        app.MapPost("/api/clients", async (ClientRequest body) =>
+        app.MapPost("/api/clients", async (ClientRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The client name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", null);
 
             await using var cmd = new NpgsqlCommand(
                 "INSERT INTO clients (name, location) VALUES (@name, @location) RETURNING id;", conn);
@@ -179,6 +180,7 @@ static class ClientEndpoints
             try
             {
                 var id = (int)(await cmd.ExecuteScalarAsync())!;
+                await history.SaveAsync(id);
                 return Results.Created($"/api/clients/{id}", new { id });
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -188,13 +190,14 @@ static class ClientEndpoints
         });
 
         // PATCH /api/clients/{id}   body: { name, location? }
-        app.MapPatch("/api/clients/{id:int}", async (int id, ClientRequest body) =>
+        app.MapPatch("/api/clients/{id:int}", async (int id, ClientRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The client name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             await using var cmd = new NpgsqlCommand(
                 "UPDATE clients SET name = @name, location = @location WHERE id = @id;", conn);
@@ -204,6 +207,7 @@ static class ClientEndpoints
             try
             {
                 var affected = await cmd.ExecuteNonQueryAsync();
+                await history.SaveAsync();
                 return affected == 0 ? Results.NotFound() : Results.Ok();
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -216,10 +220,11 @@ static class ClientEndpoints
         // PRZED usunięciem zbiera fizyczne ścieżki wszystkich plików klienta (kaskada w
         // bazie skasuje same wiersze client_nodes, ale nie fizyczne pliki na dysku) —
         // ta sama dyscyplina co DELETE /api/items/{id} / DELETE /api/projects/{id}.
-        app.MapDelete("/api/clients/{id:int}", async (int id) =>
+        app.MapDelete("/api/clients/{id:int}", async (int id, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             var filePaths = new List<string>();
             await using (var selectCmd = new NpgsqlCommand(
@@ -234,6 +239,7 @@ static class ClientEndpoints
             await using var deleteCmd = new NpgsqlCommand("DELETE FROM clients WHERE id = @id;", conn);
             deleteCmd.Parameters.AddWithValue("id", id);
             var affected = await deleteCmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
             if (affected == 0)
                 return Results.NotFound();
 
@@ -246,10 +252,11 @@ static class ClientEndpoints
         });
 
         // POST /api/clients/{id}/contacts
-        app.MapPost("/api/clients/{id:int}/contacts", async (int id, ClientContactRequest body) =>
+        app.MapPost("/api/clients/{id:int}/contacts", async (int id, ClientContactRequest body, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             await using (var checkCmd = new NpgsqlCommand("SELECT 1 FROM clients WHERE id = @id;", conn))
             {
@@ -267,14 +274,16 @@ static class ClientEndpoints
             AddContactParameters(cmd, id, body);
 
             var contactId = (int)(await cmd.ExecuteScalarAsync())!;
+            await history.SaveAsync();
             return Results.Created($"/api/clients/{id}/contacts/{contactId}", new { id = contactId });
         });
 
         // PATCH /api/clients/{id}/contacts/{contactId}
-        app.MapPatch("/api/clients/{id:int}/contacts/{contactId:int}", async (int id, int contactId, ClientContactRequest body) =>
+        app.MapPatch("/api/clients/{id:int}/contacts/{contactId:int}", async (int id, int contactId, ClientContactRequest body, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             const string sql = """
                 UPDATE client_contacts SET
@@ -287,32 +296,36 @@ static class ClientEndpoints
             AddContactParameters(cmd, id, body);
 
             var affected = await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
             return affected == 0 ? Results.NotFound() : Results.Ok();
         });
 
         // DELETE /api/clients/{id}/contacts/{contactId}
-        app.MapDelete("/api/clients/{id:int}/contacts/{contactId:int}", async (int id, int contactId) =>
+        app.MapDelete("/api/clients/{id:int}/contacts/{contactId:int}", async (int id, int contactId, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             await using var cmd = new NpgsqlCommand(
                 "DELETE FROM client_contacts WHERE id = @contactId AND client_id = @clientId;", conn);
             cmd.Parameters.AddWithValue("contactId", contactId);
             cmd.Parameters.AddWithValue("clientId", id);
             await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
 
             return Results.Ok();
         });
 
         // POST /api/clients/{id}/name2   body: { "name2": "..." }
-        app.MapPost("/api/clients/{id:int}/name2", async (int id, Name2Request body) =>
+        app.MapPost("/api/clients/{id:int}/name2", async (int id, Name2Request body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name2))
                 return Results.BadRequest("Name 2 cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             await using (var checkCmd = new NpgsqlCommand("SELECT 1 FROM clients WHERE id = @id;", conn))
             {
@@ -329,6 +342,7 @@ static class ClientEndpoints
             try
             {
                 var name2Id = (int)(await cmd.ExecuteScalarAsync())!;
+                await history.SaveAsync();
                 return Results.Created($"/api/clients/{id}/name2/{name2Id}", new { id = name2Id });
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -405,13 +419,14 @@ static class ClientEndpoints
         });
 
         // PATCH /api/clients/{id}/name2/{name2Id}   body: { "name2": "...", "location": "..." }
-        app.MapPatch("/api/clients/{id:int}/name2/{name2Id:int}", async (int id, int name2Id, Name2Request body) =>
+        app.MapPatch("/api/clients/{id:int}/name2/{name2Id:int}", async (int id, int name2Id, Name2Request body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name2))
                 return Results.BadRequest("Name 2 cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             await using var cmd = new NpgsqlCommand(
                 "UPDATE client_name2 SET name2 = @name2, location = @location WHERE id = @name2Id AND client_id = @clientId;", conn);
@@ -423,6 +438,7 @@ static class ClientEndpoints
             try
             {
                 var affected = await cmd.ExecuteNonQueryAsync();
+                await history.SaveAsync();
                 return affected == 0 ? Results.NotFound() : Results.Ok();
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -436,10 +452,11 @@ static class ClientEndpoints
         // odróżnieniu od /api/clients/{id}/contacts wyżej, które zawsze zostają
         // kontaktami klienta-rodzica (name2_id NULL), odziedziczonymi (tylko do odczytu)
         // przez KAŻDĄ jego Nazwę 2 w GET /name2/{name2Id} powyżej.
-        app.MapPost("/api/clients/{id:int}/name2/{name2Id:int}/contacts", async (int id, int name2Id, ClientContactRequest body) =>
+        app.MapPost("/api/clients/{id:int}/name2/{name2Id:int}/contacts", async (int id, int name2Id, ClientContactRequest body, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             if (!await Name2ExistsAsync(conn, id, name2Id))
                 return Results.NotFound("Name 2 does not exist.");
@@ -454,15 +471,17 @@ static class ClientEndpoints
             AddContactParameters(cmd, id, body);
 
             var contactId = (int)(await cmd.ExecuteScalarAsync())!;
+            await history.SaveAsync();
             return Results.Created($"/api/clients/{id}/name2/{name2Id}/contacts/{contactId}", new { id = contactId });
         });
 
         // PATCH /api/clients/{id}/name2/{name2Id}/contacts/{contactId}
         app.MapPatch("/api/clients/{id:int}/name2/{name2Id:int}/contacts/{contactId:int}",
-            async (int id, int name2Id, int contactId, ClientContactRequest body) =>
+            async (int id, int name2Id, int contactId, ClientContactRequest body, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             const string sql = """
                 UPDATE client_contacts SET
@@ -476,15 +495,17 @@ static class ClientEndpoints
             AddContactParameters(cmd, id, body);
 
             var affected = await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
             return affected == 0 ? Results.NotFound() : Results.Ok();
         });
 
         // DELETE /api/clients/{id}/name2/{name2Id}/contacts/{contactId}
         app.MapDelete("/api/clients/{id:int}/name2/{name2Id:int}/contacts/{contactId:int}",
-            async (int id, int name2Id, int contactId) =>
+            async (int id, int name2Id, int contactId, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             await using var cmd = new NpgsqlCommand(
                 "DELETE FROM client_contacts WHERE id = @contactId AND client_id = @clientId AND name2_id = @name2Id;", conn);
@@ -492,6 +513,7 @@ static class ClientEndpoints
             cmd.Parameters.AddWithValue("clientId", id);
             cmd.Parameters.AddWithValue("name2Id", name2Id);
             await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
 
             return Results.Ok();
         });
@@ -502,10 +524,11 @@ static class ClientEndpoints
         // Nazwy 2 kasują się kaskadowo w bazie (client_nodes.name2_id ON DELETE CASCADE),
         // ale ich fizyczne pliki trzeba zebrać i skasować z dysku PRZED usunięciem wiersza
         // -- ta sama dyscyplina co DELETE /api/clients/{id} wyżej.
-        app.MapDelete("/api/clients/{id:int}/name2/{name2Id:int}", async (int id, int name2Id) =>
+        app.MapDelete("/api/clients/{id:int}/name2/{name2Id:int}", async (int id, int name2Id, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             var filePaths = new List<string>();
             await using (var selectCmd = new NpgsqlCommand(
@@ -523,6 +546,7 @@ static class ClientEndpoints
             cmd.Parameters.AddWithValue("name2Id", name2Id);
             cmd.Parameters.AddWithValue("clientId", id);
             await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
 
             foreach (var path in filePaths)
             {
@@ -559,13 +583,14 @@ static class ClientEndpoints
         });
 
         // POST /api/clients/{id}/nodes/folder   body: { parentId?, name }
-        app.MapPost("/api/clients/{id:int}/nodes/folder", async (int id, CreateFolderRequest body) =>
+        app.MapPost("/api/clients/{id:int}/nodes/folder", async (int id, CreateFolderRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The folder name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             if (!await ClientAndParentExistAsync(conn, id, body.ParentId))
                 return Results.NotFound();
@@ -580,13 +605,18 @@ static class ClientEndpoints
             cmd.Parameters.AddWithValue("parentId", (object?)body.ParentId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("name", body.Name.Trim());
 
-            await using var reader = await cmd.ExecuteReaderAsync();
-            await reader.ReadAsync();
-            return Results.Ok(ReadNode(reader));
+            object node;
+            await using (var reader = await cmd.ExecuteReaderAsync())
+            {
+                await reader.ReadAsync();
+                node = ReadNode(reader);
+            }
+            await history.SaveAsync();
+            return Results.Ok(node);
         });
 
         // POST /api/clients/{id}/nodes/file   multipart/form-data: file (wymagany), parentId (opcjonalny)
-        app.MapPost("/api/clients/{id:int}/nodes/file", async (int id, HttpRequest request) =>
+        app.MapPost("/api/clients/{id:int}/nodes/file", async (int id, HttpRequest request, HttpContext ctx) =>
         {
             if (!request.HasFormContentType)
                 return Results.BadRequest("Expected multipart/form-data.");
@@ -632,6 +662,7 @@ static class ClientEndpoints
                 """;
             try
             {
+                await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
                 await using var cmd = new NpgsqlCommand(sql, conn);
                 cmd.Parameters.AddWithValue("id", nodeId);
                 cmd.Parameters.AddWithValue("clientId", id);
@@ -641,9 +672,14 @@ static class ClientEndpoints
                 cmd.Parameters.AddWithValue("size", file.Length);
                 cmd.Parameters.AddWithValue("hash", hash);
 
-                await using var reader = await cmd.ExecuteReaderAsync();
-                await reader.ReadAsync();
-                return Results.Ok(ReadNode(reader));
+                object node;
+                await using (var reader = await cmd.ExecuteReaderAsync())
+                {
+                    await reader.ReadAsync();
+                    node = ReadNode(reader);
+                }
+                await history.SaveAsync();
+                return Results.Ok(node);
             }
             catch (Exception e)
             {
@@ -654,13 +690,14 @@ static class ClientEndpoints
 
         // PATCH /api/clients/{id}/nodes/{nodeId}   body: { name } — zmiana nazwy; ścieżka
         // fizyczna oparta o UUID nigdy się nie zmienia.
-        app.MapPatch("/api/clients/{id:int}/nodes/{nodeId:guid}", async (int id, Guid nodeId, RenameNodeRequest body) =>
+        app.MapPatch("/api/clients/{id:int}/nodes/{nodeId:guid}", async (int id, Guid nodeId, RenameNodeRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             await using var cmd = new NpgsqlCommand(
                 "UPDATE client_nodes SET name = @name WHERE id = @nodeId AND client_id = @clientId;", conn);
@@ -669,16 +706,18 @@ static class ClientEndpoints
             cmd.Parameters.AddWithValue("clientId", id);
 
             var affected = await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
             return affected == 0 ? Results.NotFound() : Results.Ok();
         });
 
         // DELETE /api/clients/{id}/nodes/{nodeId} — rekurencyjny CTE zbiera file_path
         // całego poddrzewa PRZED DELETE (ta sama dyscyplina co DELETE /api/items/{id}),
         // dopiero potem kasuje wiersz (kaskada w bazie usuwa resztę poddrzewa).
-        app.MapDelete("/api/clients/{id:int}/nodes/{nodeId:guid}", async (int id, Guid nodeId) =>
+        app.MapDelete("/api/clients/{id:int}/nodes/{nodeId:guid}", async (int id, Guid nodeId, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             const string selectSql = """
                 WITH RECURSIVE subtree AS (
@@ -704,6 +743,7 @@ static class ClientEndpoints
             deleteCmd.Parameters.AddWithValue("nodeId", nodeId);
             deleteCmd.Parameters.AddWithValue("clientId", id);
             var affected = await deleteCmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
             if (affected == 0)
                 return Results.NotFound();
 
@@ -814,13 +854,14 @@ static class ClientEndpoints
         });
 
         // POST /api/clients/{id}/name2/{name2Id}/nodes/folder   body: { parentId?, name }
-        app.MapPost("/api/clients/{id:int}/name2/{name2Id:int}/nodes/folder", async (int id, int name2Id, CreateFolderRequest body) =>
+        app.MapPost("/api/clients/{id:int}/name2/{name2Id:int}/nodes/folder", async (int id, int name2Id, CreateFolderRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The folder name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             if (!await ClientAndParentExistAsync(conn, id, body.ParentId, name2Id))
                 return Results.NotFound();
@@ -836,13 +877,18 @@ static class ClientEndpoints
             cmd.Parameters.AddWithValue("parentId", (object?)body.ParentId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("name", body.Name.Trim());
 
-            await using var reader = await cmd.ExecuteReaderAsync();
-            await reader.ReadAsync();
-            return Results.Ok(ReadNode(reader));
+            object node;
+            await using (var reader = await cmd.ExecuteReaderAsync())
+            {
+                await reader.ReadAsync();
+                node = ReadNode(reader);
+            }
+            await history.SaveAsync();
+            return Results.Ok(node);
         });
 
         // POST /api/clients/{id}/name2/{name2Id}/nodes/file   multipart/form-data: file (wymagany), parentId (opcjonalny)
-        app.MapPost("/api/clients/{id:int}/name2/{name2Id:int}/nodes/file", async (int id, int name2Id, HttpRequest request) =>
+        app.MapPost("/api/clients/{id:int}/name2/{name2Id:int}/nodes/file", async (int id, int name2Id, HttpRequest request, HttpContext ctx) =>
         {
             if (!request.HasFormContentType)
                 return Results.BadRequest("Expected multipart/form-data.");
@@ -888,6 +934,7 @@ static class ClientEndpoints
                 """;
             try
             {
+                await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
                 await using var cmd = new NpgsqlCommand(sql, conn);
                 cmd.Parameters.AddWithValue("id", nodeId);
                 cmd.Parameters.AddWithValue("clientId", id);
@@ -898,9 +945,14 @@ static class ClientEndpoints
                 cmd.Parameters.AddWithValue("size", file.Length);
                 cmd.Parameters.AddWithValue("hash", hash);
 
-                await using var reader = await cmd.ExecuteReaderAsync();
-                await reader.ReadAsync();
-                return Results.Ok(ReadNode(reader));
+                object node;
+                await using (var reader = await cmd.ExecuteReaderAsync())
+                {
+                    await reader.ReadAsync();
+                    node = ReadNode(reader);
+                }
+                await history.SaveAsync();
+                return Results.Ok(node);
             }
             catch (Exception e)
             {
@@ -911,13 +963,14 @@ static class ClientEndpoints
 
         // PATCH /api/clients/{id}/name2/{name2Id}/nodes/{nodeId}   body: { name }
         app.MapPatch("/api/clients/{id:int}/name2/{name2Id:int}/nodes/{nodeId:guid}",
-            async (int id, int name2Id, Guid nodeId, RenameNodeRequest body) =>
+            async (int id, int name2Id, Guid nodeId, RenameNodeRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             await using var cmd = new NpgsqlCommand(
                 "UPDATE client_nodes SET name = @name WHERE id = @nodeId AND client_id = @clientId AND name2_id = @name2Id;", conn);
@@ -927,6 +980,7 @@ static class ClientEndpoints
             cmd.Parameters.AddWithValue("name2Id", name2Id);
 
             var affected = await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
             return affected == 0 ? Results.NotFound() : Results.Ok();
         });
 
@@ -934,10 +988,11 @@ static class ClientEndpoints
         // DELETE /api/clients/{id}/nodes/{nodeId} wyżej (rekurencyjny CTE zbiera file_path
         // PRZED DELETE), tylko dodatkowo korzeń poddrzewa musi należeć do tej Nazwy 2.
         app.MapDelete("/api/clients/{id:int}/name2/{name2Id:int}/nodes/{nodeId:guid}",
-            async (int id, int name2Id, Guid nodeId) =>
+            async (int id, int name2Id, Guid nodeId, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "client", id);
 
             const string selectSql = """
                 WITH RECURSIVE subtree AS (
@@ -966,6 +1021,7 @@ static class ClientEndpoints
             deleteCmd.Parameters.AddWithValue("clientId", id);
             deleteCmd.Parameters.AddWithValue("name2Id", name2Id);
             var affected = await deleteCmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
             if (affected == 0)
                 return Results.NotFound();
 

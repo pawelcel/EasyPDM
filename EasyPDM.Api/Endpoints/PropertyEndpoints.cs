@@ -134,7 +134,7 @@ static class PropertyEndpoints
 
             // Nieznany materiał z makra CAD zakłada się sam -- zob. MaterialCatalog, gdzie
             // leży powód i dlaczego to samo robi ścieżka tworzenia elementu.
-            await MaterialCatalog.EnsureFromPropertiesAsync(body, conn, tx);
+            await MaterialCatalog.EnsureFromPropertiesAsync(body, conn, tx, user.Id);
 
             var prefixRecalculated = false;
             if (newRodzaj is not null)

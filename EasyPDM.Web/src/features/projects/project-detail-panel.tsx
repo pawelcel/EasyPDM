@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label"
 import { PANEL_CARD } from "@/components/ui/panel-card"
 import { SectionLabel } from "@/components/ui/section-label"
 import { useClients } from "@/features/clients/use-clients"
+import { CatalogHistoryCard } from "@/features/history/catalog-history"
 import { DocumentationDialog } from "@/features/items/documentation-dialog"
 import { ClientVerificationOverview } from "@/features/projects/client-verification-overview"
 import { ProjectAttachmentsPanel } from "@/features/projects/project-attachments-panel"
@@ -440,6 +441,8 @@ function ProjectDetailPanel({
       <ProjectProgressCard projectId={project.id} reloadKey={milestonesVersion} onSelectItem={onSelectItem} />
 
       <ClientVerificationOverview summaries={clientVerifications} onSelectItem={onSelectItem} />
+
+      <CatalogHistoryCard path={`projects/${project.id}`} />
 
       {!hideActions && confirmingDelete && (
         <ConfirmDialog

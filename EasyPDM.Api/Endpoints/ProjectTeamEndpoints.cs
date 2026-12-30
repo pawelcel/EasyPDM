@@ -69,6 +69,7 @@ static class ProjectTeamEndpoints
                 return AdminOnly();
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             if (!await ProjectExistsAsync(conn, projectId))
                 return Results.NotFound();
             if (body.UserId is not null && !await IsCandidateAsync(conn, projectId, body.UserId.Value))
@@ -81,6 +82,7 @@ static class ProjectTeamEndpoints
                 await cmd.ExecuteNonQueryAsync();
             }
             await PruneAsync(conn, projectId);
+            await history.SaveAsync();
             return Results.Ok();
         });
 
@@ -97,6 +99,7 @@ static class ProjectTeamEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             if (!await ProjectExistsAsync(conn, projectId))
                 return Results.NotFound();
             if (!await IsCandidateAsync(conn, projectId, body.UserId.Value))
@@ -112,6 +115,7 @@ static class ProjectTeamEndpoints
             cmd.Parameters.AddWithValue("role", role);
             if (await cmd.ExecuteScalarAsync() is not long id)
                 return Results.Conflict("This person already has this role on the project.");
+            await history.SaveAsync();
             return Results.Ok(new { id });
         });
 
@@ -125,13 +129,17 @@ static class ProjectTeamEndpoints
                 return Results.BadRequest($"The role can be at most {MaxRoleLength} characters long.");
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             await using var cmd = new NpgsqlCommand("UPDATE project_team SET role = @role WHERE project_id = @projectId AND id = @id;", conn);
             cmd.Parameters.AddWithValue("role", role);
             cmd.Parameters.AddWithValue("projectId", projectId);
             cmd.Parameters.AddWithValue("id", id);
             try
             {
-                return await cmd.ExecuteNonQueryAsync() == 0 ? Results.NotFound() : Results.Ok();
+                if (await cmd.ExecuteNonQueryAsync() == 0)
+                    return Results.NotFound();
+                await history.SaveAsync();
+                return Results.Ok();
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
             {
@@ -146,6 +154,7 @@ static class ProjectTeamEndpoints
                 return AdminOnly();
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             await using (var cmd = new NpgsqlCommand("DELETE FROM project_team WHERE project_id = @projectId AND id = @id;", conn))
             {
                 cmd.Parameters.AddWithValue("projectId", projectId);
@@ -153,6 +162,7 @@ static class ProjectTeamEndpoints
                 await cmd.ExecuteNonQueryAsync();
             }
             await PruneAsync(conn, projectId);
+            await history.SaveAsync();
             return Results.Ok();
         });
 

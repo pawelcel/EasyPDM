@@ -100,6 +100,7 @@ static class ProjectAttachmentEndpoints
                 """;
             try
             {
+                await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
                 await using var cmd = new NpgsqlCommand(insertSql, conn);
                 cmd.Parameters.AddWithValue("id", attachmentId);
                 cmd.Parameters.AddWithValue("projectId", projectId);
@@ -109,6 +110,7 @@ static class ProjectAttachmentEndpoints
                 cmd.Parameters.AddWithValue("role", (object?)role ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("uploadedBy", user.Id);
                 await cmd.ExecuteNonQueryAsync();
+                await history.SaveAsync();
             }
             catch (Exception e)
             {
@@ -169,12 +171,14 @@ static class ProjectAttachmentEndpoints
             if (!await ItemEndpoints.HasProjectAccessAsync(conn, ctx, projectId))
                 return ItemEndpoints.ProjectAccessForbidden();
 
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             await using (var cmd = new NpgsqlCommand("DELETE FROM project_attachments WHERE id = @id;", conn))
             {
                 cmd.Parameters.AddWithValue("id", id);
                 await cmd.ExecuteNonQueryAsync();
             }
 
+            await history.SaveAsync();
             StoredFiles.Delete(filePath);
 
             return Results.Ok();

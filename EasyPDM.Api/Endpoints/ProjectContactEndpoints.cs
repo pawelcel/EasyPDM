@@ -65,6 +65,7 @@ static class ProjectContactEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             var project = await ProjectClientAsync(conn, projectId);
             if (project is null)
                 return Results.NotFound();
@@ -83,6 +84,7 @@ static class ProjectContactEndpoints
             cmd.Parameters.AddWithValue("role", role);
             if (await cmd.ExecuteScalarAsync() is not long id)
                 return Results.Conflict("This person already has this role on the project.");
+            await history.SaveAsync();
             return Results.Ok(new { id });
         });
 
@@ -97,6 +99,7 @@ static class ProjectContactEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             await using var cmd = new NpgsqlCommand(
                 "UPDATE project_contacts SET role = @role WHERE project_id = @projectId AND id = @id;", conn);
             cmd.Parameters.AddWithValue("role", role);
@@ -104,7 +107,10 @@ static class ProjectContactEndpoints
             cmd.Parameters.AddWithValue("id", id);
             try
             {
-                return await cmd.ExecuteNonQueryAsync() == 0 ? Results.NotFound() : Results.Ok();
+                if (await cmd.ExecuteNonQueryAsync() == 0)
+                    return Results.NotFound();
+                await history.SaveAsync();
+                return Results.Ok();
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
             {
@@ -119,11 +125,13 @@ static class ProjectContactEndpoints
                 return AdminOnly();
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
             await using var cmd = new NpgsqlCommand(
                 "DELETE FROM project_contacts WHERE project_id = @projectId AND id = @id;", conn);
             cmd.Parameters.AddWithValue("projectId", projectId);
             cmd.Parameters.AddWithValue("id", id);
             await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
             return Results.Ok();
         });
     }

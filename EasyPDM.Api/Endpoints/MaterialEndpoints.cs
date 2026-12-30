@@ -31,13 +31,14 @@ static class MaterialEndpoints
         });
 
         // POST /api/materials   body: { "name": "Stal S235", "group": "Stal", "subgroup": "Węglowe" }
-        app.MapPost("/api/materials", async (MaterialRequest body) =>
+        app.MapPost("/api/materials", async (MaterialRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The material name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "material", null);
 
             const string sql = """
                 INSERT INTO materials (name, group_name, subgroup_name)
@@ -52,6 +53,7 @@ static class MaterialEndpoints
             try
             {
                 var id = (int)(await cmd.ExecuteScalarAsync())!;
+                await history.SaveAsync(id);
                 return Results.Created($"/api/materials/{id}", new { id });
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -61,13 +63,14 @@ static class MaterialEndpoints
         });
 
         // PATCH /api/materials/{id}   body: { "name": "...", "group": "...", "subgroup": "..." }
-        app.MapPatch("/api/materials/{id:int}", async (int id, MaterialRequest body) =>
+        app.MapPatch("/api/materials/{id:int}", async (int id, MaterialRequest body, HttpContext ctx) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("The material name cannot be empty.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "material", id);
 
             const string sql = """
                 UPDATE materials SET name = @name, group_name = @group, subgroup_name = @subgroup
@@ -82,6 +85,7 @@ static class MaterialEndpoints
             try
             {
                 var affected = await cmd.ExecuteNonQueryAsync();
+                await history.SaveAsync();
                 return affected == 0 ? Results.NotFound() : Results.Ok();
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -91,14 +95,16 @@ static class MaterialEndpoints
         });
 
         // DELETE /api/materials/{id}
-        app.MapDelete("/api/materials/{id:int}", async (int id) =>
+        app.MapDelete("/api/materials/{id:int}", async (int id, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "material", id);
 
             await using var cmd = new NpgsqlCommand("DELETE FROM materials WHERE id = @id;", conn);
             cmd.Parameters.AddWithValue("id", id);
             await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
 
             return Results.Ok();
         });

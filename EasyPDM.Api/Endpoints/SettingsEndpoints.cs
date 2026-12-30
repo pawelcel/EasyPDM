@@ -166,6 +166,8 @@ static class SettingsEndpoints
                 await using (var cmd = new NpgsqlCommand("DELETE FROM projects;", conn))
                     deletedProjects = await cmd.ExecuteNonQueryAsync();
 
+                await CatalogHistory.ClearAsync(conn, "project");
+
                 // Po skasowaniu WSZYSTKICH elementów baza gwarantowanie nie ma już
                 // żadnego item_number — restart sekwencji od 1 jest więc zawsze
                 // bezpieczny (bez ryzyka kolizji z czymkolwiek, co mogłoby jeszcze
@@ -190,6 +192,7 @@ static class SettingsEndpoints
                 // czyszczone.
                 await using var cmd = new NpgsqlCommand("DELETE FROM clients;", conn);
                 await cmd.ExecuteNonQueryAsync();
+                await CatalogHistory.ClearAsync(conn, "client");
             }
 
             if (body.Materials)
@@ -198,6 +201,7 @@ static class SettingsEndpoints
                 // trzymają tylko nazwę materiału jako wolny tekst we properties, bez FK).
                 await using var cmd = new NpgsqlCommand("DELETE FROM materials;", conn);
                 await cmd.ExecuteNonQueryAsync();
+                await CatalogHistory.ClearAsync(conn, "material");
             }
 
             if (body.Processes)
@@ -206,6 +210,7 @@ static class SettingsEndpoints
                 // tylko nazwy obróbek w properties.processes, bez FK, więc zostają nietknięte.
                 await using var cmd = new NpgsqlCommand("DELETE FROM processes;", conn);
                 await cmd.ExecuteNonQueryAsync();
+                await CatalogHistory.ClearAsync(conn, "process");
             }
 
             if (body.Company)
@@ -221,6 +226,7 @@ static class SettingsEndpoints
                 // (ON DELETE CASCADE) — analogicznie bez własnych plików na dysku.
                 await using var cmd = new NpgsqlCommand("DELETE FROM manufacturers;", conn);
                 await cmd.ExecuteNonQueryAsync();
+                await CatalogHistory.ClearAsync(conn, "manufacturer");
             }
 
             // Kaskady powyżej NIE ruszają fizycznych plików (ta sama lekcja co przy

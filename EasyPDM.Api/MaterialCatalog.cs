@@ -16,7 +16,7 @@ static class MaterialCatalog
     // ON CONFLICT DO NOTHING zamiast sprawdzania "czy jest": dwa makra wysyłające równolegle
     // ten sam materiał nie mogą się wywrócić na wyścigu.
     public static async Task EnsureFromPropertiesAsync(
-        JsonElement properties, NpgsqlConnection conn, NpgsqlTransaction? tx = null)
+        JsonElement properties, NpgsqlConnection conn, NpgsqlTransaction? tx, Guid? userId)
     {
         if (!properties.TryGetProperty("material", out var materialValue)
             || materialValue.ValueKind != JsonValueKind.String)
@@ -26,8 +26,13 @@ static class MaterialCatalog
         if (string.IsNullOrEmpty(materialName))
             return;
 
-        await using var cmd = new NpgsqlCommand(
-            "INSERT INTO materials (name) VALUES (@name) ON CONFLICT (name) DO NOTHING;", conn, tx);
+        // The history of the material says that it came with an item (field "item"), and whose.
+        await using var cmd = new NpgsqlCommand("""
+            WITH added AS (INSERT INTO materials (name) VALUES (@name) ON CONFLICT (name) DO NOTHING RETURNING id, name)
+            INSERT INTO catalog_history (kind, entity_id, entity_name, change, field, user_id)
+            SELECT 'material', id::text, name, 'created', 'item', @user FROM added;
+            """, conn, tx);
+        cmd.Parameters.Add(new NpgsqlParameter("user", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)userId ?? DBNull.Value });
         cmd.Parameters.AddWithValue("name", materialName);
         await cmd.ExecuteNonQueryAsync();
     }

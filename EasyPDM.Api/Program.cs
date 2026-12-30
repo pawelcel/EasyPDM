@@ -311,6 +311,7 @@ app.MapStructureEndpoints(connectionString);
 app.MapBomEndpoints(connectionString);
 app.MapDocumentationEndpoints(connectionString);
 app.MapHistoryEndpoints(connectionString);
+app.MapCatalogHistoryEndpoints(connectionString);
 app.MapMaterialEndpoints(connectionString);
 app.MapProcessEndpoints(connectionString);
 app.MapProjectLanguageEndpoints(connectionString);

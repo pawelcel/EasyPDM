@@ -15,6 +15,7 @@ import { ContactDialog } from "@/features/clients/client-contact-dialog"
 import { ClientProjectsList } from "@/features/clients/client-projects-list"
 import { ClientFileSearch } from "@/features/clients/client-file-search"
 import { ClientFileTree } from "@/features/clients/client-file-tree"
+import { CatalogHistoryList } from "@/features/history/catalog-history"
 import { useCatalogEditable } from "@/features/settings/catalog-editable-context"
 import { useLanguage } from "@/i18n/use-language"
 
@@ -268,6 +269,11 @@ function ClientDetailPanel({
           <ClientFileSearch clientId={id} />
           <ClientFileTree clientId={id} />
         </div>
+      </div>
+
+      <div>
+        <SectionLabel>{t("history.title")}</SectionLabel>
+        <CatalogHistoryList path={`clients/${id}`} className="max-h-60" />
       </div>
 
       {confirmingDelete && (

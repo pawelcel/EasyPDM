@@ -39,6 +39,7 @@ static class ProjectAccessEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
 
             const string sql = """
                 INSERT INTO project_users (project_id, user_id)
@@ -49,6 +50,7 @@ static class ProjectAccessEndpoints
             cmd.Parameters.AddWithValue("projectId", projectId);
             cmd.Parameters.AddWithValue("userId", userId);
             var affected = await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
 
             // affected == 0 znaczy, że przypisanie już istniało (ON CONFLICT DO NOTHING) —
             // nie powiadamiamy o czymś, co faktycznie się nie zmieniło.
@@ -70,6 +72,7 @@ static class ProjectAccessEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", projectId);
 
             // Nazwa projektu doczytana PRZED DELETE z project_users (projekt sam w sobie nie
             // jest tu kasowany, ale i tak najprościej trzymać się tego samego "czytaj przed
@@ -82,13 +85,14 @@ static class ProjectAccessEndpoints
             cmd.Parameters.AddWithValue("userId", userId);
             var affected = await cmd.ExecuteNonQueryAsync();
 
-            if (affected > 0 && projectName is not null)
-                await Notifications.NotifyAsync(conn, app.Logger, userId, "project_unassigned", new { projectName }, projectId: projectId);
-
             // Without access the person can no longer lead it, take part in it or work on its
             // assemblies (ProjectTeamEndpoints).
             if (affected > 0)
                 await ProjectTeamEndpoints.PruneAsync(conn, projectId);
+            await history.SaveAsync();
+
+            if (affected > 0 && projectName is not null)
+                await Notifications.NotifyAsync(conn, app.Logger, userId, "project_unassigned", new { projectName }, projectId: projectId);
 
             return Results.Ok();
         });

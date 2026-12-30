@@ -82,6 +82,8 @@ public partial class EveryEndpointAccessTests
         "POST /api/auth/browser-bridge-ticket", "GET /api/auth/device/{userCode}", "POST /api/auth/device/{userCode}/approve",
         "POST /api/auth/device/{userCode}/deny", "GET /api/auth/me", "PATCH /api/auth/password",
         "DELETE /api/cad-requests", "GET /api/cad-requests", "PUT /api/cad-requests", "POST /api/cad-requests/take", "GET /api/cad-requests/taken",
+        "GET /api/clients/{id}/history", "GET /api/manufacturers/history", "GET /api/manufacturers/{id}/history",
+        "GET /api/materials/history", "GET /api/materials/{id}/history", "GET /api/processes/history", "GET /api/processes/{id}/history",
         "GET /api/clients", "POST /api/clients", "DELETE /api/clients/{id}", "GET /api/clients/{id}", "PATCH /api/clients/{id}",
         "POST /api/clients/{id}/contacts", "DELETE /api/clients/{id}/contacts/{contactId}", "PATCH /api/clients/{id}/contacts/{contactId}",
         "POST /api/clients/{id}/name2", "DELETE /api/clients/{id}/name2/{name2Id}", "GET /api/clients/{id}/name2/{name2Id}",

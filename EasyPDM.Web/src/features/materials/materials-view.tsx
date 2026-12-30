@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react"
-import { Pencil, Trash2 } from "lucide-react"
+import { History, Pencil, Trash2 } from "lucide-react"
 
 import { api, ApiError } from "@/api/client"
 import type { Material } from "@/api/types"
@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { CatalogHistoryDialog } from "@/features/history/catalog-history"
 import { useMaterials } from "@/features/materials/use-materials"
 import { useLanguage } from "@/i18n/use-language"
 
@@ -85,18 +86,26 @@ function MaterialsView({ readOnly = false }: { readOnly?: boolean }) {
 
       <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          {!readOnly && (
-            <MaterialDialog
-              trigger={<Button>{t("material.addButton")}</Button>}
-              title={t("material.addTitle")}
-              confirmLabel={t("common.add")}
-              materials={materials}
-              onSubmit={async (body) => {
-                await api.addMaterial(body)
-                await refetch()
-              }}
+          <div className="flex flex-wrap items-center gap-2">
+            {!readOnly && (
+              <MaterialDialog
+                trigger={<Button>{t("material.addButton")}</Button>}
+                title={t("material.addTitle")}
+                confirmLabel={t("common.add")}
+                materials={materials}
+                onSubmit={async (body) => {
+                  await api.addMaterial(body)
+                  await refetch()
+                }}
+              />
+            )}
+            <CatalogHistoryDialog
+              trigger={<Button variant="outline">{t("catalogHistory.recent")}</Button>}
+              title={t("catalogHistory.recentTitle", { catalog: t("nav.materials") })}
+              path="materials"
+              showNames
             />
-          )}
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {existingGroups.length > 0 && (
@@ -167,33 +176,44 @@ function MaterialsView({ readOnly = false }: { readOnly?: boolean }) {
                     </span>
                   )}
                 </span>
-                {!readOnly && (
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <MaterialDialog
-                      trigger={
-                        <Button size="icon-xs" variant="ghost" aria-label={t("common.editNamed", { name: m.name })}>
-                          <Pencil className="size-3.5 text-muted-foreground" />
-                        </Button>
-                      }
-                      title={t("material.editTitle")}
-                      confirmLabel={t("common.save")}
-                      initial={m}
-                      materials={materials}
-                      onSubmit={async (body) => {
-                        await api.updateMaterial(m.id, body)
-                        await refetch()
-                      }}
-                    />
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={t("common.deleteNamed", { name: m.name })}
-                      onClick={() => setConfirmingDeleteId(m.id)}
-                    >
-                      <Trash2 className="size-3.5 text-muted-foreground" />
-                    </Button>
-                  </div>
-                )}
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <CatalogHistoryDialog
+                    trigger={
+                      <Button size="icon-xs" variant="ghost" aria-label={t("catalogHistory.named", { name: m.name })} title={t("history.title")}>
+                        <History className="size-3.5 text-muted-foreground" />
+                      </Button>
+                    }
+                    title={t("catalogHistory.named", { name: m.name })}
+                    path={`materials/${m.id}`}
+                  />
+                  {!readOnly && (
+                    <>
+                      <MaterialDialog
+                        trigger={
+                          <Button size="icon-xs" variant="ghost" aria-label={t("common.editNamed", { name: m.name })}>
+                            <Pencil className="size-3.5 text-muted-foreground" />
+                          </Button>
+                        }
+                        title={t("material.editTitle")}
+                        confirmLabel={t("common.save")}
+                        initial={m}
+                        materials={materials}
+                        onSubmit={async (body) => {
+                          await api.updateMaterial(m.id, body)
+                          await refetch()
+                        }}
+                      />
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label={t("common.deleteNamed", { name: m.name })}
+                        onClick={() => setConfirmingDeleteId(m.id)}
+                      >
+                        <Trash2 className="size-3.5 text-muted-foreground" />
+                      </Button>
+                    </>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

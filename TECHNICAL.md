@@ -1134,6 +1134,8 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | GET | `/api/items/{id}/revisions` | revision comment history (only revisions with a comment) |
 | GET | `/api/items/{id}/title-block` | data for a drawing title block, in the home project's main language: field labels, name (+ translations if the project is multilingual), drawing number, revision, material, drawn by / approved by with dates (current revision only), processes, revision table (B, C, …), company name and logo |
 | GET | `/api/items/{id}/history` | full history: creation, status changes, revisions, attachment added/removed, owner lock/release (when/who/description), chronologically; `userId` beside the name tells apart two people who share one |
+| GET | `/api/{projects,clients,manufacturers,processes,materials}/{id}/history` | who changed what in it, newest first, at most 500 entries: `change` (created/deleted/changed/added/removed), `part` (empty = the entry itself, else contact, name2, file, milestone, …), `label`, `field`, `oldValue`, `newValue`, `userName`, `at`; a project's needs access to the project |
+| GET | `/api/{manufacturers,processes,materials}/history` | the same for the whole catalog, deleted entries included |
 | GET/POST/PATCH/DELETE | `/api/materials[/{id}]` | material catalog (name + group/subgroup) |
 | GET/POST/PATCH/DELETE | `/api/processes[/{id}]` | process catalog (name, description, `forParts`/`forAssemblies`) |
 | PUT | `/api/processes/{id}/texts` | a process's name and description in every language at once |
@@ -1571,14 +1573,23 @@ right after logging in.
    SolidWorks macros, registered in `storage/components/`): the same name replaces that revision's file and a new
    name stands beside it. A file attached by hand to a CAD slot under the same name
    replaces the earlier one, whatever revision that one belonged to.
-3. **History covers items only.** Creating an item, status changes, revision comments,
+3. **What the history covers.** Creating an item, status changes, revision comments,
    attachments, owner lock/release and changes of name, properties and tags
    (`item_change_history`, migration 077) all record who did it, visible in the "History".
    So do changes of the structure (`StructureHistory.cs`, migration 103): lines added to an
    assembly's BOM, taken out or given another quantity are in the history of the assembly,
    and moves between folders and projects in that of the part or assembly moved. It is a log,
-   the BOM has no versions. The order of a BOM (L.p.) and changes of projects and clients
-   themselves are not recorded. A property or name
+   the BOM has no versions. The order of a BOM (L.p.) is not recorded.
+   Projects, clients, manufacturers, processes and materials have a history of their own
+   (`CatalogHistory.cs`, migration 104, one table `catalog_history` without a foreign key to the
+   entry, so the entry about a deletion survives it). A write endpoint opens it before the change
+   and calls `SaveAsync` after it; the difference of the whole entry before and after is written in
+   the same transaction, so **a new write endpoint for any of these has to do the same, and
+   without `SaveAsync` its change is rolled back**. For a contact's phone, e-mail, address and
+   position only the fact of the change is kept, never the values. Not recorded: the order of
+   milestones, and what a change elsewhere does to an entry (a deleted client disappearing from
+   its projects, the company's languages and milestones in Settings, a deleted user account).
+   Clearing a category in Settings clears its history. A property or name
    change is recorded only when the value really changes (compared as `jsonb`, so `1.50`
    equals `1.5`), so the mass and material a CAD macro sends on every save add nothing.
    What came first is never read from the clock where it decides something: `seq` (migration

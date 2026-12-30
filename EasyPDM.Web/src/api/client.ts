@@ -1,5 +1,6 @@
 import { localDate } from "@/lib/local-date"
 import type {
+  CatalogHistoryEntry,
   Attachment,
   FileVersion,
   FileVersionsSetting,
@@ -145,6 +146,16 @@ async function handleResponse<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T
   const text = await res.text()
   return text ? (JSON.parse(text) as T) : (undefined as T)
+}
+
+// Sent after everything saved: a history on the page then reads itself again, whichever of the cards
+// around it made the change.
+export const SAVED_EVENT = "easypdm:saved"
+
+async function fetch(input: string, init?: RequestInit): Promise<Response> {
+  const res = await window.fetch(input, init)
+  if (res.ok && init?.method && init.method !== "GET") window.dispatchEvent(new Event(SAVED_EVENT))
+  return res
 }
 
 function json(body: unknown): RequestInit {
@@ -406,6 +417,10 @@ export const api = {
 
   getItemHistory: (itemId: string) =>
     fetch(`${BASE}/items/${itemId}/history`).then((r) => handleResponse<HistoryEntry[]>(r)),
+
+  // path: "projects/<id>", "clients/<id>", "materials/<id>", ... or a whole catalog: "materials".
+  getCatalogHistory: (path: string) =>
+    fetch(`${BASE}/${path}/history`).then((r) => handleResponse<CatalogHistoryEntry[]>(r)),
 
   getUsedIn: (itemId: string) =>
     fetch(`${BASE}/items/${itemId}/used-in`).then((r) => handleResponse<UsedInEntry[]>(r)),

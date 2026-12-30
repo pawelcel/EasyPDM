@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from "react"
-import { Pencil, Plus, Trash2 } from "lucide-react"
+import { History, Pencil, Plus, Trash2 } from "lucide-react"
 
 import { api, ApiError } from "@/api/client"
 import type { ManufacturerContact, ManufacturerDetail } from "@/api/types"
@@ -30,6 +30,7 @@ import { SectionLabel } from "@/components/ui/section-label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { usePhoneDetails } from "@/hooks/use-phone-details"
+import { CatalogHistoryDialog } from "@/features/history/catalog-history"
 import { useManufacturers } from "@/features/manufacturers/use-manufacturers"
 import { useCatalogEditable } from "@/features/settings/catalog-editable-context"
 import { useLanguage } from "@/i18n/use-language"
@@ -57,6 +58,16 @@ function ManufacturersView() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t("manufacturer.searchPlaceholder")}
             className="flex-1"
+          />
+          <CatalogHistoryDialog
+            trigger={
+              <Button size="icon-sm" variant="outline" aria-label={t("catalogHistory.recent")} title={t("catalogHistory.recent")}>
+                <History className="size-4" />
+              </Button>
+            }
+            title={t("catalogHistory.recentTitle", { catalog: t("nav.manufacturers") })}
+            path="manufacturers"
+            showNames
           />
           {editable && (
             <NewManufacturerDialog
@@ -440,6 +451,20 @@ function ManufacturerDetailPanel({
           )}
           <FormError>{nameError}</FormError>
         </div>
+        <CatalogHistoryDialog
+          trigger={
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label={t("catalogHistory.named", { name: manufacturer.name })}
+              title={t("history.title")}
+            >
+              <History className="size-4" />
+            </Button>
+          }
+          title={t("catalogHistory.named", { name: manufacturer.name })}
+          path={`manufacturers/${id}`}
+        />
         {editable && (
           <Button
             size="sm"

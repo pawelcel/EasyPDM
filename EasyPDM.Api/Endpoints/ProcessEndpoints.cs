@@ -56,7 +56,7 @@ static class ProcessEndpoints
 
         // POST /api/processes   body: { "name": "Spawanie", "description": "...", "forParts": false, "forAssemblies": true }
         // Nazwa i opis zapisują się w domyślnym języku dokumentacji.
-        app.MapPost("/api/processes", async (ProcessRequest body) =>
+        app.MapPost("/api/processes", async (ProcessRequest body, HttpContext ctx) =>
         {
             var invalid = Validate(body);
             if (invalid is not null)
@@ -65,6 +65,7 @@ static class ProcessEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "process", null, tx);
 
             int id;
             await using (var cmd = new NpgsqlCommand(
@@ -76,6 +77,7 @@ static class ProcessEndpoints
             }
             if (await UpsertTextAsync(conn, tx, id, body) is { } badLanguage)
                 return badLanguage;
+            await history.SaveAsync(id);
             await tx.CommitAsync();
             return Results.Created($"/api/processes/{id}", new { id });
         });
@@ -84,7 +86,7 @@ static class ProcessEndpoints
         // (bez niego: w domyślnym) i zakres (części/złożenia); pozostałe języki zostają.
         // Nie przepisuje elementów: każdy trzyma kopię nazwy i opisu z chwili wyboru, więc
         // element wydany zostaje dokładnie z tą specyfikacją, z którą go wydano.
-        app.MapPatch("/api/processes/{id:int}", async (int id, ProcessRequest body) =>
+        app.MapPatch("/api/processes/{id:int}", async (int id, ProcessRequest body, HttpContext ctx) =>
         {
             var invalid = Validate(body);
             if (invalid is not null)
@@ -93,6 +95,7 @@ static class ProcessEndpoints
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "process", id, tx);
 
             await using (var cmd = new NpgsqlCommand(
                 "UPDATE processes SET for_parts = @forParts, for_assemblies = @forAssemblies WHERE id = @id;", conn, tx))
@@ -105,6 +108,7 @@ static class ProcessEndpoints
             }
             if (await UpsertTextAsync(conn, tx, id, body) is { } badLanguage)
                 return badLanguage;
+            await history.SaveAsync();
             await tx.CommitAsync();
             return Results.Ok();
         });
@@ -113,7 +117,7 @@ static class ProcessEndpoints
         // Okno tłumaczeń: zastępuje teksty we wszystkich językach naraz. Język z pustą nazwą
         // znika (brak tłumaczenia), ale co najmniej jeden musi zostać — obróbka bez nazwy
         // nie miałaby jak się pokazać.
-        app.MapPut("/api/processes/{id:int}/texts", async (int id, ProcessTextsRequest body) =>
+        app.MapPut("/api/processes/{id:int}/texts", async (int id, ProcessTextsRequest body, HttpContext ctx) =>
         {
             var texts = (body.Texts ?? []).OfType<ProcessTextRequest>()
                 .Where(t => !string.IsNullOrWhiteSpace(t.Name))
@@ -133,6 +137,7 @@ static class ProcessEndpoints
             }
 
             await using var tx = await conn.BeginTransactionAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "process", id, tx);
             await using (var exists = new NpgsqlCommand("SELECT 1 FROM processes WHERE id = @id;", conn, tx))
             {
                 exists.Parameters.AddWithValue("id", id);
@@ -157,19 +162,22 @@ static class ProcessEndpoints
                     string.IsNullOrWhiteSpace(t.Description) ? DBNull.Value : t.Description.Trim());
                 await insert.ExecuteNonQueryAsync();
             }
+            await history.SaveAsync();
             await tx.CommitAsync();
             return Results.Ok();
         });
 
         // DELETE /api/processes/{id} — elementy zachowują swoją kopię nazwy i opisu.
-        app.MapDelete("/api/processes/{id:int}", async (int id) =>
+        app.MapDelete("/api/processes/{id:int}", async (int id, HttpContext ctx) =>
         {
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "process", id);
 
             await using var cmd = new NpgsqlCommand("DELETE FROM processes WHERE id = @id;", conn);
             cmd.Parameters.AddWithValue("id", id);
             await cmd.ExecuteNonQueryAsync();
+            await history.SaveAsync();
             return Results.Ok();
         });
     }

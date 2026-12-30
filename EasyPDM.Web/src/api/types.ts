@@ -335,6 +335,21 @@ export interface HistoryEntry {
   newValue: string | null
 }
 
+// One change of a project, client, manufacturer, process or material (GET /api/.../history).
+export interface CatalogHistoryEntry {
+  id: number
+  entityName: string
+  change: "created" | "deleted" | "changed" | "added" | "removed"
+  // "" = the entry itself, else what inside it: contact, name2, folder, file, milestone, ...
+  part: string
+  label: string | null
+  field: string | null
+  oldValue: string | null
+  newValue: string | null
+  userName: string | null
+  at: string
+}
+
 export interface ItemRelation {
   parentId: string
   childId: string

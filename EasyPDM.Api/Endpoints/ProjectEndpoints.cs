@@ -59,6 +59,7 @@ static class ProjectEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", null);
 
             var name2Error = await ValidateClientName2Async(conn, body.ClientId, body.ClientName2Id);
             if (name2Error is not null)
@@ -96,9 +97,16 @@ static class ProjectEndpoints
 
             try
             {
-                await using var reader = await cmd.ExecuteReaderAsync();
-                await reader.ReadAsync();
-                return Results.Ok(ReadProject(reader, itemCount: 0));
+                object project;
+                Guid id;
+                await using (var reader = await cmd.ExecuteReaderAsync())
+                {
+                    await reader.ReadAsync();
+                    id = reader.GetGuid(0);
+                    project = ReadProject(reader, itemCount: 0);
+                }
+                await history.SaveAsync(id);
+                return Results.Ok(project);
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
             {
@@ -116,6 +124,7 @@ static class ProjectEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", id);
 
             var name2Error = await ValidateClientName2Async(conn, body.ClientId, body.ClientName2Id);
             if (name2Error is not null)
@@ -173,6 +182,7 @@ static class ProjectEndpoints
                 // A changed client or Name 2 leaves out the people on the client's side who
                 // belong to the old one (project_contacts), as the lead check above would.
                 await ProjectContactEndpoints.PruneAsync(conn, id);
+                await history.SaveAsync();
                 return Results.Ok(project);
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
@@ -198,6 +208,7 @@ static class ProjectEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", id);
 
             await using var cmd = new NpgsqlCommand(
                 "UPDATE projects SET closed = @closed WHERE id = @id;", conn);
@@ -205,6 +216,7 @@ static class ProjectEndpoints
             cmd.Parameters.AddWithValue("closed", body.Closed);
             if (await cmd.ExecuteNonQueryAsync() == 0)
                 return Results.NotFound();
+            await history.SaveAsync();
 
             return Results.Ok(new { id, closed = body.Closed });
         });
@@ -238,6 +250,7 @@ static class ProjectEndpoints
             }
 
             await using var tx = await conn.BeginTransactionAsync();
+            await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", id, tx);
             await using (var update = new NpgsqlCommand(
                 "UPDATE projects SET main_language_id = @main, multilingual = @multi WHERE id = @id;", conn, tx))
             {
@@ -259,6 +272,7 @@ static class ProjectEndpoints
                 insert.Parameters.AddWithValue("ids", languageIds);
                 await insert.ExecuteNonQueryAsync();
             }
+            await history.SaveAsync();
             await tx.CommitAsync();
 
             return Results.Ok(new { id, mainLanguageId = body.MainLanguageId, multilingual = body.Multilingual, languageIds });
@@ -322,6 +336,7 @@ static class ProjectEndpoints
 
             await using (var tx = await conn.BeginTransactionAsync())
             {
+                await using var history = await CatalogHistory.BeginAsync(conn, ctx, "project", id, tx);
                 var itemIds = new List<Guid>();
                 await using (var itemsCmd = new NpgsqlCommand("SELECT id FROM items WHERE project_id = @id FOR UPDATE;", conn, tx))
                 {
@@ -344,6 +359,7 @@ static class ProjectEndpoints
                     await deleteCmd.ExecuteNonQueryAsync();
                 }
 
+                await history.SaveAsync();
                 await tx.CommitAsync();
             }
 

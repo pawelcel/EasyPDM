@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react"
-import { Languages, Pencil, Trash2 } from "lucide-react"
+import { History, Languages, Pencil, Trash2 } from "lucide-react"
 
 import { api, ApiError } from "@/api/client"
 import type { Process } from "@/api/types"
@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select"
 import { SuggestInput } from "@/components/ui/suggest-input"
 import { Textarea } from "@/components/ui/textarea"
+import { CatalogHistoryDialog } from "@/features/history/catalog-history"
 import { ProcessTranslationsDialog } from "@/features/processes/process-translations-dialog"
 import { processNamesIn } from "@/features/processes/process-names"
 import { useProcesses } from "@/features/processes/use-processes"
@@ -117,6 +118,12 @@ function ProcessesView({ readOnly = false }: { readOnly?: boolean }) {
               <SelectItem value="assemblies">{t("process.forAssemblies")}</SelectItem>
             </SelectContent>
           </Select>
+          <CatalogHistoryDialog
+            trigger={<Button variant="outline">{t("catalogHistory.recent")}</Button>}
+            title={t("catalogHistory.recentTitle", { catalog: t("nav.processes") })}
+            path="processes"
+            showNames
+          />
         </div>
 
         {visible.length > 0 ? (
@@ -145,49 +152,60 @@ function ProcessesView({ readOnly = false }: { readOnly?: boolean }) {
                     <div className="text-[12.5px] whitespace-pre-line text-muted-foreground">{p.description}</div>
                   )}
                 </div>
-                {!readOnly && (
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <ProcessTranslationsDialog
-                      trigger={
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          aria-label={t("process.translationsNamed", { name: p.name })}
-                          title={t("process.translations")}
-                        >
-                          <Languages className="size-3.5 text-muted-foreground" />
-                        </Button>
-                      }
-                      process={p}
-                      processes={processes}
-                      languages={languages}
-                      onSaved={refetch}
-                    />
-                    <ProcessDialog
-                      trigger={
-                        <Button size="icon-xs" variant="ghost" aria-label={t("common.editNamed", { name: p.name })}>
-                          <Pencil className="size-3.5 text-muted-foreground" />
-                        </Button>
-                      }
-                      title={t("process.editTitle")}
-                      initial={p}
-                      processes={processes}
-                      defaultLanguageId={defaultLanguageId}
-                      onSubmit={async (body) => {
-                        await api.updateProcess(p.id, body)
-                        await refetch()
-                      }}
-                    />
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={t("common.deleteNamed", { name: p.name })}
-                      onClick={() => setConfirmingDeleteId(p.id)}
-                    >
-                      <Trash2 className="size-3.5 text-muted-foreground" />
-                    </Button>
-                  </div>
-                )}
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <CatalogHistoryDialog
+                    trigger={
+                      <Button size="icon-xs" variant="ghost" aria-label={t("catalogHistory.named", { name: p.name })} title={t("history.title")}>
+                        <History className="size-3.5 text-muted-foreground" />
+                      </Button>
+                    }
+                    title={t("catalogHistory.named", { name: p.name })}
+                    path={`processes/${p.id}`}
+                  />
+                  {!readOnly && (
+                    <>
+                      <ProcessTranslationsDialog
+                        trigger={
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t("process.translationsNamed", { name: p.name })}
+                            title={t("process.translations")}
+                          >
+                            <Languages className="size-3.5 text-muted-foreground" />
+                          </Button>
+                        }
+                        process={p}
+                        processes={processes}
+                        languages={languages}
+                        onSaved={refetch}
+                      />
+                      <ProcessDialog
+                        trigger={
+                          <Button size="icon-xs" variant="ghost" aria-label={t("common.editNamed", { name: p.name })}>
+                            <Pencil className="size-3.5 text-muted-foreground" />
+                          </Button>
+                        }
+                        title={t("process.editTitle")}
+                        initial={p}
+                        processes={processes}
+                        defaultLanguageId={defaultLanguageId}
+                        onSubmit={async (body) => {
+                          await api.updateProcess(p.id, body)
+                          await refetch()
+                        }}
+                      />
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label={t("common.deleteNamed", { name: p.name })}
+                        onClick={() => setConfirmingDeleteId(p.id)}
+                      >
+                        <Trash2 className="size-3.5 text-muted-foreground" />
+                      </Button>
+                    </>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
