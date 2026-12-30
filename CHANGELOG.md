@@ -4,6 +4,8 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+- **BOMs open faster in large databases.** To show a BOM, its cost or its CSV exports, the database read through all items and all links between them, however small the assembly was. It now looks up only what belongs to the assembly. In a trial with 97,000 items and 112,000 links, a BOM of 100 rows went from about 0.18 s to under 0.01 s and one of 1,000 rows from 0.30 s to 0.03 s; the results are the same.
+- **"Where used" and deleting for good are faster.** Both searched through all links between items; the database now has an index for it, which the server adds by itself at the first start. In the same trial "Where used" of a part nine levels deep went from 0.15 s to 0.002 s, and deleting 100 items from 0.8 s to 0.02 s.
 - **Net or gross in the language of the app.** The chosen type of a price was shown as "Netto" or "Brutto" in every language; it now reads the same as in the list and under the BOM.
 - **Import: a mistyped price is refused.** `12..50` was read as 1250, because every dot and comma but the last was taken for a thousands separator. Separators now have to stand where thousands do (`1 234,50`, `1.234,50`), and anything else is reported as a wrong number.
 - **Import: a forgotten quotation mark is reported.** A cell that opened with a quotation mark and never closed it took the rows after it into itself, and they were left out without a word. The import now names the row and saves nothing. As before, rows are numbered as in a spreadsheet: a cell of several lines is one row.

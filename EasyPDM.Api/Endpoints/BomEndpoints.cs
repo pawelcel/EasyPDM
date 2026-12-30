@@ -439,6 +439,10 @@ static class BomEndpoints
     // L.p. (path) — czyli w kolejności depth-first zgodnej z numeracją "2.1". "visited"
     // to zabezpieczenie przed nieskończoną rekurencją, gdyby mimo cycle-checku przy
     // POST /children powstał kiedyś cykl inną drogą (np. bezpośrednio w bazie).
+    //
+    // LATERAL ... OFFSET 0 makes PostgreSQL look each row up by its key. It cannot tell how large a
+    // recursive result will be, expects far too much, and with a plain JOIN reads the whole of both
+    // tables: a BOM of one part took as long as one of a thousand in a database of 100,000 items.
     private static async Task<List<BomRow>> FetchBomRowsAsync(NpgsqlConnection conn, Guid id)
     {
         const string sql = """
@@ -450,15 +454,15 @@ static class BomEndpoints
                 UNION ALL
                 SELECT ir.child_id, ir.quantity, b.extended_quantity * ir.quantity, b.depth + 1,
                        b.path || ir.position, b.visited || ir.parent_id
-                FROM item_relations ir
-                JOIN bom b ON ir.parent_id = b.child_id
+                FROM bom b
+                CROSS JOIN LATERAL (SELECT * FROM item_relations WHERE parent_id = b.child_id OFFSET 0) ir
                 WHERE NOT (ir.parent_id = ANY(b.visited))
             )
             SELECT b.child_id, b.quantity, b.extended_quantity, b.depth, b.path,
                    i.item_number, i.item_number_prefix, i.file_name, i.revision_number, i.properties,
                    i.item_number_digits, i.item_number_with_name, i.item_type
             FROM bom b
-            JOIN items i ON i.id = b.child_id
+            CROSS JOIN LATERAL (SELECT * FROM items WHERE id = b.child_id OFFSET 0) i
             ORDER BY b.path;
             """;
         await using var cmd = new NpgsqlCommand(sql, conn);

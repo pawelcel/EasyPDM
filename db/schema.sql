@@ -602,6 +602,8 @@ CREATE TABLE item_relations (
     -- tymczasowe, przejściowe kolizje numerów w trakcie tej pętli przerywałyby transakcję.
     CONSTRAINT item_relations_parent_position_unique UNIQUE (parent_id, position) DEFERRABLE INITIALLY DEFERRED
 );
+-- "Where used" and the cascade of a deleted item look links up by the component (migration 105).
+CREATE INDEX idx_item_relations_child ON item_relations (child_id);
 
 -- ============================================================
 -- Załączniki (pliki dograne "z zewnątrz" do Części/Złożenia/Pliku) — w odróżnieniu
