@@ -4,6 +4,12 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.31]
+
+**In short:** items and BOMs can be imported from a CSV file, an assembly shows what its parts cost, and a model in the 3D view can be measured and cut open.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. The database does not change. The CAD add-ons work as before.
+
 ### Added
 - **Import from CSV.** Settings → Import (administrator) creates parts, assemblies and their BOMs from a CSV file, for example one saved from Excel. A template can be downloaded there. The file is checked first and shown as a preview, with every mistake named by its line, and is saved whole or not at all. Items get EasyPDM numbers and keep the number from the file, which search finds. The same file can be imported again after adding lines: what is already there is recognised and not changed.
 - **Cost of an assembly under its BOM.** Prices of the components times their quantities, through all levels, with a separate total for each currency and for net and gross. Components without a price are counted and listed. Standard parts and purchased assemblies now have a price field too.
