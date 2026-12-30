@@ -544,6 +544,7 @@ function ItemDetailPanel({
             <PropertyEditor
               itemId={item.id}
               properties={propertyEditorEntries(item)}
+              allProperties={item.properties}
               locked={isLocked(item) || !ownerEditable}
               lockedHint={!ownerEditable && !isLocked(item) ? t("item.ownerLockedHint") : undefined}
               onChanged={refreshAfterAction}
@@ -554,6 +555,7 @@ function ItemDetailPanel({
         <PropertyEditor
           itemId={item.id}
           properties={propertyEditorEntries(item)}
+          allProperties={item.properties}
           locked={isLocked(item) || !ownerEditable}
           lockedHint={!ownerEditable && !isLocked(item) ? t("item.ownerLockedHint") : undefined}
           onChanged={refreshAfterAction}

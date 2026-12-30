@@ -32,6 +32,7 @@ import { useProjectTree } from "@/features/tree/use-project-tree"
 import { usePhoneDetails } from "@/hooks/use-phone-details"
 import { useResizableWidth } from "@/hooks/use-resizable-width"
 import { useLanguage } from "@/i18n/use-language"
+import { deleteErrorMessage } from "@/lib/delete-error"
 import { useRecycleBinDays } from "@/lib/use-recycle-bin-days"
 
 // parentId: string (zwykłe dziecko) | null (prawdziwy korzeń projektu, bez rodzica) |
@@ -259,7 +260,7 @@ function ProjectTreeView({
       details.back()
       await tree.refetch()
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : t("item.deleteFailed"))
+      setDeleteError(deleteErrorMessage(err, t("item.deleteFailed"), t))
     } finally {
       setDeletingPending(false)
     }
@@ -374,7 +375,7 @@ function ProjectTreeView({
       // Elementy usunięte PRZED tym, który zawiódł, zostają usunięte — tree.refetch()
       // poniżej (w finally) zsynchronizuje listę, a okno zostaje otwarte z komunikatem
       // zamiast cicho "zawiesić się" bez żadnej informacji i bez odświeżenia.
-      setBulkError(err instanceof Error ? err.message : t("bulk.deleteFailed"))
+      setBulkError(deleteErrorMessage(err, t("bulk.deleteFailed"), t))
     } finally {
       setBulkDeletingPending(false)
       await tree.refetch()
@@ -477,7 +478,8 @@ function ProjectTreeView({
                 </Button>
               }
               fetchExtensions={() => api.getProjectDocumentationExtensions(project.id)}
-              buildDownloadUrl={(extensions) => api.projectDocumentationUrl(project.id, extensions)}
+              fetchUnreleased={() => api.getProjectDocumentationUnreleased(project.id)}
+              buildDownloadUrl={(extensions, _bom, releasedOnly) => api.projectDocumentationUrl(project.id, extensions, releasedOnly)}
             />
             {isAdmin && (
               <Button size="sm" variant="secondary" onClick={toggleProjectClosed}>

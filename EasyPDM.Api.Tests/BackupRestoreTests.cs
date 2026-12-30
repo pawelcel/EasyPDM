@@ -122,6 +122,53 @@ public partial class BackupRestoreTests
         finally { await DropDatabaseAsync(); }
     }
 
+    // A file saved while the backup is made is not in its database dump, so it must not be in the ZIP
+    // either: after a restore nothing would name it. One that was there before, named or not, is.
+    [Fact]
+    public async Task A_backup_made_during_work_holds_no_files_its_database_does_not_name()
+    {
+        var connection = await FreshDatabaseAsync();
+        try
+        {
+            await using var factory = Factory(connection);
+            using var admin = factory.CreateClient();
+            await admin.LoginAsync("admin", "admin");
+            var (item, _) = await ItemWithFileAsync(admin, "Before", RandomNumberGenerator.GetBytes(3000));
+            var stray = Path.Combine(Path.GetDirectoryName(factory.FilesInStorage().First())!, "put by hand.txt");
+            await File.WriteAllTextAsync(stray, "x");
+
+            using var stop = new CancellationTokenSource();
+            var work = Task.Run(async () =>
+            {
+                for (var n = 0; !stop.IsCancellationRequested; n++)
+                {
+                    // Half of them replace the one before (the PDF), half are new.
+                    using var form = new MultipartFormDataContent { { new ByteArrayContent(RandomNumberGenerator.GetBytes(2000)), "file", n % 2 == 0 ? "a.pdf" : $"b{n}.txt" } };
+                    if (n % 2 == 0)
+                        form.Add(new StringContent("pdf"), "role");
+                    (await admin.PostAsync($"/api/items/{item}/attachments", form)).EnsureSuccessStatusCode();
+                }
+                return 0;
+            });
+            var zip = await admin.GetByteArrayAsync("/api/settings/backup");
+            await stop.CancelAsync();
+            await work;
+            var uploaded = factory.FilesInStorage().Count();
+
+            await RestoreAsync(admin, zip);
+            await using var conn = new NpgsqlConnection(connection);
+            await conn.OpenAsync();
+            var named = (await RecordedFile.AllAsync(conn)).Select(f => Path.GetFileName(f.Path)).ToHashSet();
+            using var archive = new ZipArchive(new MemoryStream(zip));
+            var packed = archive.Entries.Where(e => e.FullName.StartsWith("storage/")).Select(e => e.Name).ToHashSet();
+            Assert.Contains("put by hand.txt", packed);
+            Assert.Equal(["put by hand.txt"], packed.Except(named));
+            Assert.Empty(named.Except(packed));
+            Assert.True(uploaded > packed.Count, "nothing was uploaded during the backup");
+        }
+        finally { await DropDatabaseAsync(); }
+    }
+
     [Fact]
     public async Task A_backup_restored_on_a_server_with_its_storage_elsewhere_finds_its_files_there()
     {

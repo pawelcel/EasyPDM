@@ -1,5 +1,6 @@
 import { localDate } from "@/lib/local-date"
 import type {
+  UnreleasedItem,
   CatalogHistoryEntry,
   Attachment,
   FileVersion,
@@ -120,6 +121,26 @@ export class ApiError extends Error {
   constructor(status: number, message: string) {
     super(message)
     this.status = status
+  }
+}
+
+// The item is a component of assemblies in review or released; their names, with the revision.
+export class UsedInApprovedError extends ApiError {
+  assemblies: string[]
+
+  constructor(assemblies: string[]) {
+    super(409, `Used in assemblies in review or released: ${assemblies.join(", ")}`)
+    this.assemblies = assemblies
+  }
+}
+
+// Someone changed the property since the page showed it; nothing was saved.
+export class ChangedMeanwhileError extends ApiError {
+  by: string | null
+
+  constructor(by: string | null) {
+    super(409, `The property was changed in the meantime${by ? ` by ${by}` : ""}.`)
+    this.by = by
   }
 }
 
@@ -328,9 +349,13 @@ export const api = {
 
   // With the recycle bin on, the item (and what goes with it) lands in the bin; recycleBin says which.
   deleteItem: (itemId: string) =>
-    fetch(`${BASE}/items/${itemId}`, { method: "DELETE" }).then((r) =>
-      handleResponse<{ deletedCount: number; recycleBin: boolean; recycleBinDays?: number }>(r)
-    ),
+    fetch(`${BASE}/items/${itemId}`, { method: "DELETE" }).then(async (r) => {
+      if (r.status === 409) {
+        const body = (await r.clone().json().catch(() => null)) as { assemblies?: string[] } | null
+        if (body?.assemblies) throw new UsedInApprovedError(body.assemblies)
+      }
+      return handleResponse<{ deletedCount: number; recycleBin: boolean; recycleBinDays?: number }>(r)
+    }),
 
   getBomSettings: () => fetch(`${BASE}/settings/bom`).then((r) => handleResponse<BomSettings>(r)),
 
@@ -561,15 +586,30 @@ export const api = {
       body: JSON.stringify({ forName, changes }),
     }).then((r) => handleResponse<void>(r)),
 
-  updateProperties: (itemId: string, props: Record<string, unknown>) =>
+  // `shown`: the properties as the page shows them. One of `props` that is different by now is not
+  // overwritten (ChangedMeanwhileError). The date of a price is set anew each time.
+  updateProperties: (itemId: string, props: Record<string, unknown>, shown: Record<string, unknown>) =>
     fetch(`${BASE}/items/${itemId}/properties`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(props),
+      body: JSON.stringify({
+        ...props,
+        _was: Object.fromEntries(
+          Object.keys(props)
+            .filter((key) => key !== "priceDate")
+            .map((key) => [key, shown[key] ?? null])
+        ),
+      }),
       // Typ jest opcjonalny CELOWO: handleResponse zwraca undefined dla odpowiedzi bez treści,
       // a ten endpoint zwracał puste 200 do wersji 0.4.1 — front musi to przeżyć, bo nowy
       // wwwroot bywa serwowany przez jeszcze nieprzeładowany, starszy proces API.
-    }).then((r) => handleResponse<{ prefixRecalculated: boolean } | undefined>(r)),
+    }).then(async (r) => {
+      if (r.status === 409) {
+        const body = (await r.clone().json().catch(() => null)) as { error?: string; by?: string | null } | null
+        if (body?.error === "changedMeanwhile") throw new ChangedMeanwhileError(body.by ?? null)
+      }
+      return handleResponse<{ prefixRecalculated: boolean } | undefined>(r)
+    }),
 
   deleteProperty: (itemId: string, key: string) =>
     fetch(`${BASE}/items/${itemId}/properties/${encodeURIComponent(key)}`, {
@@ -651,19 +691,27 @@ export const api = {
   getItemDocumentationExtensions: (itemId: string) =>
     fetch(`${BASE}/items/${itemId}/documentation/extensions`).then((r) => handleResponse<string[]>(r)),
 
-  itemDocumentationUrl: (itemId: string, extensions: string[], bom: string[] = []) =>
+  getItemDocumentationUnreleased: (itemId: string) =>
+    fetch(`${BASE}/items/${itemId}/documentation/unreleased`).then((r) => handleResponse<UnreleasedItem[]>(r)),
+
+  itemDocumentationUrl: (itemId: string, extensions: string[], bom: string[], releasedOnly: boolean) =>
     `${BASE}/items/${itemId}/documentation?${[
       ...extensions.map((e) => `ext=${encodeURIComponent(e)}`),
       ...bom.map((b) => `bom=${encodeURIComponent(b)}`),
+      ...(releasedOnly ? ["releasedOnly=true"] : []),
       `date=${encodeURIComponent(localDate())}`,
     ].join("&")}`,
 
   getProjectDocumentationExtensions: (projectId: string) =>
     fetch(`${BASE}/projects/${projectId}/documentation/extensions`).then((r) => handleResponse<string[]>(r)),
 
-  projectDocumentationUrl: (projectId: string, extensions: string[]) =>
+  getProjectDocumentationUnreleased: (projectId: string) =>
+    fetch(`${BASE}/projects/${projectId}/documentation/unreleased`).then((r) => handleResponse<UnreleasedItem[]>(r)),
+
+  projectDocumentationUrl: (projectId: string, extensions: string[], releasedOnly: boolean) =>
     `${BASE}/projects/${projectId}/documentation?${[
       ...extensions.map((e) => `ext=${encodeURIComponent(e)}`),
+      ...(releasedOnly ? ["releasedOnly=true"] : []),
       `date=${encodeURIComponent(localDate())}`,
     ].join("&")}`,
 

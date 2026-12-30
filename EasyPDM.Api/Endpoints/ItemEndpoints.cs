@@ -1650,6 +1650,11 @@ static class ItemEndpoints
             // deletion, to be restored or to expire; with it off (0 days) it is deleted for good
             // at once, files included, as before the bin existed.
             var idsToDelete = await RecycleBin.DeletionSetAsync(conn, id, tx);
+            // A component cannot be taken out of a BOM in review or released (DELETE .../children), and
+            // deleting it would do the same, for an administrator too.
+            var approved = await RecycleBin.ApprovedAssembliesUsingAsync(conn, tx, idsToDelete);
+            if (approved.Count > 0)
+                return Results.Json(new { error = "usedInApproved", assemblies = approved }, statusCode: StatusCodes.Status409Conflict);
             var days = await RecycleBin.GetDaysAsync(conn, tx);
             var userId = (httpContext.Items["CurrentUser"] as CurrentUser)?.Id;
             await StructureHistory.DeletionAsync(conn, tx, idsToDelete, userId);

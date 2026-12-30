@@ -32,6 +32,7 @@ import { usePhoneDetails } from "@/hooks/use-phone-details"
 import { useResizableWidth } from "@/hooks/use-resizable-width"
 import { ITEMS_LIMIT } from "@/features/items/use-items"
 import { useLanguage } from "@/i18n/use-language"
+import { deleteErrorMessage } from "@/lib/delete-error"
 import { useRecycleBinDays } from "@/lib/use-recycle-bin-days"
 import { cn } from "@/lib/utils"
 
@@ -240,7 +241,7 @@ function ItemList({
       details.back()
       await onItemsRefetch()
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : t("item.deleteFailed"))
+      setDeleteError(deleteErrorMessage(err, t("item.deleteFailed"), t))
     } finally {
       setDeletingPending(false)
     }
@@ -446,7 +447,8 @@ function ItemList({
                 </Button>
               }
               fetchExtensions={() => api.getProjectDocumentationExtensions(selectedProject.id)}
-              buildDownloadUrl={(extensions) => api.projectDocumentationUrl(selectedProject.id, extensions)}
+              fetchUnreleased={() => api.getProjectDocumentationUnreleased(selectedProject.id)}
+              buildDownloadUrl={(extensions, _bom, releasedOnly) => api.projectDocumentationUrl(selectedProject.id, extensions, releasedOnly)}
             />
             {isAdmin && (
               <Button

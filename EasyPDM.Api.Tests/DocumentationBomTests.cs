@@ -45,7 +45,7 @@ public class DocumentationBomTests
             (await admin.PostAsync($"/api/items/{leg}/attachments", form)).EnsureSuccessStatusCode();
 
         var both = await ZipEntriesAsync(admin, $"/api/items/{frame}/documentation?ext=pdf&bom=full&bom=aggregated");
-        Assert.Equal(3, both.Count);
+        Assert.Equal(4, both.Count);  // the fourth: NOT RELEASED.txt
         Assert.Contains(both, e => e.StartsWith("BOM_") && !e.StartsWith("BOM_zsumowany_") && e.EndsWith(".csv"));
         Assert.Contains(both, e => e.StartsWith("BOM_zsumowany_") && e.EndsWith(".csv"));
         Assert.Contains("noga.pdf", both);
@@ -57,7 +57,7 @@ public class DocumentationBomTests
 
         // Without "bom" nothing changes: attachments only.
         var plain = await ZipEntriesAsync(admin, $"/api/items/{frame}/documentation");
-        Assert.Equal("noga.pdf", Assert.Single(plain));
+        Assert.Equal(["NOT RELEASED.txt", "noga.pdf"], plain.Order(StringComparer.Ordinal));
     }
 
     // The archive is named after the item or project it comes from plus the day (yyyy-MM-dd from
@@ -98,7 +98,7 @@ public class DocumentationBomTests
         Assert.Matches(@"\(Rama\)\.A 2026-11-25\.zip$", fileName);
         await using (var stream = await response.Content.ReadAsStreamAsync())
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
-            Assert.Equal(new[] { "opis (2).txt", "opis.txt" }, zip.Entries.Select(e => e.FullName).OrderBy(n => n));
+            Assert.Equal(new[] { "NOT RELEASED.txt", "opis (2).txt", "opis.txt" }, zip.Entries.Select(e => e.FullName).OrderBy(n => n));
 
         response = await admin.GetAsync($"/api/projects/{projectId}/documentation?date=11%2F25%2F2026");
         response.EnsureSuccessStatusCode();

@@ -54,6 +54,9 @@ static class PropertyEndpoints
 
         // ============================================================
         // PATCH /api/items/{id}/properties   body: { "material": "Stal S235", "supplier": "..." }
+        // "_was" beside them, { "material": "S185" }, is what the sender's page showed: when one of
+        // these is another value by now, nothing is saved and 409 says who changed it. Without it, as
+        // the CAD add-ons send them, the new values are saved whatever is there.
         // ============================================================
         app.MapPatch("/api/items/{id:guid}/properties", async (Guid id, JsonElement body, HttpContext ctx) =>
         {
@@ -78,6 +81,9 @@ static class PropertyEndpoints
 
             var props = JsonNode.Parse(body.GetRawText())!.AsObject();
             props.Remove(PriceByKey);
+            props.Remove(WasKey, out var was);
+            if (was is not null and not JsonObject)
+                return Results.BadRequest("'_was' must be a JSON object.");
 
             var anyStatus = props.All(prop => AlwaysEditableKeys.Contains(prop.Key));
             if (!anyStatus && ItemEndpoints.IsLocked(info.Value.ItemType, info.Value.Status))
@@ -134,6 +140,9 @@ static class PropertyEndpoints
                 return Results.Conflict(
                     "The name translations were not saved: the list would change or remove ones that are already there. " +
                     "Reload the page and change them again (PATCH /api/items/{id}/name-texts).");
+
+            if (was is not null && await ChangedMeanwhileAsync(conn, tx, id, props, was) is { } changed)
+                return Results.Json(new { error = "changedMeanwhile", key = changed.Key, by = changed.By }, statusCode: StatusCodes.Status409Conflict);
 
             // Historia najpierw, póki stare wartości są jeszcze na miejscu: jeden wpis na klucz,
             // którego wartość naprawdę się zmienia (porównanie jsonb, więc 1.50 i 1.5 to to samo).
@@ -250,6 +259,30 @@ static class PropertyEndpoints
 
     internal static IResult NotInProgress() => Results.BadRequest(
         "Properties can only be changed while the item is In progress (except price, currency, gross/net).");
+
+    private const string WasKey = "_was";
+
+    // The first property that is neither what the sender saw nor what they want it to be, and who
+    // changed it last. An empty value and none at all are the same to whoever looks at the form.
+    private static async Task<(string Key, string? By)?> ChangedMeanwhileAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid id, JsonObject props, JsonNode was)
+    {
+        await using var cmd = new NpgsqlCommand($$"""
+            SELECT w.key,
+                   (SELECT {{UserNames.FullNameSql("u")}} FROM item_change_history h JOIN users u ON u.id = h.user_id
+                    WHERE h.item_id = i.id AND h.prop_key = w.key ORDER BY h.at DESC LIMIT 1)
+            FROM items i, jsonb_each(@was::jsonb) w
+            WHERE i.id = @id AND @props::jsonb ? w.key
+              AND COALESCE(NULLIF(i.properties -> w.key, 'null'), '""') <> COALESCE(NULLIF(w.value, 'null'), '""')
+              AND COALESCE(NULLIF(i.properties -> w.key, 'null'), '""') <> COALESCE(NULLIF(@props::jsonb -> w.key, 'null'), '""')
+            ORDER BY w.key LIMIT 1;
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("id", id);
+        cmd.Parameters.AddWithValue("was", was.ToJsonString());
+        cmd.Parameters.AddWithValue("props", props.ToJsonString());
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? (reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1)) : null;
+    }
 
     // Rodzaj zapisany dziś na elemencie -- do porównania, czy PATCH faktycznie go zmienia.
     private static async Task<string?> GetCurrentRodzajAsync(NpgsqlConnection conn, Guid id)

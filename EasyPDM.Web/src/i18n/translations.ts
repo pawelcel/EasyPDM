@@ -827,6 +827,7 @@ const pl = {
 
   "part.lockedHint": "Właściwości (poza ceną) można edytować tylko w statusie „W pracy”.",
   "part.saveFieldFailed": "Nie udało się zapisać zmiany.",
+  "part.changedMeanwhile": "Nie zapisano: to pole zostało w międzyczasie zmienione ({who}). Widać jego aktualną wartość.",
   "part.kind": "Rodzaj",
   "part.kindManufactured": "Wykonywana",
   "part.kindPurchased": "Zakupowa",
@@ -1114,6 +1115,7 @@ const pl = {
   "item.duplicate": "Duplikuj",
   "item.duplicateFailed": "Nie udało się zduplikować elementu.",
   "item.deleteFailed": "Nie udało się usunąć elementu.",
+  "item.deleteUsedInApproved": "Element jest częścią złożeń wydanych albo w sprawdzaniu, więc nie został usunięty: {assemblies}",
 
   "documentation.button": "Pobierz dokumentację",
   "documentation.title": "Pobierz dokumentację",
@@ -1122,6 +1124,8 @@ const pl = {
   "documentation.download": "Pobierz",
   "documentation.bomFull": "BOM (CSV)",
   "documentation.bomAggregated": "BOM zsumowany (CSV)",
+  "documentation.unreleased": "Niewydane elementy ({count}):",
+  "documentation.releasedOnly": "Pomiń pliki niewydanych elementów",
 
   "item.owner": "Właściciel",
   "item.ownerNone": "—",
@@ -2197,6 +2201,7 @@ const en: Record<TranslationKey, string> = {
 
   "part.lockedHint": "Properties (except price) can only be edited while the status is \"In progress\".",
   "part.saveFieldFailed": "Failed to save the change.",
+  "part.changedMeanwhile": "Not saved: this field was changed in the meantime ({who}). It shows its current value.",
   "part.kind": "Kind",
   "part.kindManufactured": "Manufactured",
   "part.kindPurchased": "Purchased",
@@ -2484,6 +2489,7 @@ const en: Record<TranslationKey, string> = {
   "item.duplicate": "Duplicate",
   "item.duplicateFailed": "Failed to duplicate the item.",
   "item.deleteFailed": "Failed to delete the item.",
+  "item.deleteUsedInApproved": "The item was not deleted: it is a component of assemblies in review or released: {assemblies}",
 
   "documentation.button": "Download documentation",
   "documentation.title": "Download documentation",
@@ -2492,6 +2498,8 @@ const en: Record<TranslationKey, string> = {
   "documentation.download": "Download",
   "documentation.bomFull": "BOM (CSV)",
   "documentation.bomAggregated": "Aggregated BOM (CSV)",
+  "documentation.unreleased": "Items that are not released ({count}):",
+  "documentation.releasedOnly": "Leave out files of items that are not released",
 
   "item.owner": "Owner",
   "item.ownerNone": "—",
@@ -3564,6 +3572,7 @@ const de: Record<TranslationKey, string> = {
 
   "part.lockedHint": "Eigenschaften (außer Preis) können nur im Status „In Bearbeitung” bearbeitet werden.",
   "part.saveFieldFailed": "Die Änderung konnte nicht gespeichert werden.",
+  "part.changedMeanwhile": "Nicht gespeichert: Dieses Feld wurde inzwischen geändert ({who}). Es zeigt den aktuellen Wert.",
   "part.kind": "Art",
   "part.kindManufactured": "Gefertigt",
   "part.kindPurchased": "Zugekauft",
@@ -3851,6 +3860,7 @@ const de: Record<TranslationKey, string> = {
   "item.duplicate": "Duplizieren",
   "item.duplicateFailed": "Das Element konnte nicht dupliziert werden.",
   "item.deleteFailed": "Das Element konnte nicht gelöscht werden.",
+  "item.deleteUsedInApproved": "Das Element wurde nicht gelöscht: Es ist Bestandteil von Baugruppen, die geprüft werden oder freigegeben sind: {assemblies}",
 
   "documentation.button": "Dokumentation herunterladen",
   "documentation.title": "Dokumentation herunterladen",
@@ -3859,6 +3869,8 @@ const de: Record<TranslationKey, string> = {
   "documentation.download": "Herunterladen",
   "documentation.bomFull": "Stückliste (CSV)",
   "documentation.bomAggregated": "Zusammengefasste Stückliste (CSV)",
+  "documentation.unreleased": "Nicht freigegebene Elemente ({count}):",
+  "documentation.releasedOnly": "Dateien nicht freigegebener Elemente weglassen",
 
   "item.owner": "Eigentümer",
   "item.ownerNone": "—",
@@ -4931,6 +4943,7 @@ const fr: Record<TranslationKey, string> = {
 
   "part.lockedHint": "Les propriétés (sauf le prix) ne sont modifiables qu’au statut « En cours ».",
   "part.saveFieldFailed": "Impossible d’enregistrer la modification.",
+  "part.changedMeanwhile": "Non enregistré : ce champ a été modifié entre-temps ({who}). Il affiche sa valeur actuelle.",
   "part.kind": "Type",
   "part.kindManufactured": "Fabriqué",
   "part.kindPurchased": "Acheté",
@@ -5218,6 +5231,7 @@ const fr: Record<TranslationKey, string> = {
   "item.duplicate": "Dupliquer",
   "item.duplicateFailed": "Impossible de dupliquer l’élément.",
   "item.deleteFailed": "Impossible de supprimer l’élément.",
+  "item.deleteUsedInApproved": "L’élément n’a pas été supprimé : il fait partie d’assemblages en contrôle ou validés : {assemblies}",
 
   "documentation.button": "Télécharger la documentation",
   "documentation.title": "Télécharger la documentation",
@@ -5226,6 +5240,8 @@ const fr: Record<TranslationKey, string> = {
   "documentation.download": "Télécharger",
   "documentation.bomFull": "Nomenclature (CSV)",
   "documentation.bomAggregated": "Nomenclature regroupée (CSV)",
+  "documentation.unreleased": "Éléments non validés ({count}) :",
+  "documentation.releasedOnly": "Exclure les fichiers des éléments non validés",
 
   "item.owner": "Propriétaire",
   "item.ownerNone": "—",

@@ -106,6 +106,31 @@ public partial class BackupRestoreTests
         }
     }
 
+    // A download keeps the file's hash for a while, and a disk that goes bad changes neither the size
+    // nor the time: the archive that goes to a workshop reads the file again.
+    [Fact]
+    public async Task The_documentation_does_not_rely_on_an_earlier_check()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync("admin", "admin");
+        var item = await client.CreateNodeAsync(await client.CreateProjectAsync($"Kept hash {Guid.NewGuid()}"), "Plate", "part");
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(RandomNumberGenerator.GetBytes(3000)), "file", "Plate.step" } };
+        var id = (await (await client.PostAsync($"/api/items/{item}/attachments", form)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var file = factory.FilesInStorage().Single();
+        (await client.GetAsync($"/api/attachments/{id}/file")).EnsureSuccessStatusCode();
+
+        var saved = File.GetLastWriteTimeUtc(file);
+        await DamageAsync(file, cutShort: false);
+        File.SetLastWriteTimeUtc(file, saved);
+
+        using var archive = new ZipArchive(new MemoryStream(await client.GetByteArrayAsync($"/api/items/{item}/documentation")));
+        Assert.Null(archive.GetEntry("Plate.step"));
+        Assert.NotNull(archive.GetEntry("DAMAGED FILES.txt"));
+        // What the archive found out holds for the next download as well.
+        Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync($"/api/attachments/{id}/file")).StatusCode);
+    }
+
     // Findings of the regression tests of 2026-12-23: a damaged STEP of a released part was
     // downloaded and packed into the documentation as if nothing were wrong with it.
     [Theory]
@@ -149,7 +174,7 @@ public partial class BackupRestoreTests
         foreach (var url in new[] { $"/api/items/{item}/documentation", $"/api/projects/{project}/documentation" })
         {
             using var archive = new ZipArchive(new MemoryStream(await client.GetByteArrayAsync(url)));
-            Assert.Equal(["DAMAGED FILES.txt", "good.txt"], archive.Entries.Select(e => e.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(["DAMAGED FILES.txt", "NOT RELEASED.txt", "good.txt"], archive.Entries.Select(e => e.Name).Order(StringComparer.Ordinal));
             using var note = new StreamReader(archive.GetEntry("DAMAGED FILES.txt")!.Open());
             Assert.Contains("- Plate.step", await note.ReadToEndAsync());
         }

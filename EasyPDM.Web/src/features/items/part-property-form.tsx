@@ -28,6 +28,7 @@ import { ProcessSelect } from "@/features/processes/process-select"
 import type { TranslationKey } from "@/i18n/translations"
 import { ItemNameTranslationsDialog } from "@/features/items/item-name-translations-dialog"
 import { useLanguage } from "@/i18n/use-language"
+import { saveProperties } from "@/lib/save-properties"
 
 const CURRENCIES = [
   { value: "PLN", symbol: "zł" },
@@ -137,16 +138,14 @@ function PartSummaryFields({
       // wyżej).
       const staleFields = (isAssembly ? ASSEMBLY_KIND_FIELDS : PART_KIND_FIELDS)[rodzaj] ?? []
       const cleared = Object.fromEntries(staleFields.map((key) => [key, ""]))
-      await api.updateProperties(item.id, { ...cleared, rodzaj: next })
-      await onChanged()
+      await saveProperties(item, { ...cleared, rodzaj: next }, onChanged, t)
     } catch (err) {
       setError(err instanceof Error ? err.message : t("part.saveFieldFailed"))
     }
   }
 
   async function saveField(key: string, value: string) {
-    await api.updateProperties(item.id, { [key]: value })
-    await onChanged()
+    await saveProperties(item, { [key]: value }, onChanged, t)
   }
 
   return (
@@ -225,8 +224,7 @@ function PartPropertyForm({
   async function saveProcesses(next: ProcessRef[]) {
     try {
       setError(null)
-      await api.updateProperties(item.id, { processes: next })
-      await onChanged()
+      await saveProperties(item, { processes: next }, onChanged, t)
     } catch (err) {
       setError(err instanceof Error ? err.message : t("part.saveFieldFailed"))
     }
@@ -244,8 +242,7 @@ function PartPropertyForm({
     } else if (key === "client" && value !== propValue("client")) {
       fields = { client: value, clientName2: "" }
     }
-    await api.updateProperties(item.id, fields)
-    await onChanged()
+    await saveProperties(item, fields, onChanged, t)
   }
 
   function propValue(key: string): string {
@@ -379,11 +376,7 @@ function PriceRow({
   async function save(fields: Record<string, string>) {
     try {
       onError?.(null)
-      await api.updateProperties(item.id, {
-        ...fields,
-        priceDate: localDate(),
-      })
-      await onChanged()
+      await saveProperties(item, { ...fields, priceDate: localDate() }, onChanged, t)
     } catch (err) {
       if ("price" in fields) setPrice(initial)
       onError?.(err instanceof Error ? err.message : t("part.saveFieldFailed"))

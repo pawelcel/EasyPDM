@@ -179,6 +179,11 @@ join any other assembly later, so it is never deleted as a side effect of deleti
 assembly it happened to be used in. Within a deleted Folder subtree, anything that also
 has a parent outside it survives as well (see `survivors` in `RecycleBin.cs`).
 
+A component of an assembly in review or released cannot be deleted, by an administrator
+either: it would leave an approved BOM just as `DELETE .../children` would, which is refused
+there. The answer is 409 with the names of the assemblies (`ApprovedAssembliesUsingAsync`). An
+assembly deleted together with the component does not count.
+
 Deleting completely also removes the item's **files from storage**, not just its rows.
 `ON DELETE CASCADE` clears the database but never touches the disk, so the endpoint collects
 every path *before* the `DELETE`: the item's own file, everything in `item_attachments` (CAD
@@ -1141,7 +1146,7 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | PATCH | `/api/items/{id}/name` \| `/visibility` \| `/status` \| `/project` | rename / change tree visibility / change status / move to another project. An Assembly moving to `sprawdzany`/`wydany` is refused while its DIRECT BOM children are behind; `promoteChildren: true` moves them and the assembly in one transaction |
 | GET | `/api/items/{id}/status-precheck?target=` | what blocks that status change: sub-assemblies to handle separately, components that cannot be touched (cancelled / owner-locked / inaccessible project), and components that could be moved along. Read-only — `PATCH /status` enforces the same rule independently |
 | POST | `/api/items/{id}/lock` \| `/release` | lock (take ownership) / release an item |
-| DELETE | `/api/items/{id}` | complete deletion (recurses through Folders only — an Assembly's components are never deleted with it): into the recycle bin while it is on (`recycleBin: true` in the reply), for good otherwise — **administrator only** |
+| DELETE | `/api/items/{id}` | complete deletion (recurses through Folders only — an Assembly's components are never deleted with it): into the recycle bin while it is on (`recycleBin: true` in the reply), for good otherwise — **administrator only**; 409 with `assemblies` for a component of one in review or released |
 | GET, POST `/{id}/restore`, DELETE `[/{id}]` | `/api/recycle-bin` | the bin's deletions (newest first, with `expiresAt`), restore one, delete one or all for good — **administrator only** |
 | PATCH | `/api/settings/recycle-bin` | days in the bin, 0–3650 (0 = off) — **administrator only** |
 | GET | `/api/projects/{projectId}/relations` | parent-child relations (structure/BOM) of a given project |
@@ -1155,13 +1160,14 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | GET | `/api/items/same-order-number?number=&manufacturer=&except=` | items that already have this order number (either of the two) from this manufacturer; spaces, hyphens and case do not matter |
 | GET/POST | `/api/import/items/template?language=`, `/api/import/items` | the CSV template / the import (form: `file`, `projectId`, `language`, `save=true`; without `save` only the preview) — **administrator only** |
 | GET | `/api/items/{id}/used-in` | every assembly, at any depth, that contains this item — inverse of BOM |
-| GET | `/api/items/{id}/documentation/extensions`, `/documentation` | file extensions available to download / a ZIP with attachments (item + subtree); files missing from the storage are listed in its `MISSING FILES.txt`, damaged ones in `DAMAGED FILES.txt` |
+| GET | `/api/items/{id}/documentation/extensions`, `/documentation` | file extensions available to download / a ZIP with attachments (item + subtree); files missing from the storage are listed in its `MISSING FILES.txt`, damaged ones in `DAMAGED FILES.txt`, parts and assemblies that are not released in `NOT RELEASED.txt`; `releasedOnly=true` leaves the files of the latter out |
+| GET | `/api/items/{id}/documentation/unreleased` | the parts and assemblies of that ZIP that are not released (`id`, `label` with the revision, `status`); the same under `/api/projects/{projectId}` |
 | GET | `/api/projects/{projectId}/documentation/extensions`, `/documentation` | the same, for a whole project |
 | GET | `/api/tags` | tag list |
 | POST/DELETE | `/api/items/{id}/tags[/{tagName}]` | tag management |
 | GET | `/api/settings/tags` | every tag with its item count (admin only) |
 | DELETE | `/api/settings/tags/{tagName}` | delete a tag from the whole database, released items included (admin only) |
-| PATCH/DELETE | `/api/items/{id}/properties[/{key}]` | property management (locked outside the `w_pracy`/in-progress status and while owner-locked — exception: price fields) |
+| PATCH/DELETE | `/api/items/{id}/properties[/{key}]` | property management (locked outside the `w_pracy`/in-progress status and while owner-locked — exception: price fields). PATCH takes `_was` beside the values, what the sender's page showed: when one of them is different by now, nothing is saved and the answer is 409 (`error: "changedMeanwhile"`, `key`, `by`). The CAD add-ons do not send it |
 | GET | `/api/items/{id}/revisions` | revision comment history (only revisions with a comment) |
 | GET | `/api/items/{id}/title-block` | data for a drawing title block, in the home project's main language: field labels, name (+ translations if the project is multilingual), drawing number, revision, material, drawn by / approved by with dates (current revision only), processes, revision table (B, C, …), company name and logo |
 | GET | `/api/items/{id}/history` | full history: creation, status changes, revisions, attachment added/removed, owner lock/release (when/who/description), chronologically; `userId` beside the name tells apart two people who share one |
@@ -1580,7 +1586,8 @@ right after logging in.
    its file is intact; otherwise the upload mends that file. Files are handed out only through
    `StoredFiles.SendAsync`, which answers 409 for a damaged one and 404 for a missing one. The
    hash it computes is kept for ten minutes while the file's size and time stay the same, so that
-   the parts of a resumed download do not each read a large file through. In the pages
+   the parts of a resumed download do not each read a large file through; the documentation ZIP
+   reads every file anew. A backup leaves out files saved after its database dump was taken. In the pages
    `DownloadCheck` asks for the first byte of a stored file before a download starts and shows
    the reason of a refusal. Code that rewrites a stored file must therefore update its hash and
    size in the same transaction, as `DrawingStamp` does.

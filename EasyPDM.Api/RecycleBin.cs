@@ -81,6 +81,33 @@ static class RecycleBin
         return ids;
     }
 
+    // The assemblies in review or released that would lose a component with `ids`: names with the
+    // revision. One that is deleted along with them does not count.
+    public static async Task<List<string>> ApprovedAssembliesUsingAsync(NpgsqlConnection conn, NpgsqlTransaction tx, List<Guid> ids)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            SELECT p.item_number, p.item_number_prefix, p.item_number_digits, p.item_number_with_name, p.file_name, p.revision_number
+            FROM items p
+            WHERE p.item_type = 'assembly' AND p.status IN ('sprawdzany', 'wydany') AND NOT (p.id = ANY(@ids))
+              AND p.id IN (SELECT parent_id FROM item_relations WHERE child_id = ANY(@ids))
+            ORDER BY p.item_number NULLS LAST, p.file_name;
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("ids", ids.ToArray());
+        var names = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var name = ItemNumbering.RecordName(
+                reader.IsDBNull(0) ? null : reader.GetInt32(0),
+                reader.IsDBNull(1) ? null : reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetInt32(2),
+                reader.IsDBNull(3) ? null : reader.GetBoolean(3),
+                reader.GetString(4));
+            names.Add(reader.IsDBNull(5) ? name : $"{name}.{RevisionLabeling.Label(reader.GetInt32(5))}");
+        }
+        return names;
+    }
+
     // Puts `ids` (a deletion set, rootId first among them) in the bin as one deletion. Returns the
     // batch id. Runs in the caller's transaction.
     public static async Task<Guid> MoveToBinAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid rootId, List<Guid> ids, Guid? userId)

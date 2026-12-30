@@ -215,7 +215,8 @@ function ProjectDetailPanel({
                 </Button>
               }
               fetchExtensions={() => api.getProjectDocumentationExtensions(project.id)}
-              buildDownloadUrl={(extensions) => api.projectDocumentationUrl(project.id, extensions)}
+              fetchUnreleased={() => api.getProjectDocumentationUnreleased(project.id)}
+              buildDownloadUrl={(extensions, _bom, releasedOnly) => api.projectDocumentationUrl(project.id, extensions, releasedOnly)}
             />
             {isAdmin && (
               <Button

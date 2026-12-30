@@ -1,34 +1,46 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Trash2 } from "lucide-react"
 
 import { api } from "@/api/client"
 import { Button } from "@/components/ui/button"
+import { FormError } from "@/components/ui/form-error"
 import { Hint } from "@/components/ui/hint"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { useLanguage } from "@/i18n/use-language"
+import { saveProperties } from "@/lib/save-properties"
 
 function PropertyEditor({
   itemId,
   properties,
+  allProperties = properties,
   locked = false,
   lockedHint,
   onChanged,
 }: {
   itemId: string
   properties: Record<string, unknown>
+  // With those that have fields of their own and are not listed here.
+  allProperties?: Record<string, unknown>
   locked?: boolean
   lockedHint?: string
-  onChanged: () => void
+  onChanged: () => void | Promise<void>
 }) {
   const { t } = useLanguage()
   const [newKey, setNewKey] = useState("")
   const [newValue, setNewValue] = useState("")
+  const [error, setError] = useState<string | null>(null)
   const entries = Object.entries(properties)
 
-  async function updateValue(key: string, value: string) {
-    await api.updateProperties(itemId, { [key]: value })
-    onChanged()
+  async function save(key: string, value: string): Promise<boolean> {
+    try {
+      setError(null)
+      await saveProperties({ id: itemId, properties: allProperties }, { [key]: value }, onChanged, t)
+      return true
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("part.saveFieldFailed"))
+      return false
+    }
   }
 
   async function removeKey(key: string) {
@@ -39,10 +51,9 @@ function PropertyEditor({
   async function addProperty() {
     const key = newKey.trim()
     if (!key) return
-    await api.updateProperties(itemId, { [key]: newValue.trim() })
+    if (!(await save(key, newValue.trim()))) return
     setNewKey("")
     setNewValue("")
-    onChanged()
   }
 
   return (
@@ -58,7 +69,7 @@ function PropertyEditor({
                 propKey={key}
                 value={String(value)}
                 disabled={locked}
-                onSave={(v) => updateValue(key, v)}
+                onSave={(v) => save(key, v)}
                 onDelete={() => removeKey(key)}
               />
             ))}
@@ -90,6 +101,7 @@ function PropertyEditor({
           {t("common.add")}
         </Button>
       </div>
+      <FormError>{error}</FormError>
     </div>
   )
 }
@@ -104,11 +116,12 @@ function PropertyRow({
   propKey: string
   value: string
   disabled: boolean
-  onSave: (value: string) => void
+  onSave: (value: string) => Promise<boolean>
   onDelete: () => void
 }) {
   const { t } = useLanguage()
   const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
 
   return (
     <TableRow>
@@ -119,7 +132,7 @@ function PropertyRow({
           disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => {
-            if (draft !== value) onSave(draft)
+            if (draft !== value) void onSave(draft).then((saved) => !saved && setDraft(value))
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur()

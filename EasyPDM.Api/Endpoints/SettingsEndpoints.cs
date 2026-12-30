@@ -835,6 +835,14 @@ static class SettingsEndpoints
         if (!await storage.IsAvailableAsync())
             throw new BackupFailedException(StorageGone);
 
+        // Work goes on during a backup. A file saved after the dump's moment is not in the dump, and in
+        // the ZIP it would come back from a restore as one that nothing names. What was in the storage
+        // before stays in the ZIP, named or not.
+        var paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var before = Directory.Exists(storage.Path)
+            ? Directory.EnumerateFiles(storage.Path, "*", SearchOption.AllDirectories).Select(Path.GetFullPath).ToHashSet(paths)
+            : new HashSet<string>(paths);
+
         var tempDir = Path.Combine(Path.GetTempPath(), $"pdm_backup_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         try
@@ -885,10 +893,14 @@ static class SettingsEndpoints
                 throw new BackupFailedException($"pg_dump failed: {stderr}");
             await tx.CommitAsync();
 
+            // One already in the storage then, but entered into the database only after the dump.
+            var inDump = recorded.Select(f => Path.GetFullPath(f.Path)).ToHashSet(paths);
+            before.ExceptWith((await RecordedFile.AllAsync(conn)).Select(f => Path.GetFullPath(f.Path)).Where(path => !inDump.Contains(path)));
+
             using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
             {
                 // The files in the ZIP, with the SHA-256 and size of what went into it.
-                var taken = new Dictionary<string, (string Hash, long Size)>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                var taken = new Dictionary<string, (string Hash, long Size)>(paths);
                 zip.CreateEntryFromFile(dumpPath, "database.dump");
                 // Katalog magazynu w chwili kopii — ścieżki plików w bazie są bezwzględne, więc
                 // przywrócenie na serwerze z innym katalogiem magazynu musi wiedzieć, jaki
@@ -901,6 +913,9 @@ static class SettingsEndpoints
                     foreach (var file in Directory.EnumerateFiles(storage.Path, "*", SearchOption.AllDirectories))
                     {
                         if (StoredFiles.IsInternal(storage.Path, file))
+                            continue;
+                        var fullPath = Path.GetFullPath(file);
+                        if (!inDump.Contains(fullPath) && !before.Contains(fullPath))
                             continue;
                         var relative = Path.GetRelativePath(storage.Path, file).Replace('\\', '/');
                         // One that cannot be read (taken away by hand, held open by a CAD program on

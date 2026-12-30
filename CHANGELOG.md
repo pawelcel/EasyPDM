@@ -4,6 +4,11 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+- **Documentation names what is not released.** The ZIP holds the current files, so a released assembly could hand out a part that was just being changed, without a word. The dialog now lists the parts and assemblies that are not released and offers to leave their files out; for a released item that is already chosen. The archive has the same list in `NOT RELEASED.txt`.
+- **Components of approved assemblies cannot be deleted.** A component could not be taken out of an assembly in review or released, but an administrator could delete the item itself, and it vanished from the BOM. That is now refused, and the message names the assemblies. To delete the item, take the assembly back to work and remove it from there first.
+- **Two people changing one property.** The later one used to replace the earlier one without a word. Now it is not saved: the field shows the current value, and the message says who changed it. The CAD add-ons set the material and the mass as before.
+- **The documentation checks every file anew.** The result of an earlier check was used for ten minutes, so a file that a failing disk had damaged since could get into the ZIP.
+- **No stray files after a restore.** Files saved while a backup was being made got into it although its database did not know them, and stayed in the storage after a restore.
 - **BOMs open faster in large databases.** To show a BOM, its cost or its CSV exports, the database read through all items and all links between them, however small the assembly was. It now looks up only what belongs to the assembly. In a trial with 97,000 items and 112,000 links, a BOM of 100 rows went from about 0.18 s to under 0.01 s and one of 1,000 rows from 0.30 s to 0.03 s; the results are the same.
 - **"Where used" and deleting for good are faster.** Both searched through all links between items; the database now has an index for it, which the server adds by itself at the first start. In the same trial "Where used" of a part nine levels deep went from 0.15 s to 0.002 s, and deleting 100 items from 0.8 s to 0.02 s.
 - **Net or gross in the language of the app.** The chosen type of a price was shown as "Netto" or "Brutto" in every language; it now reads the same as in the list and under the BOM.

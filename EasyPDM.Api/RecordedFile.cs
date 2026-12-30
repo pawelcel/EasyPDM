@@ -51,8 +51,9 @@ public sealed record RecordedFile(string Path, string Name, string? Hash, long? 
 
     // For handing the file out. A download is often followed by others of the same file -- the rest of
     // one that broke off, a retry after a client gave up waiting for a large one -- so the hash is
-    // kept for a while, for as long as the file's size and time stay the same.
-    public async Task<StoredState> StateAsync()
+    // kept for a while, for as long as the file's size and time stay the same. `fresh`: read the file
+    // now whatever is kept. A disk that goes bad changes neither its size nor its time.
+    public async Task<StoredState> StateAsync(bool fresh = false)
     {
         try
         {
@@ -65,6 +66,8 @@ public sealed record RecordedFile(string Path, string Name, string? Hash, long? 
             foreach (var (old, entry) in Hashes)
                 if (entry.Value.IsCompleted && DateTime.UtcNow - entry.Value.Result.At > KeepHash)
                     Hashes.TryRemove(old, out _);
+            if (fresh)
+                Hashes.TryRemove(key, out _);
             var hash = (await Hashes.GetOrAdd(key, k => new(() => HashAsync(k.Item1))).Value).Hash;
             if (hash is not null && Is(hash, info.Length))
                 return StoredState.Intact;
@@ -97,7 +100,7 @@ public sealed record RecordedFile(string Path, string Name, string? Hash, long? 
     // An item's attachment and the state of its file; null when there is no such attachment. The
     // stamp on a drawing changes the PDF and its entry together, but not in one instant, so a file
     // that differs is looked at once more with the entry read again.
-    public static async Task<(RecordedFile File, string? Role, StoredState State)?> AttachmentAsync(NpgsqlConnection conn, Guid id)
+    public static async Task<(RecordedFile File, string? Role, StoredState State)?> AttachmentAsync(NpgsqlConnection conn, Guid id, bool fresh = false)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -113,7 +116,7 @@ public sealed record RecordedFile(string Path, string Name, string? Hash, long? 
                 file = From(reader);
                 role = reader.IsDBNull(4) ? null : reader.GetString(4);
             }
-            var state = await file.StateAsync();
+            var state = await file.StateAsync(fresh);
             if (state != StoredState.Damaged || attempt == 2)
                 return (file, role, state);
             await Task.Delay(300);

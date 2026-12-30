@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog"
 import { Hint } from "@/components/ui/hint"
 import { api } from "@/api/client"
-import type { Item } from "@/api/types"
+import { STATUS_LABEL_KEYS, type Item, type UnreleasedItem } from "@/api/types"
 import { useLanguage } from "@/i18n/use-language"
 
 // Okno "Pobierz dokumentację" — działa zarówno dla pojedynczego elementu (Część/Złożenie,
@@ -26,13 +26,18 @@ const BOM_EXPORTS: BomExport[] = ["full", "aggregated"]
 function DocumentationDialog({
   trigger,
   fetchExtensions,
+  fetchUnreleased,
   buildDownloadUrl,
   withBom = false,
+  releasedOnlyFirst = false,
 }: {
   trigger: React.ReactElement
   fetchExtensions: () => Promise<string[]>
-  buildDownloadUrl: (extensions: string[], bom: BomExport[]) => string
+  fetchUnreleased: () => Promise<UnreleasedItem[]>
+  buildDownloadUrl: (extensions: string[], bom: BomExport[], releasedOnly: boolean) => string
   withBom?: boolean
+  // Whether the files of items that are not released are left out until chosen otherwise.
+  releasedOnlyFirst?: boolean
 }) {
   const { t } = useLanguage()
   const [open, setOpen] = useState(false)
@@ -40,17 +45,22 @@ function DocumentationDialog({
   const [extensions, setExtensions] = useState<string[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [selectedBom, setSelectedBom] = useState<Set<BomExport>>(new Set())
+  const [unreleased, setUnreleased] = useState<UnreleasedItem[]>([])
+  const [releasedOnly, setReleasedOnly] = useState(releasedOnlyFirst)
 
   useEffect(() => {
     if (!open) return
     setLoading(true)
     setSelectedBom(new Set())
-    fetchExtensions()
-      .then((exts) => {
+    setReleasedOnly(releasedOnlyFirst)
+    Promise.all([fetchExtensions(), fetchUnreleased()])
+      .then(([exts, notReleased]) => {
+        setUnreleased(notReleased)
         setExtensions(exts)
         setSelected(new Set(exts))
       })
       .catch(() => {
+        setUnreleased([])
         setExtensions([])
         setSelected(new Set())
       })
@@ -112,6 +122,27 @@ function DocumentationDialog({
                 </li>
               ))}
             </ul>
+            {unreleased.length > 0 && (
+              <div className="flex flex-col gap-1 border-t pt-2 text-sm">
+                <Hint>{t("documentation.unreleased", { count: unreleased.length })}</Hint>
+                <ul className="max-h-32 list-disc overflow-y-auto pl-6 text-muted-foreground">
+                  {unreleased.map((item) => (
+                    <li key={item.id}>
+                      {item.label} · {t(STATUS_LABEL_KEYS[item.status])}
+                    </li>
+                  ))}
+                </ul>
+                <label className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 hover:bg-accent">
+                  <input
+                    type="checkbox"
+                    checked={releasedOnly}
+                    onChange={() => setReleasedOnly(!releasedOnly)}
+                    className="size-3.5 shrink-0 accent-primary"
+                  />
+                  {t("documentation.releasedOnly")}
+                </label>
+              </div>
+            )}
             {withBom && (
               <ul className="flex flex-col gap-0.5 border-t pt-2">
                 {BOM_EXPORTS.map((kind) => (
@@ -143,7 +174,7 @@ function DocumentationDialog({
                 // zanim przeglądarka zdąży zainicjować pobieranie (atrybut "download"), samo
                 // pobranie potrafi się nie odpalić.
                 <a
-                  href={buildDownloadUrl(selectedList, selectedBomList)}
+                  href={buildDownloadUrl(selectedList, selectedBomList, releasedOnly)}
                   download
                   onClick={() => setTimeout(() => setOpen(false), 0)}
                 />
@@ -163,12 +194,14 @@ function DocumentationDialog({
 // "Pobierz dokumentację" for one item (part or assembly with its subtree). The button sits in
 // several places (the item panel, the bar over the item list, the bar over the project tree);
 // they all use this, so an option added here (such as the BOM of an assembly) shows in each.
-function ItemDocumentationDialog({ item, trigger }: { item: Pick<Item, "id" | "itemType">; trigger: React.ReactElement }) {
+function ItemDocumentationDialog({ item, trigger }: { item: Pick<Item, "id" | "itemType" | "status">; trigger: React.ReactElement }) {
   return (
     <DocumentationDialog
       trigger={trigger}
       fetchExtensions={() => api.getItemDocumentationExtensions(item.id)}
-      buildDownloadUrl={(extensions, bom) => api.itemDocumentationUrl(item.id, extensions, bom)}
+      fetchUnreleased={() => api.getItemDocumentationUnreleased(item.id)}
+      buildDownloadUrl={(extensions, bom, releasedOnly) => api.itemDocumentationUrl(item.id, extensions, bom, releasedOnly)}
+      releasedOnlyFirst={item.status === "wydany"}
       withBom={item.itemType === "assembly"}
     />
   )

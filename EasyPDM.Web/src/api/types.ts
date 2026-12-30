@@ -97,6 +97,13 @@ export type StatusPrecheck = {
   promotable: StatusPrecheckEntry[]
 }
 
+// A part or an assembly in a documentation ZIP that is not released; label with the revision.
+export interface UnreleasedItem {
+  id: string
+  label: string
+  status: ItemStatus
+}
+
 export const STATUS_LABEL_KEYS: Record<ItemStatus, TranslationKey> = {
   w_pracy: "status.w_pracy",
   sprawdzany: "status.sprawdzany",

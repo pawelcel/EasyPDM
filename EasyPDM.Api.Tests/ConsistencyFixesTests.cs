@@ -105,6 +105,7 @@ public class ConsistencyFixesTests
     }
 
     // releasedWhen: the assembly is released before the part is deleted, after it, or not at all.
+    // Before: refused by now, but the bin may hold such deletions from earlier versions.
     [Theory]
     [InlineData("before", true)]
     [InlineData("after", false)]
@@ -126,9 +127,15 @@ public class ConsistencyFixesTests
                 (await admin.PatchAsJsonAsync($"/api/items/{id}/status", new { status, promoteChildren = true })).EnsureSuccessStatusCode();
         }
 
-        if (releasedWhen == "before")
-            await StatusAsync(assembly, "sprawdzany", "wydany");
         (await admin.DeleteAsync($"/api/items/{part}")).EnsureSuccessStatusCode();
+        if (releasedWhen == "before")
+        {
+            await using var conn = await OpenAsync();
+            await ExecuteAsync(conn, $"""
+                UPDATE items_all SET status = 'wydany' WHERE id = '{assembly}';
+                INSERT INTO item_status_history (item_id, from_status, to_status, changed_at) VALUES ('{assembly}', 'sprawdzany', 'wydany', now() - interval '1 hour');
+                """);
+        }
         if (releasedWhen.StartsWith("after"))
             await StatusAsync(assembly, "sprawdzany", "wydany");
         if (releasedWhen.EndsWith("revision"))
@@ -469,13 +476,13 @@ public class ConsistencyFixesTests
             using var zip = new ZipArchive(new MemoryStream(await admin.GetByteArrayAsync($"/api/items/{item}/documentation")));
             return zip.Entries.ToDictionary(e => e.FullName, e => new StreamReader(e.Open()).ReadToEnd());
         }
-        Assert.Equal(["gone.txt", "here.txt"], (await ZipAsync()).Keys.Order());
+        Assert.Equal(["gone.txt", "here.txt", "NOT RELEASED.txt"], (await ZipAsync()).Keys.Order(StringComparer.OrdinalIgnoreCase));
 
         foreach (var file in factory.FilesInStorage())
             if (await File.ReadAllTextAsync(file) == "gone")
                 File.Delete(file);
         var archive = await ZipAsync();
-        Assert.Equal(["here.txt", "MISSING FILES.txt"], archive.Keys.Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(["here.txt", "MISSING FILES.txt", "NOT RELEASED.txt"], archive.Keys.Order(StringComparer.OrdinalIgnoreCase));
         Assert.Contains("- gone.txt", archive["MISSING FILES.txt"]);
         Assert.DoesNotContain("here.txt", archive["MISSING FILES.txt"]);
     }
