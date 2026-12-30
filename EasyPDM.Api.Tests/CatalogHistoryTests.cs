@@ -6,8 +6,7 @@ using System.Text.Json;
 namespace EasyPDM.Api.Tests;
 
 // Who changed a project, client, manufacturer, process or material (CatalogHistory.cs): every way of
-// changing one leaves an entry, a save that changes nothing leaves none, and the phone, e-mail and
-// address of a contact are never copied into the history.
+// changing one leaves an entry, and a save that changes nothing leaves none.
 [Collection("EasyPDM database")]
 public class CatalogHistoryTests
 {
@@ -72,9 +71,9 @@ public class CatalogHistoryTests
         Assert.Equal(
         [
             "created", $"changed|||name|{name}|{name}x", "changed|||location|Gdynia|Sopot",
-            "added|contact|Anna Nowak", "changed|contact|Anna Nowak|email", "changed|contact|Anna Nowak|phone", "changed|contact|Anna Nowak|address", "removed|contact|Anna Nowak",
+            "added|contact|Anna Nowak", "changed|contact|Anna Nowak|email||anna@example.com", "changed|contact|Anna Nowak|phone|111222333|444555666", "changed|contact|Anna Nowak|address||Long Street 1", "removed|contact|Anna Nowak",
             "added|name2|North", "changed|name2|North|name|North|South", "changed|name2|North|location||Hel",
-            "added|contact|Jan", "changed|contact|Jan|position", "removed|contact|Jan",
+            "added|contact|Jan", "changed|contact|Jan|position||Buyer", "removed|contact|Jan",
             "added|folder|Offers", "added|file|a.txt", "changed|folder|Offers|name|Offers|Old offers", "removed|folder|Old offers",
             "added|folder|Drawings", "changed|folder|Drawings|name|Drawings|Plans", "removed|folder|Plans",
             "added|file|b.txt", "removed|name2|South", "deleted",
@@ -125,7 +124,7 @@ public class CatalogHistoryTests
 
         Assert.Equal(
         [
-            "created", $"changed|||name|{name}|{name}x", "added|contact|Kowalska", "changed|contact|Kowalska|phone", "removed|contact|Kowalska",
+            "created", $"changed|||name|{name}|{name}x", "added|contact|Kowalska", "changed|contact|Kowalska|phone||1", "removed|contact|Kowalska",
             "added|product_type|NU", "added|product_type|NJ", "changed|product_type|NU|name|NU|NUP",
             "added|product_subtype|NUP / 204", "changed|product_subtype|NUP / 204|name|204|205", "removed|product_subtype|NUP / 205",
             "added|product_subtype|NUP / 206", "removed|product_type|NUP", "deleted",

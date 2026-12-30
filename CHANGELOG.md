@@ -4,9 +4,15 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+## [26.12.30]
+
+**In short:** the history now also tells who changed a BOM, a project, a client or a catalog, and a server in Docker remembers where its files are kept after an update.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. Download a backup first: the database gets two small changes, made by the server at its first start. The CAD add-ons work as before.
+
 ### Added
 - **BOM changes in the history.** The history of an assembly shows who added a component, took it out or changed its quantity, and when. Saving an assembly from CAD without changing its BOM adds nothing. The history of a part or assembly also shows moves between folders and projects. It starts with this version; earlier changes were not recorded.
-- **History of projects, clients, manufacturers, processes and materials.** Projects and clients show who changed what, and when, at the bottom of their panel; manufacturers, processes and materials have a clock button. "Recent changes" in these three catalogs also lists entries that have been deleted, and who deleted them. Of a contact's phone, e-mail, address and position only the fact of the change is kept, not the old and new values. It starts with this version.
+- **History of projects, clients, manufacturers, processes and materials.** Projects and clients show who changed what, and when, at the bottom of their panel; manufacturers, processes and materials have a clock button. "Recent changes" in these three catalogs also lists entries that have been deleted, and who deleted them. Changes show the old and the new value, a contact's phone, e-mail and address included. It starts with this version.
 
 ### Fixed
 - **A new place for the file storage in Docker** was forgotten at the next update of the container, and new files went to the old place again. It is now kept on the data volume. If you changed the place before, set it once more after this update.

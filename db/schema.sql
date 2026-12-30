@@ -764,8 +764,8 @@ GRANT SELECT, INSERT ON item_change_history TO CURRENT_USER;
 -- and entity_name says what it was called then.
 -- part: empty for the entry itself, else what inside it was changed (contact, name2, folder, file,
 -- product_type, milestone, team, ...), with its name in label.
--- For the phone, e-mail, address and position of a contact only the fact of the change is kept, never
--- the values: a person's data must not stay here after the person was deleted from the catalog.
+-- A contact's phone, e-mail, address and position are kept with their old and new values as well, so
+-- they stay here after the contact is deleted.
 CREATE TABLE catalog_history (
     id          BIGSERIAL PRIMARY KEY,
     kind        TEXT NOT NULL CHECK (kind IN ('project', 'client', 'manufacturer', 'process', 'material')),

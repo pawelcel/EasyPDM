@@ -1585,8 +1585,8 @@ right after logging in.
    entry, so the entry about a deletion survives it). A write endpoint opens it before the change
    and calls `SaveAsync` after it; the difference of the whole entry before and after is written in
    the same transaction, so **a new write endpoint for any of these has to do the same, and
-   without `SaveAsync` its change is rolled back**. For a contact's phone, e-mail, address and
-   position only the fact of the change is kept, never the values. Not recorded: the order of
+   without `SaveAsync` its change is rolled back**. A contact's phone, e-mail, address and
+   position are kept with their old and new values, also after the contact is deleted. Not recorded: the order of
    milestones, and what a change elsewhere does to an entry (a deleted client disappearing from
    its projects, the company's languages and milestones in Settings, a deleted user account).
    Clearing a category in Settings clears its history. A property or name

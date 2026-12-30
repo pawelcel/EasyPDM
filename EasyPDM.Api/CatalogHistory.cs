@@ -118,8 +118,7 @@ sealed class CatalogHistory : IAsyncDisposable
                 var earlier = previous.Fields.GetValueOrDefault(field);
                 if (earlier == value)
                     continue;
-                var silent = row.Part == "contact" && field is "phone" or "email" or "address" or "position";
-                result.Add(new("changed", row.Part, row.Part == "" ? null : previous.Label, field, silent ? null : earlier, silent ? null : value));
+                result.Add(new("changed", row.Part, row.Part == "" ? null : previous.Label, field, earlier, value));
             }
         }
         // What went with its folder, branch or product type is not listed one by one.

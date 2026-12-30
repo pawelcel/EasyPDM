@@ -73,7 +73,7 @@ function useCatalogHistoryDescriber() {
     if (field === "disabled")
       return t(e.newValue === "true" ? "catalogHistory.partOff" : "catalogHistory.partOn", { part, label })
     const fieldName = FIELDS[field] ? t(FIELDS[field]) : field
-    // Of a contact's phone, e-mail and address the server keeps only that they changed.
+    // Entries of a contact made before the values were kept say only that they changed.
     const change =
       e.oldValue === null && e.newValue === null
         ? t("catalogHistory.fieldChanged", { field: fieldName })
