@@ -1,7 +1,5 @@
 # EasyPDM — technical documentation
 
-**English** | [Polski](TECHNICAL.pl.md) | [Deutsch](TECHNICAL.de.md)
-
 This document is for the administrator who installs/maintains EasyPDM, and for
 developers. A description of the tool itself (what it's for and how to use it while
 designing) is on the [wiki](https://github.com/pawelcel/EasyPDM/wiki).
@@ -9,9 +7,11 @@ designing) is on the [wiki](https://github.com/pawelcel/EasyPDM/wiki).
 ## Status
 
 Projects and items are created manually through the web application (uploading a file
-straight into the API's storage) or through the FreeCAD add-on ([pawelcel/EasyPDM-FreeCAD-Addon](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon)) or SolidWorks
-([pawelcel/EasyPDM-SolidWorks-Addon](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon)) macro, which call the
-same API.
+straight into the API's storage), imported from a CSV file (Settings -> Import), or sent from a CAD
+program: [FreeCAD](https://github.com/pawelcel/EasyPDM-FreeCAD-Addon),
+[SolidWorks](https://github.com/pawelcel/EasyPDM-SolidWorks-Addon),
+[SolidCraft](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon) and
+[MitCad](https://github.com/pawelcel/EasyPDM-MitCad-Addon), whose integrations call the same API.
 The earlier disk-scanning approach (`EasyPDM.Core`, `EasyPDM.Indexer`) has been removed
 from the repo — it was incompatible with the schema since migration `002` and was never
 used by `Api`.
