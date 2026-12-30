@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Text.Json;
 using Npgsql;
@@ -10,7 +11,7 @@ using NpgsqlTypes;
 // The items get EasyPDM's own numbers. The number from the file stays in properties.importedNumber,
 // where search finds it, and is how a second import knows what is already here: such an item is used
 // as a component but not changed.
-static class ItemImport
+static partial class ItemImport
 {
     public const string NumberKey = "importedNumber";
     public const int MaxRows = 20_000;
@@ -144,7 +145,12 @@ static class ItemImport
     public static async Task<Plan> ReadAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string text)
     {
         var plan = new Plan();
-        var records = CsvText.Parse(text);
+        var records = CsvText.Parse(text, out var badQuotes);
+        if (badQuotes is { } at)
+        {
+            plan.Errors.Add(new(at, null, "badQuotes", null));
+            return plan;
+        }
         if (records.Count < 2)
         {
             plan.Errors.Add(new(1, null, "empty", null));
@@ -418,10 +424,17 @@ static class ItemImport
         plan.Errors.Add(new(above[at].First().Line, "parent", "loop", at));
     }
 
-    // "1 234,50", "1.234,50", "1,234.50" and "12.5": the last separator is the decimal one, unless
-    // it stands there more than once ("1.234.567").
+    // "12.5", ",5" and "1234,50"; or groups of three digits, all with the same separator, and another
+    // one before the decimals: "1 234,50", "1.234,50", "1,234.50", "1.234.567". Anything else is a
+    // mistake to report, such as "12..50", and not a number to guess.
+    [GeneratedRegex(@"^[+-]?(?:\d*(?:[.,]\d*)?|\d{1,3}(?<group>[\s.,])\d{3}(?:\k<group>\d{3})*(?:(?!\k<group>)[.,]\d+)?)$", RegexOptions.CultureInvariant)]
+    private static partial Regex NumberPattern();
+
     private static decimal? Number(string text)
     {
+        text = text.Trim();
+        if (!NumberPattern().IsMatch(text))
+            return null;
         text = string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
         var last = text.LastIndexOfAny([',', '.']);
         if (last >= 0 && text.IndexOf(text[last]) < last)

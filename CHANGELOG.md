@@ -5,6 +5,8 @@ All notable changes to EasyPDM are documented in this file.
 ## [Unreleased]
 
 - **Net or gross in the language of the app.** The chosen type of a price was shown as "Netto" or "Brutto" in every language; it now reads the same as in the list and under the BOM.
+- **Import: a mistyped price is refused.** `12..50` was read as 1250, because every dot and comma but the last was taken for a thousands separator. Separators now have to stand where thousands do (`1 234,50`, `1.234,50`), and anything else is reported as a wrong number.
+- **Import: a forgotten quotation mark is reported.** A cell that opened with a quotation mark and never closed it took the rows after it into itself, and they were left out without a word. The import now names the row and saves nothing. As before, rows are numbered as in a spreadsheet: a cell of several lines is one row.
 
 ## [26.12.31]
 

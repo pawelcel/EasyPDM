@@ -22,9 +22,13 @@ static class CsvText
         }
     }
 
-    // Each record with the line of the file it starts on, as a spreadsheet numbers it. Empty ones are left out.
-    public static List<(int Line, List<string> Fields)> Parse(string text)
+    // Each record with its row as a spreadsheet numbers it: a cell of several lines is one row. Empty
+    // ones are left out. badQuotes is the first row with a quoted field that never ends or goes on
+    // after its closing quote: a forgotten quote swallows the rows after it, up to the next quote.
+    public static List<(int Line, List<string> Fields)> Parse(string text, out int? badQuotes)
     {
+        badQuotes = null;
+        var closed = false;
         var separator = Separator(text);
         var records = new List<(int, List<string>)>();
         var fields = new List<string>();
@@ -36,6 +40,7 @@ static class CsvText
         {
             fields.Add(field.ToString().Trim());
             field.Clear();
+            closed = false;
         }
         void EndRecord()
         {
@@ -59,9 +64,12 @@ static class CsvText
                     i++;
                 }
                 else
+                {
                     quoted = false;
+                    closed = true;
+                }
             }
-            else if (c == '"' && field.ToString().Trim().Length == 0)
+            else if (c == '"' && !closed && field.ToString().Trim().Length == 0)
             {
                 field.Clear();
                 quoted = true;
@@ -75,8 +83,14 @@ static class CsvText
                 EndRecord();
             }
             else
+            {
+                if (closed && !char.IsWhiteSpace(c))
+                    badQuotes ??= record;
                 field.Append(c);
+            }
         }
+        if (quoted)
+            badQuotes ??= record;
         if (field.Length > 0 || fields.Count > 0)
             EndRecord();
         return records;

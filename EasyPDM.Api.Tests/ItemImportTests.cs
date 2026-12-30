@@ -100,6 +100,46 @@ public class ItemImportTests
     }
 
     [Fact]
+    public async Task A_mistyped_price_is_refused_and_not_guessed()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var project = await admin.CreateProjectAsync("Import prices " + _m);
+        string[] wrong = ["12..50", "1.2.3", "12 50", "1,23,456", "1.234.56", "."];
+        string[] right = ["12.50", "12,50", "1 234,50", "1.234,50", "1,234.50", "1 234 567", "7"];
+        string Csv(string[] prices) => "Number;Name;Kind;Price\n" + string.Join("\n", prices.Select((x, i) => $"{_m}{i};N{i};Purchased;{x}"));
+
+        var errors = Issues(await SendAsync(admin, Csv(wrong), save: true, project), "errors");
+        Assert.Equal(wrong.Select((x, i) => $"{i + 2} price badNumber {x}"), errors);
+        Assert.Empty(await ItemsAsync(admin, project));
+        Assert.Empty(Issues(await SendAsync(admin, Csv(right), save: false, project), "errors"));
+    }
+
+    [Fact]
+    public async Task A_quote_left_open_is_an_error_and_a_cell_of_several_lines_is_one_row()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var project = await admin.CreateProjectAsync("Import quotes " + _m);
+        const string head = "Number;Name;Kind\n";
+        foreach (var body in new[]
+        {
+            $"{_m}a;A;Purchased\n{_m}b;\"B;Purchased\n{_m}c;C;Purchased",         // never closed
+            $"{_m}a;A;Purchased\n{_m}b;\"B;Purchased\n{_m}c;\"C\";Purchased",     // closed by the next row's quote
+        })
+        {
+            var result = await SendAsync(admin, head + body, save: true, project);
+            Assert.False(result.GetProperty("saved").GetBoolean());
+            Assert.Equal(["3  badQuotes"], Issues(result, "errors").Select(e => e.TrimEnd()));
+        }
+        Assert.Empty(await ItemsAsync(admin, project));
+
+        // Rows are counted as a spreadsheet counts them.
+        var counted = await SendAsync(admin, head + $"{_m}a;\"A\nsecond line \"\"x\"\"\";Purchased\n{_m}b;;Purchased", save: false, project);
+        Assert.Equal(["3 name missingValue"], Issues(counted, "errors").Select(e => e.TrimEnd()));
+    }
+
+    [Fact]
     public async Task Mistakes_are_named_by_line_and_nothing_is_saved()
     {
         await using var factory = new EasyPDMWebApplicationFactory();
