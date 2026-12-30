@@ -681,6 +681,7 @@ export interface ImportIssue {
     | "badNumber"
     | "unknownWord"
     | "unknownClient"
+    | "ambiguousName"
     | "unknownParent"
     | "parentIsPart"
     | "loop"

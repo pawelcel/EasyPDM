@@ -413,6 +413,8 @@ by Duplicate). An item with that number already in the database is used as a com
 changed, nor is its BOM, so a file can be imported again after adding lines. New items belong to
 nobody, so that anyone can edit them. Missing materials and manufacturers (with their types) are
 added to the catalogs; an unknown client is an error, because clients carry contacts and projects.
+A name is looked up exactly first; another case is accepted while one entry alone fits it, and is an
+error (`ambiguousName`) when several do, as the catalogs may hold "Firma" and "FIRMA" side by side.
 Processes, files, revisions and statuses are not imported.
 
 The reverse view is also available (`GET /api/items/{id}/used-in`) — every assembly, at
@@ -575,7 +577,8 @@ text and by applies-to. The add dialog's name field suggests
 existing processes and notes when a name is already used, without stopping a new variant.
 The BOM shows the processes as a column after Material, and both CSV exports carry them as
 the last column, `Name (description)` comma-separated, so existing columns keep their
-positions. Clearing the database in Settings has the catalog as a category of its own.
+positions. Quantities and prices in them have a decimal comma when the project's main language is
+Polish, German or French, and a point otherwise. Clearing the database in Settings has the catalog as a category of its own.
 
 **Documentation languages** (`project_languages`, migration 063, Settings → Language) are
 independent of the per-browser interface language. A code is 1–3 letters A–Z — a CHECK

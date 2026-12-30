@@ -210,7 +210,7 @@ static class BomEndpoints
             {
                 CsvField(string.Join('.', row.Path)),
                 CsvField(name),
-                CsvField(row.Quantity.ToString(CultureInfo.InvariantCulture)),
+                CsvField(CsvNumber(row.Quantity, language)),
             }.Concat(OptionalFields(props, languageId, language, hidden))));
             csv.Append("\r\n");
         }
@@ -255,7 +255,7 @@ static class BomEndpoints
             csv.Append(string.Join(';', new[]
             {
                 CsvField(name),
-                CsvField(row.TotalQuantity.ToString(CultureInfo.InvariantCulture)),
+                CsvField(CsvNumber(row.TotalQuantity, language)),
             }.Concat(OptionalFields(props, languageId, language, hidden))));
             csv.Append("\r\n");
         }
@@ -366,16 +366,21 @@ static class BomEndpoints
                 _ => new[] { PropertyOrEmpty(props, c.Key) },
             }).Select(CsvField);
 
-    // The decimal comma wherever the language of the file writes one: Excel in such a language takes
-    // "2.50" for a date.
+    // Every number in the file, quantity and price alike: the decimal comma wherever the language of the
+    // file writes one. Excel in such a language takes "2.50" for a date.
+    private static string CsvNumber(decimal value, string? language)
+    {
+        var text = value.ToString(CultureInfo.InvariantCulture);
+        return language?.ToUpperInvariant() is "PL" or "DE" or "FR" ? text.Replace('.', ',') : text;
+    }
+
     private static string[] PriceFields(JsonElement props, string? language)
     {
         if (BomCost.Price(props) is not { } price)
             return ["", "", ""];
-        var text = price.ToString(CultureInfo.InvariantCulture);
         return
         [
-            language?.ToUpperInvariant() is "PL" or "DE" or "FR" ? text.Replace('.', ',') : text,
+            CsvNumber(price, language),
             PropertyOrEmpty(props, "currency") is { Length: > 0 } currency ? currency : "PLN",
             PropertyOrEmpty(props, "priceType"),
         ];

@@ -139,6 +139,69 @@ public class ItemImportTests
         Assert.Equal(["3 name missingValue"], Issues(counted, "errors").Select(e => e.TrimEnd()));
     }
 
+    // The catalogs are unique as written, so "Firma" and "FIRMA" can both be there.
+    [Fact]
+    public async Task Names_that_differ_only_by_case_are_told_apart()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var project = await admin.CreateProjectAsync("Import case " + _m);
+        async Task<int> AddAsync(string path, object body)
+        {
+            var response = await admin.PostAsJsonAsync(path, body);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        }
+        foreach (var name in new[] { "Firma", "FIRMA" })
+        {
+            var maker = await AddAsync("/api/manufacturers", new { name = $"{name} {_m}" });
+            await AddAsync($"/api/manufacturers/{maker}/product-types", new { name = name == "Firma" ? "Ball" : "Roller" });
+            await AddAsync("/api/materials", new { name = $"{name} steel {_m}" });
+            await AddAsync("/api/clients", new { name = $"{name} client {_m}" });
+        }
+
+        var saved = await SendAsync(admin, $"""
+            Number;Name;Kind;Manufacturer;Series/Type;Material;Client
+            {_m}1;One;Purchased;Firma {_m};Ball;;
+            {_m}2;Two;Purchased;FIRMA {_m};Roller;;
+            {_m}3;Three;Purchased;FIRMA {_m};Ball;;
+            {_m}4;Four;Manufactured;;;FIRMA steel {_m};
+            {_m}5;Five;Client's;;;;FIRMA client {_m}
+            """, save: true, project);
+        Assert.Empty(Issues(saved, "errors"));
+        Assert.True(saved.GetProperty("saved").GetBoolean());
+        Assert.Empty(saved.GetProperty("newManufacturers").EnumerateArray());
+        Assert.Empty(saved.GetProperty("newMaterials").EnumerateArray());
+        var items = await ItemsAsync(admin, project);
+        string? Value(string name, string key) => Named(items, name).GetProperty("properties").GetProperty(key).GetString();
+        Assert.Equal(($"Firma {_m}", $"FIRMA {_m}", $"FIRMA {_m}", $"FIRMA steel {_m}", $"FIRMA client {_m}"),
+            (Value("One", "manufacturer"), Value("Two", "manufacturer"), Value("Three", "manufacturer"), Value("Four", "material"), Value("Five", "client")));
+
+        // The new type went to the manufacturer that was named, and only there.
+        var makers = (await admin.GetFromJsonAsync<JsonElement>($"/api/manufacturers?search={_m}")).EnumerateArray().ToList();
+        async Task<string> TypesAsync(string name)
+        {
+            var id = makers.Single(m => m.GetProperty("name").GetString() == $"{name} {_m}").GetProperty("id").GetInt32();
+            var maker = await admin.GetFromJsonAsync<JsonElement>($"/api/manufacturers/{id}");
+            return string.Join(",", maker.GetProperty("productTypes").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Order());
+        }
+        Assert.Equal(("Ball", "Ball,Roller"), (await TypesAsync("Firma"), await TypesAsync("FIRMA")));
+
+        // A third spelling could be either; with one entry it still finds it.
+        await AddAsync("/api/materials", new { name = $"Brass {_m}" });
+        var guess = await SendAsync(admin, $"""
+            Number;Name;Kind;Manufacturer;Material;Client
+            {_m}6;Six;Purchased;firma {_m};;
+            {_m}7;Seven;Manufactured;;firma steel {_m};
+            {_m}8;Eight;Client's;;;firma client {_m}
+            {_m}9;Nine;Manufactured;;BRASS {_m};
+            """, save: true, project);
+        Assert.Equal([$"2 manufacturer ambiguousName firma {_m}", $"3 material ambiguousName firma steel {_m}", $"4 client ambiguousName firma client {_m}"],
+            Issues(guess, "errors"));
+        Assert.Empty(guess.GetProperty("newMaterials").EnumerateArray());
+        Assert.Equal(5, (await ItemsAsync(admin, project)).Count);
+    }
+
     [Fact]
     public async Task Mistakes_are_named_by_line_and_nothing_is_saved()
     {

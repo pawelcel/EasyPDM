@@ -41,7 +41,8 @@ static partial class ItemImport
         public List<Issue> Warnings = [];
         public SortedSet<string> NewMaterials = new(StringComparer.OrdinalIgnoreCase);
         // Manufacturer -> type -> subtypes that the catalog does not have.
-        public SortedDictionary<string, SortedDictionary<string, SortedSet<string>>> NewProducts = new(StringComparer.OrdinalIgnoreCase);
+        // Exact names: the catalog may hold two manufacturers, or two types, that differ only by case.
+        public SortedDictionary<string, SortedDictionary<string, SortedSet<string>>> NewProducts = new(StringComparer.Ordinal);
         public SortedSet<string> NewManufacturers = new(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -328,10 +329,14 @@ static partial class ItemImport
             }
         }
 
-        // The catalogs are tied to items by name, so a name written another way takes the catalog's spelling.
+        // The catalogs are tied to items by name, so a name written another way takes the catalog's spelling
+        // (Names.Find) -- unless several entries differ only by case and none is written like this one.
         if (entry.Fields.TryGetValue("material", out var material))
         {
-            if (catalog.Materials.TryGetValue(material, out var known))
+            var match = catalog.Materials.Find(material, out var known, out _);
+            if (match == Match.Several)
+                Error("material", "ambiguousName", material);
+            else if (match == Match.One)
                 entry.Fields["material"] = known;
             else if (!plan.NewMaterials.Add(material))
                 entry.Fields["material"] = plan.NewMaterials.First(m => m.Equals(material, StringComparison.OrdinalIgnoreCase));
@@ -339,17 +344,19 @@ static partial class ItemImport
         CheckProduct(plan, entry, catalog, Error);
         if (entry.Fields.TryGetValue("client", out var client))
         {
-            if (!catalog.Clients.TryGetValue(client, out var known))
-                Error("client", "unknownClient", client);
+            var match = catalog.Clients.Find(client, out var known, out var names2);
+            if (match != Match.One)
+                Error("client", match == Match.Several ? "ambiguousName" : "unknownClient", client);
             else
             {
-                entry.Fields["client"] = known.Name;
+                entry.Fields["client"] = known;
                 if (entry.Fields.TryGetValue("clientName2", out var name2))
                 {
-                    if (known.Names2.TryGetValue(name2, out var knownName2))
+                    match = names2!.Find(name2, out var knownName2, out _);
+                    if (match == Match.One)
                         entry.Fields["clientName2"] = knownName2;
                     else
-                        Error("clientName2", "unknownClient", name2);
+                        Error("clientName2", match == Match.Several ? "ambiguousName" : "unknownClient", name2);
                 }
             }
         }
@@ -369,31 +376,48 @@ static partial class ItemImport
         if (maker is null)
             return;
 
-        if (catalog.Products.TryGetValue(maker, out var known))
-            maker = known.Name;
+        var match = catalog.Products.Find(maker, out var knownMaker, out var knownTypes);
+        if (match == Match.Several)
+        {
+            error("manufacturer", "ambiguousName", maker);
+            return;
+        }
+        if (match == Match.One)
+            maker = knownMaker;
         else if (!plan.NewManufacturers.Add(maker))
             maker = plan.NewManufacturers.First(m => m.Equals(maker, StringComparison.OrdinalIgnoreCase));
         entry.Fields["manufacturer"] = maker;
         if (type is null)
             return;
 
-        if (known.Types is not null && known.Types.TryGetValue(type, out var knownType))
+        string? knownType = null;
+        Names<bool>? knownSubtypes = null;
+        match = knownTypes?.Find(type, out knownType, out knownSubtypes) ?? Match.None;
+        if (match == Match.Several)
         {
-            entry.Fields["productType"] = type = knownType.Name;
+            error("productType", "ambiguousName", type);
+            return;
+        }
+        if (match == Match.One)
+        {
+            entry.Fields["productType"] = type = knownType!;
             if (subtype is null)
                 return;
-            if (knownType.Subtypes.TryGetValue(subtype, out var knownSubtype))
-            {
+            match = knownSubtypes!.Find(subtype, out var knownSubtype, out _);
+            if (match == Match.Several)
+                error("productSubtype", "ambiguousName", subtype);
+            if (match == Match.One)
                 entry.Fields["productSubtype"] = knownSubtype;
+            if (match != Match.None)
                 return;
-            }
         }
         if (!plan.NewProducts.TryGetValue(maker, out var types))
-            plan.NewProducts[maker] = types = new(StringComparer.OrdinalIgnoreCase);
+            plan.NewProducts[maker] = types = new(StringComparer.Ordinal);
+        // A type the catalog does not have takes the spelling of its first row.
+        if (knownType is null)
+            entry.Fields["productType"] = type = types.Keys.FirstOrDefault(t => t.Equals(type, StringComparison.OrdinalIgnoreCase)) ?? type;
         if (!types.TryGetValue(type, out var subtypes))
             types[type] = subtypes = new(StringComparer.OrdinalIgnoreCase);
-        else
-            entry.Fields["productType"] = types.Keys.First(t => t.Equals(type, StringComparison.OrdinalIgnoreCase));
         if (subtype is not null && !subtypes.Add(subtype))
             entry.Fields["productSubtype"] = subtypes.First(s => s.Equals(subtype, StringComparison.OrdinalIgnoreCase));
     }
@@ -460,11 +484,44 @@ static partial class ItemImport
         return result;
     }
 
+    private enum Match { None, One, Several }
+
+    // Names in a catalog are unique as they are written, so "Firma" and "FIRMA" can both be there. The
+    // same spelling always wins; another case is accepted only while one entry alone fits it.
+    private sealed class Names<T>
+    {
+        private readonly Dictionary<string, Dictionary<string, T>> _byName = new(StringComparer.OrdinalIgnoreCase);
+
+        public T GetOrAdd(string name, Func<T> create)
+        {
+            if (!_byName.TryGetValue(name, out var spellings))
+                _byName[name] = spellings = new(StringComparer.Ordinal);
+            if (!spellings.TryGetValue(name, out var value))
+                spellings[name] = value = create();
+            return value;
+        }
+
+        public Match Find(string name, out string known, out T? value)
+        {
+            (known, value) = (name, default);
+            if (!_byName.TryGetValue(name, out var spellings))
+                return Match.None;
+            if (spellings.TryGetValue(name, out value))
+                return Match.One;
+            if (spellings.Count > 1)
+                return Match.Several;
+            (known, value) = spellings.First();
+            return Match.One;
+        }
+    }
+
     private sealed class Catalog
     {
-        public Dictionary<string, string> Materials = new(StringComparer.OrdinalIgnoreCase);
-        public Dictionary<string, (string Name, Dictionary<string, (string Name, Dictionary<string, string> Subtypes)> Types)> Products = new(StringComparer.OrdinalIgnoreCase);
-        public Dictionary<string, (string Name, Dictionary<string, string> Names2)> Clients = new(StringComparer.OrdinalIgnoreCase);
+        public Names<bool> Materials = new();
+        // Manufacturer -> type -> subtype.
+        public Names<Names<Names<bool>>> Products = new();
+        // Client -> name 2.
+        public Names<Names<bool>> Clients = new();
 
         public static async Task<Catalog> ReadAsync(NpgsqlConnection conn, NpgsqlTransaction tx)
         {
@@ -476,26 +533,25 @@ static partial class ItemImport
                 while (await reader.ReadAsync())
                     row(reader);
             }
-            await RowsAsync("SELECT name FROM materials ORDER BY id;", r => c.Materials.TryAdd(r.GetString(0), r.GetString(0)));
+            await RowsAsync("SELECT name FROM materials ORDER BY id;", r => c.Materials.GetOrAdd(r.GetString(0), () => true));
             await RowsAsync("""
                 SELECT m.name, t.name, s.name FROM manufacturers m
                 LEFT JOIN manufacturer_product_types t ON t.manufacturer_id = m.id
                 LEFT JOIN manufacturer_product_subtypes s ON s.product_type_id = t.id ORDER BY m.id, t.id, s.id;
                 """, r =>
             {
-                c.Products.TryAdd(r.GetString(0), (r.GetString(0), new(StringComparer.OrdinalIgnoreCase)));
+                var types = c.Products.GetOrAdd(r.GetString(0), () => new());
                 if (r.IsDBNull(1))
                     return;
-                var types = c.Products[r.GetString(0)].Types;
-                types.TryAdd(r.GetString(1), (r.GetString(1), new(StringComparer.OrdinalIgnoreCase)));
+                var subtypes = types.GetOrAdd(r.GetString(1), () => new());
                 if (!r.IsDBNull(2))
-                    types[r.GetString(1)].Subtypes.TryAdd(r.GetString(2), r.GetString(2));
+                    subtypes.GetOrAdd(r.GetString(2), () => true);
             });
             await RowsAsync("SELECT c.name, n.name2 FROM clients c LEFT JOIN client_name2 n ON n.client_id = c.id ORDER BY c.id, n.id;", r =>
             {
-                c.Clients.TryAdd(r.GetString(0), (r.GetString(0), new(StringComparer.OrdinalIgnoreCase)));
+                var names2 = c.Clients.GetOrAdd(r.GetString(0), () => new());
                 if (!r.IsDBNull(1))
-                    c.Clients[r.GetString(0)].Names2.TryAdd(r.GetString(1), r.GetString(1));
+                    names2.GetOrAdd(r.GetString(1), () => true);
             });
             return c;
         }

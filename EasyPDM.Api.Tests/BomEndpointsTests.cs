@@ -319,6 +319,32 @@ public class BomEndpointsTests
         }
     }
 
+    // One file, one decimal separator: the one of the project's language, for the quantity as for the price.
+    [Theory]
+    [InlineData("PL", ",")]
+    [InlineData("EN", ".")]
+    public async Task Quantities_and_prices_in_the_csv_have_the_same_decimal_separator(string code, string separator)
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync(AdminUsername, AdminPassword);
+        var language = (await client.GetFromJsonAsync<JsonElement>("/api/project-languages")).EnumerateArray()
+            .Single(l => l.GetProperty("code").GetString() == code).GetProperty("id").GetInt32();
+        var project = await client.CreateProjectAsync("Decimals " + Guid.NewGuid().ToString("N")[..8]);
+        (await client.PatchAsJsonAsync($"/api/projects/{project}/languages", new { mainLanguageId = language, multilingual = false })).EnsureSuccessStatusCode();
+        var top = await client.CreateNodeAsync(project, "Top", "assembly");
+        var tube = await client.CreateNodeAsync(project, "Tube", "part");
+        (await client.PatchAsJsonAsync($"/api/items/{tube}/properties", new { rodzaj = "Wykonywana", price = "12.3456" })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync($"/api/items/{top}/children", new { childId = tube, quantity = 0.125m })).EnsureSuccessStatusCode();
+
+        static string[] Row(byte[] file) =>
+            Assert.Single(Encoding.UTF8.GetString(file[3..]).Split("\r\n"), l => l.Contains("Tube")).Split(';');
+        var full = Row(await client.GetByteArrayAsync($"/api/items/{top}/bom/csv"));
+        var total = Row(await client.GetByteArrayAsync($"/api/items/{top}/bom/aggregated-csv"));
+        Assert.Equal(($"0{separator}125", $"12{separator}3456"), (full[2], full[^3]));
+        Assert.Equal(($"0{separator}125", $"12{separator}3456"), (total[1], total[^3]));
+    }
+
     [Fact]
     public async Task An_order_number_that_another_item_has_is_pointed_out()
     {
