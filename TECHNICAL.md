@@ -260,12 +260,12 @@ owning project no longer breaks that other project's structure.
 A Part has four **kinds** (`properties.rodzaj`), each with a different set of fields and
 a different icon in the tree: **Manufactured** (Material, Price, Additional notes),
 **Purchased** (Manufacturer, Series/Type, Subtype, Order number 1/2, Price, Additional
-notes), **Standard** (Material, Norm, Additional notes), **Client-supplied** (Client, Name 2,
+notes), **Standard** (Material, Norm, Price, Additional notes), **Client-supplied** (Client, Name 2,
 Additional notes). **Mass** (`properties.mass`) is one field above those, shared by every kind
 and by Assemblies; the CAD integrations fill it in on upload, and changing the kind leaves it.
 
 An Assembly has three kinds of its own in the same `properties.rodzaj`: **Wykonywane**
-(manufactured), **Zakupowe** (purchased — Manufacturer, Series/Type, Subtype) and **Klienta**
+(manufactured), **Zakupowe** (purchased — Manufacturer, Series/Type, Subtype, Price) and **Klienta**
 (client-supplied — Client). The strings deliberately differ from the Part ones ("Zakupowe" vs
 "Zakupowa"), because that value doubles as the numbering-prefix key — the one shared
 string is "Klienta", which shares its prefix too. Beyond its kind's fields an Assembly
@@ -389,7 +389,26 @@ number 1/2 (missing fields shown as "-"), together with nested items (parts of n
 assemblies, position in the form `2.1`). CSV export in two variants: full (every
 occurrence listed separately) and aggregated (the same component used several times in
 different places — one row with the combined quantity, expanded through the whole
-chain).
+chain). Both end with price, currency and net/gross; the same files in the documentation ZIP
+never have them, because that archive is what suppliers are sent.
+
+Under the BOM stands what the assembly **costs** (`GET /api/items/{id}/bom/cost`, `BomCost.cs`):
+unit price times expanded quantity, one total for each currency and for net and gross, never
+converted. A purchased assembly with a price counts as a whole, without its own BOM; client-supplied
+items are free; whatever has no price is counted and listed. Nothing is shown while no component has
+a price. "Price and assembly cost" in Settings → BOM switches the line and the CSV columns off.
+
+**Import** (Settings → Import, administrator; `ItemImport.cs`, `CsvText.cs`) creates Parts,
+Assemblies and BOMs from a CSV file with one line per item; an item used in several assemblies has a
+line for each, with the same number. The file is checked and previewed first and saved in one
+transaction or not at all. Column names and kinds are understood in Polish, English, German and
+French, whatever the language of the interface; the separator and the encoding are recognised. Items
+get EasyPDM's own numbers and keep the one from the file in `properties.importedNumber` (not copied
+by Duplicate). An item with that number already in the database is used as a component but never
+changed, nor is its BOM, so a file can be imported again after adding lines. New items belong to
+nobody, so that anyone can edit them. Missing materials and manufacturers (with their types) are
+added to the catalogs; an unknown client is an error, because clients carry contacts and projects.
+Processes, files, revisions and statuses are not imported.
 
 The reverse view is also available (`GET /api/items/{id}/used-in`) — every assembly, at
 any depth and across projects, that contains a given item, shown on the item's own
@@ -1123,6 +1142,9 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | PATCH | `/api/items/{parentId}/children/{childId}/position` \| `/reorder` | change BOM position (a single position or the whole new order) |
 | PATCH | `/api/projects/{projectId}/roots/reorder` | change the order of a project's tree roots |
 | GET | `/api/items/{id}/bom` \| `/bom/csv` \| `/bom/aggregated-csv` | nested BOM (JSON) / CSV export (full / aggregated) |
+| GET | `/api/items/{id}/bom/cost` | cost of the BOM: `{ totals: [{ currency, priceType, amount }], missing: [{ id, label }] }` |
+| GET | `/api/items/same-order-number?number=&manufacturer=&except=` | items that already have this order number (either of the two) from this manufacturer; spaces, hyphens and case do not matter |
+| GET/POST | `/api/import/items/template?language=`, `/api/import/items` | the CSV template / the import (form: `file`, `projectId`, `language`, `save=true`; without `save` only the preview) — **administrator only** |
 | GET | `/api/items/{id}/used-in` | every assembly, at any depth, that contains this item — inverse of BOM |
 | GET | `/api/items/{id}/documentation/extensions`, `/documentation` | file extensions available to download / a ZIP with attachments (item + subtree); files missing from the storage are listed in its `MISSING FILES.txt`, damaged ones in `DAMAGED FILES.txt` |
 | GET | `/api/projects/{projectId}/documentation/extensions`, `/documentation` | the same, for a whole project |

@@ -135,11 +135,11 @@ public class BomEndpointsTests
         var text = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
         var lines = text.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         // Projekt testowy ma domyślny język dokumentacji (English), więc nagłówki są angielskie.
-        Assert.Equal("No.;Name;Quantity;Material;Standard;Manufacturer;Series/Type;Subtype;Order number 1;Order number 2;Processes", lines[0]);
+        Assert.Equal("No.;Name;Quantity;Material;Standard;Manufacturer;Series/Type;Subtype;Order number 1;Order number 2;Processes;Price;Currency;Net/Gross", lines[0]);
 
         // zlozenie2 to L.p. "1" (pierwsze dziecko zlozenie1), czesc2 pod nim to "1.1".
-        // Obróbki stoją w ostatniej kolumnie, po przecinku.
-        Assert.Contains(lines, l => l.StartsWith("1;", StringComparison.Ordinal) && l.EndsWith(";Spawanie (MIG), Malowanie", StringComparison.Ordinal));
+        // Obróbki stoją w jednej kolumnie, po przecinku; za nimi już tylko cena.
+        Assert.Contains(lines, l => l.StartsWith("1;", StringComparison.Ordinal) && l.EndsWith(";Spawanie (MIG), Malowanie;;;", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.StartsWith("1.1;", StringComparison.Ordinal) && l.Contains("Stal nierdzewna") && l.Contains("ACME"));
     }
 
@@ -176,7 +176,7 @@ public class BomEndpointsTests
         {
             var bytes = await client.GetByteArrayAsync($"/api/items/{zlozenie1}/bom/csv");
             var lines = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-            return lines.Single(l => l.StartsWith("1;", StringComparison.Ordinal)).Split(';').Last();
+            return lines.Single(l => l.StartsWith("1;", StringComparison.Ordinal)).Split(';')[^4];
         }
 
         Assert.Equal("Welding (MIG), Painting", await ProcessesCellAsync());
@@ -191,8 +191,8 @@ public class BomEndpointsTests
             var bytes = await client.GetByteArrayAsync($"/api/items/{zlozenie1}/{path}");
             return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3).Split("\r\n")[0];
         }
-        Assert.Equal("L.p.;Nazwa;Ilość;Materiał;Norma;Producent;Seria/Typ;Podtyp;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka", await HeaderAsync("bom/csv"));
-        Assert.Equal("Nazwa;Ilość łącznie;Materiał;Norma;Producent;Seria/Typ;Podtyp;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka", await HeaderAsync("bom/aggregated-csv"));
+        Assert.Equal("L.p.;Nazwa;Ilość;Materiał;Norma;Producent;Seria/Typ;Podtyp;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka;Cena;Waluta;Netto/Brutto", await HeaderAsync("bom/csv"));
+        Assert.Equal("Nazwa;Ilość łącznie;Materiał;Norma;Producent;Seria/Typ;Podtyp;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka;Cena;Waluta;Netto/Brutto", await HeaderAsync("bom/aggregated-csv"));
     }
 
     [Fact]
@@ -240,11 +240,11 @@ public class BomEndpointsTests
         await user.LoginAsync(name, "haslo123");
         Assert.Equal(HttpStatusCode.Forbidden, (await user.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "norm" } })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "name" } })).StatusCode);
-        Assert.Equal(8, (await user.GetFromJsonAsync<JsonElement>("/api/settings/bom")).GetProperty("columns").GetArrayLength());
+        Assert.Equal(9, (await user.GetFromJsonAsync<JsonElement>("/api/settings/bom")).GetProperty("columns").GetArrayLength());
 
         try
         {
-            (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "norm", "productSubtype", "processes" } })).EnsureSuccessStatusCode();
+            (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "norm", "productSubtype", "processes", "price" } })).EnsureSuccessStatusCode();
             var columns = (await user.GetFromJsonAsync<JsonElement>("/api/settings/bom")).GetProperty("columns").EnumerateArray().ToList();
             Assert.False(columns.Single(c => c.GetProperty("key").GetString() == "norm").GetProperty("visible").GetBoolean());
 
@@ -260,5 +260,83 @@ public class BomEndpointsTests
         {
             (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = Array.Empty<string>() })).EnsureSuccessStatusCode();
         }
+    }
+
+    [Fact]
+    public async Task The_cost_follows_the_quantities_and_names_what_has_no_price()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync(AdminUsername, AdminPassword);
+        // zlozenie1 -> 3 x zlozenie2 -> 2 x czesc2
+        var (projectId, top, sub, part) = await BuildNestedAssemblyAsync(client);
+        async Task SetAsync(Guid id, object props) => (await client.PatchAsJsonAsync($"/api/items/{id}/properties", props)).EnsureSuccessStatusCode();
+        async Task<string> CostAsync()
+        {
+            var cost = await client.GetFromJsonAsync<JsonElement>($"/api/items/{top}/bom/cost");
+            return string.Join(" + ", cost.GetProperty("totals").EnumerateArray().Select(t => $"{t.GetProperty("amount").GetDecimal():0.##} {t.GetProperty("currency")} {t.GetProperty("priceType")}".Trim()))
+                + " / " + string.Join(", ", cost.GetProperty("missing").EnumerateArray().Select(m => m.GetProperty("label").GetString()![^7..]));
+        }
+        async Task<Guid> AddAsync(string name, string type, object props, decimal quantity)
+        {
+            var id = await client.CreateNodeAsync(projectId, name, type);
+            await SetAsync(id, props);
+            (await client.PostAsJsonAsync($"/api/items/{top}/children", new { childId = id, quantity })).EnsureSuccessStatusCode();
+            return id;
+        }
+
+        Assert.Equal(" / Czesc2)", await CostAsync());
+        await SetAsync(part, new { price = "2.50" });
+        Assert.Equal("15 PLN / ", await CostAsync());
+
+        // Another currency and net prices stay apart; the client's own part is free; 0 is a price.
+        await AddAsync("Silnik", "part", new { rodzaj = "Zakupowa", price = "100", currency = "EUR", priceType = "Netto" }, 1.5m);
+        await AddAsync("Powierzona", "part", new { rodzaj = "Klienta" }, 1);
+        await AddAsync("Gratis", "part", new { rodzaj = "Zakupowa", price = "0", priceType = "Netto", currency = "EUR" }, 1);
+        await AddAsync("Czesc3", "part", new { rodzaj = "Wykonywana", price = "" }, 1);
+        Assert.Equal("150 EUR Netto + 15 PLN / Czesc3)", await CostAsync());
+
+        // A purchased assembly with a price is bought whole; a price left on a manufactured one is not used.
+        await SetAsync(sub, new { rodzaj = "Wykonywane", price = "7" });
+        Assert.Equal("150 EUR Netto + 15 PLN / Czesc3)", await CostAsync());
+        await SetAsync(sub, new { rodzaj = "Zakupowe" });
+        Assert.Equal("150 EUR Netto + 21 PLN / Czesc3)", await CostAsync());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/items/{Guid.NewGuid()}/bom/cost")).StatusCode);
+
+        // The downloads have the price; the documentation archive, which goes to suppliers, does not.
+        var csv = Encoding.UTF8.GetString((await client.GetByteArrayAsync($"/api/items/{top}/bom/aggregated-csv"))[3..]);
+        Assert.EndsWith(";100;EUR;Netto", Assert.Single(csv.Split("\r\n"), l => l.Contains("Silnik")));
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await client.GetByteArrayAsync($"/api/items/{top}/documentation?bom=full&bom=aggregated")));
+        Assert.Equal(2, zip.Entries.Count);
+        foreach (var entry in zip.Entries)
+        {
+            using var reader = new StreamReader(entry.Open());
+            var text = await reader.ReadToEndAsync();
+            Assert.Contains("Silnik", text);
+            Assert.DoesNotContain("EUR", text);
+            Assert.DoesNotContain("Price", text);
+        }
+    }
+
+    [Fact]
+    public async Task An_order_number_that_another_item_has_is_pointed_out()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync(AdminUsername, AdminPassword);
+        var mark = Guid.NewGuid().ToString("N")[..8];
+        var project = await client.CreateProjectAsync("Order numbers " + mark);
+        var first = await client.CreateNodeAsync(project, "First", "part");
+        (await client.PatchAsJsonAsync($"/api/items/{first}/properties", new { manufacturer = "SKF", orderNumber = "x", orderNumber2 = $"6204 2rs{mark}" })).EnsureSuccessStatusCode();
+
+        async Task<int> CountAsync(string query) =>
+            (await client.GetFromJsonAsync<JsonElement>("/api/items/same-order-number?" + query)).GetArrayLength();
+        Assert.Equal(1, await CountAsync($"manufacturer=skf&number=6204-2RS{mark}"));
+        Assert.Equal(0, await CountAsync($"manufacturer=skf&number=62042RS{mark}&except={first}"));
+        Assert.Equal(0, await CountAsync($"manufacturer=FAG&number=62042RS{mark}"));
+        Assert.Equal(0, await CountAsync("manufacturer=skf&number="));
+        (await client.DeleteAsync($"/api/items/{first}")).EnsureSuccessStatusCode();
+        Assert.Equal(0, await CountAsync($"manufacturer=skf&number=62042RS{mark}"));
     }
 }

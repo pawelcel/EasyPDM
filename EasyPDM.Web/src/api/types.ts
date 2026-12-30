@@ -654,6 +654,58 @@ export interface MilestoneSettings {
 // deleted, and how many went with it (a folder's contents). expiresAt is null while the bin is off.
 // Settings -> BOM (BomEndpoints.cs): the optional BOM columns and whether each is shown, in the
 // item panel and in both CSV exports.
+export interface BomCost {
+  totals: { currency: string; priceType: string; amount: number }[]
+  missing: { id: string; label: string }[]
+}
+
+// Settings -> Import (ItemImport.cs). column: a key of ItemImport.Columns.
+export interface ImportIssue {
+  line: number
+  column: string | null
+  code:
+    | "empty"
+    | "tooManyRows"
+    | "unknownColumn"
+    | "columnTwice"
+    | "missingColumn"
+    | "missingValue"
+    | "differs"
+    | "badNumber"
+    | "unknownWord"
+    | "unknownClient"
+    | "unknownParent"
+    | "parentIsPart"
+    | "loop"
+    | "notForKind"
+    | "exists"
+    | "parentExists"
+    | "merged"
+  value: string | null
+}
+
+export interface ImportResult {
+  saved: boolean
+  parts: number
+  assemblies: number
+  links: number
+  existing: number
+  newMaterials: string[]
+  newManufacturers: string[]
+  errorCount: number
+  warningCount: number
+  errors: ImportIssue[]
+  warnings: ImportIssue[]
+  items: {
+    line: number
+    number: string
+    name: string
+    itemType: "part" | "assembly" | ""
+    kind: string
+    parents: { number: string; quantity: number }[]
+  }[]
+}
+
 export interface BomSettings {
   columns: { key: string; visible: boolean }[]
 }

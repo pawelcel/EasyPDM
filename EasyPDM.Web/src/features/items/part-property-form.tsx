@@ -23,6 +23,7 @@ import {
   ProductTypeAndSubtypeFields,
   PropField,
 } from "@/features/items/property-fields"
+import { SameOrderNumber } from "@/features/items/same-order-number"
 import { ProcessSelect } from "@/features/processes/process-select"
 import type { TranslationKey } from "@/i18n/translations"
 import { ItemNameTranslationsDialog } from "@/features/items/item-name-translations-dialog"
@@ -73,7 +74,7 @@ const PART_KIND_FIELDS: Record<string, string[]> = {
     "priceType",
     "priceDate",
   ],
-  Normalia: ["material", "norm"],
+  Normalia: ["material", "norm", "price", "currency", "priceType", "priceDate"],
   Klienta: ["client", "clientName2"],
 }
 
@@ -82,7 +83,7 @@ const PART_KIND_FIELDS: Record<string, string[]> = {
 // PART_KIND_FIELDS wyżej.
 const ASSEMBLY_KIND_FIELDS: Record<string, string[]> = {
   Wykonywane: ["processes"],
-  Zakupowe: ["manufacturer", "productType", "productSubtype"],
+  Zakupowe: ["manufacturer", "productType", "productSubtype", "price", "currency", "priceType", "priceDate"],
   Klienta: ["client", "clientName2"],
 }
 
@@ -207,9 +208,11 @@ function PartSummaryFields({
 function PartPropertyForm({
   item,
   onChanged,
+  onOpenItem,
 }: {
   item: Item
   onChanged: () => void | Promise<void>
+  onOpenItem?: (id: string) => void
 }) {
   const { t } = useLanguage()
   const { user } = useAuth()
@@ -286,7 +289,9 @@ function PartPropertyForm({
             onError={setError}
           />
           <PropField label={t("part.orderNumber")} propKey="orderNumber" value={propValue("orderNumber")} onSave={saveField} disabled={locked} onError={setError} />
+          <SameOrderNumber number={propValue("orderNumber")} manufacturer={propValue("manufacturer")} itemId={item.id} onOpenItem={onOpenItem} />
           <PropField label={t("part.orderNumber2")} propKey="orderNumber2" value={propValue("orderNumber2")} onSave={saveField} disabled={locked} onError={setError} />
+          <SameOrderNumber number={propValue("orderNumber2")} manufacturer={propValue("manufacturer")} itemId={item.id} onOpenItem={onOpenItem} />
           <PriceRow item={item} onChanged={onChanged} onError={setError} />
           <PropField label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
         </>
@@ -295,6 +300,7 @@ function PartPropertyForm({
       {rodzaj === "Normalia" && (
         <>
           <PropField label={t("part.norm")} propKey="norm" value={propValue("norm")} onSave={saveField} disabled={locked} onError={setError} />
+          <PriceRow item={item} onChanged={onChanged} onError={setError} />
           <PropField label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
         </>
       )}
@@ -335,8 +341,13 @@ function PartPropertyForm({
             disabled={locked}
             onError={setError}
           />
+          <PriceRow item={item} onChanged={onChanged} onError={setError} />
           <PropField label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
         </>
+      )}
+
+      {propValue("importedNumber") && (
+        <div className="text-[12.5px] text-muted-foreground">{t("part.importedNumber", { number: propValue("importedNumber") })}</div>
       )}
 
       <FormError>{error}</FormError>

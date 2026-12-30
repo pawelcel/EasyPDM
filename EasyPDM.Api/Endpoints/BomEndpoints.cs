@@ -73,6 +73,18 @@ static class BomEndpoints
             return Results.Ok(result);
         });
 
+        // GET /api/items/{id}/bom/cost -> { totals: [{ currency, priceType, amount }], missing: [{ id, label }] }
+        app.MapGet("/api/items/{id:guid}/bom/cost", async (Guid id) =>
+        {
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            if (!await ItemExistsAsync(conn, id))
+                return Results.NotFound();
+            return Results.Ok(BomCost.Of([.. (await FetchBomRowsAsync(conn, id)).Select(r => new BomCost.Line(r.ChildId, r.ItemType,
+                ItemNumbering.RecordName(r.ItemNumber, r.ItemNumberPrefix, r.ItemNumberDigits, r.ItemNumberWithName, r.FileName),
+                r.ExtendedQuantity, r.Depth, r.PropertiesJson))]));
+        });
+
         // GET /api/items/{id}/bom/csv — pełny (depth >= 1), zagłębiony BOM jako CSV
         // do pobrania (średnik jako separator + BOM UTF-8, żeby polski Excel otwierał
         // to poprawnie).
@@ -84,7 +96,7 @@ static class BomEndpoints
             if (!await ItemExistsAsync(conn, id))
                 return Results.NotFound();
 
-            var (fileName, bytes) = await BomCsvAsync(conn, id);
+            var (fileName, bytes) = await BomCsvAsync(conn, id, prices: true);
             return Results.File(bytes, "text/csv; charset=utf-8", fileName);
         });
 
@@ -170,19 +182,22 @@ static class BomEndpoints
             if (!await ItemExistsAsync(conn, id))
                 return Results.NotFound();
 
-            var (fileName, bytes) = await AggregatedBomCsvAsync(conn, id);
+            var (fileName, bytes) = await AggregatedBomCsvAsync(conn, id, prices: true);
             return Results.File(bytes, "text/csv; charset=utf-8", fileName);
         });
     }
 
-    // The full nested BOM as CSV (GET /bom/csv), also packed into the documentation ZIP.
-    internal static async Task<(string FileName, byte[] Bytes)> BomCsvAsync(NpgsqlConnection conn, Guid id)
+    // The full nested BOM as CSV (GET /bom/csv), also packed into the documentation ZIP -- there
+    // without the prices, because that archive is what a supplier is sent.
+    internal static async Task<(string FileName, byte[] Bytes)> BomCsvAsync(NpgsqlConnection conn, Guid id, bool prices)
     {
         var rows = await FetchBomRowsAsync(conn, id);
 
-        var (languageId, _) = await DocumentationLanguageAsync(conn, id);
+        var (languageId, language) = await DocumentationLanguageAsync(conn, id);
         var csv = new StringBuilder();
         var hidden = await HiddenColumnsAsync(conn);
+        if (!prices)
+            hidden.Add("price");
         csv.Append(await CsvHeaderLineAsync(conn, languageId, aggregated: false, hidden));
         foreach (var row in rows)
         {
@@ -196,7 +211,7 @@ static class BomEndpoints
                 CsvField(string.Join('.', row.Path)),
                 CsvField(name),
                 CsvField(row.Quantity.ToString(CultureInfo.InvariantCulture)),
-            }.Concat(OptionalFields(props, languageId, hidden))));
+            }.Concat(OptionalFields(props, languageId, language, hidden))));
             csv.Append("\r\n");
         }
 
@@ -207,7 +222,7 @@ static class BomEndpoints
     }
 
     // The aggregated BOM as CSV (GET /bom/aggregated-csv), also packed into the documentation ZIP.
-    internal static async Task<(string FileName, byte[] Bytes)> AggregatedBomCsvAsync(NpgsqlConnection conn, Guid id)
+    internal static async Task<(string FileName, byte[] Bytes)> AggregatedBomCsvAsync(NpgsqlConnection conn, Guid id, bool prices)
     {
         var rows = await FetchBomRowsAsync(conn, id);
         var aggregated = rows
@@ -224,9 +239,11 @@ static class BomEndpoints
             })
             .OrderBy(a => a.ItemNumber ?? int.MaxValue);
 
-        var (languageId, _) = await DocumentationLanguageAsync(conn, id);
+        var (languageId, language) = await DocumentationLanguageAsync(conn, id);
         var csv = new StringBuilder();
         var hidden = await HiddenColumnsAsync(conn);
+        if (!prices)
+            hidden.Add("price");
         csv.Append(await CsvHeaderLineAsync(conn, languageId, aggregated: true, hidden));
         foreach (var row in aggregated)
         {
@@ -239,7 +256,7 @@ static class BomEndpoints
             {
                 CsvField(name),
                 CsvField(row.TotalQuantity.ToString(CultureInfo.InvariantCulture)),
-            }.Concat(OptionalFields(props, languageId, hidden))));
+            }.Concat(OptionalFields(props, languageId, language, hidden))));
             csv.Append("\r\n");
         }
 
@@ -305,7 +322,8 @@ static class BomEndpoints
         var l = await DocumentLabels.ResolveAsync(conn, languageId);
         // Pełny BOM: L.p., Nazwa, Ilość, ...; zsumowany: Nazwa, Ilość łącznie, ... (bez L.p.).
         string[] first = aggregated ? [l["csv.name"], l["csv.totalQuantity"]] : [l["csv.no"], l["csv.name"], l["csv.quantity"]];
-        var rest = OptionalColumns.Where(c => !hidden.Contains(c.Key)).Select(c => l[c.Label]);
+        var rest = OptionalColumns.Where(c => !hidden.Contains(c.Key))
+            .SelectMany(c => c.Key == "price" ? PriceLabels.Select(p => l[p]) : [l[c.Label]]);
         return string.Join(";", first.Concat(rest).Select(CsvField)) + "\r\n";
     }
 
@@ -321,7 +339,11 @@ static class BomEndpoints
         ("orderNumber", "csv.orderNumber1"),
         ("orderNumber2", "csv.orderNumber2"),
         ("processes", "csv.processes"),
+        ("price", "csv.price"),
     ];
+
+    // One switch for the three columns that only make sense together.
+    private static readonly string[] PriceLabels = ["csv.price", "csv.currency", "csv.priceType"];
 
     private static async Task<object> BomSettingsAsync(NpgsqlConnection conn)
     {
@@ -335,9 +357,29 @@ static class BomEndpoints
         return await cmd.ExecuteScalarAsync() is string[] hidden ? hidden.ToHashSet() : [];
     }
 
-    private static IEnumerable<string> OptionalFields(JsonElement props, int? languageId, HashSet<string> hidden) =>
+    private static IEnumerable<string> OptionalFields(JsonElement props, int? languageId, string? language, HashSet<string> hidden) =>
         OptionalColumns.Where(c => !hidden.Contains(c.Key))
-            .Select(c => CsvField(c.Key == "processes" ? ProcessesOrEmpty(props, languageId) : PropertyOrEmpty(props, c.Key)));
+            .SelectMany(c => c.Key switch
+            {
+                "processes" => [ProcessesOrEmpty(props, languageId)],
+                "price" => PriceFields(props, language),
+                _ => new[] { PropertyOrEmpty(props, c.Key) },
+            }).Select(CsvField);
+
+    // The decimal comma wherever the language of the file writes one: Excel in such a language takes
+    // "2.50" for a date.
+    private static string[] PriceFields(JsonElement props, string? language)
+    {
+        if (BomCost.Price(props) is not { } price)
+            return ["", "", ""];
+        var text = price.ToString(CultureInfo.InvariantCulture);
+        return
+        [
+            language?.ToUpperInvariant() is "PL" or "DE" or "FR" ? text.Replace('.', ',') : text,
+            PropertyOrEmpty(props, "currency") is { Length: > 0 } currency ? currency : "PLN",
+            PropertyOrEmpty(props, "priceType"),
+        ];
+    }
 
     // Nazwa i opis obróbki: z kopii tłumaczeń zapisanej w elemencie (texts), w podanym języku;
     // bez tłumaczenia na ten język albo przy starszym wpisie bez kopii -- name/description.
@@ -414,7 +456,7 @@ static class BomEndpoints
             )
             SELECT b.child_id, b.quantity, b.extended_quantity, b.depth, b.path,
                    i.item_number, i.item_number_prefix, i.file_name, i.revision_number, i.properties,
-                   i.item_number_digits, i.item_number_with_name
+                   i.item_number_digits, i.item_number_with_name, i.item_type
             FROM bom b
             JOIN items i ON i.id = b.child_id
             ORDER BY b.path;
@@ -438,7 +480,8 @@ static class BomEndpoints
                 RevisionNumber: reader.IsDBNull(8) ? null : reader.GetInt32(8),
                 PropertiesJson: reader.GetFieldValue<string>(9),
                 ItemNumberDigits: reader.IsDBNull(10) ? null : reader.GetInt32(10),
-                ItemNumberWithName: reader.IsDBNull(11) ? null : reader.GetBoolean(11)));
+                ItemNumberWithName: reader.IsDBNull(11) ? null : reader.GetBoolean(11),
+                ItemType: reader.GetString(12)));
         }
         return rows;
     }
@@ -446,7 +489,7 @@ static class BomEndpoints
     private record BomRow(
         Guid ChildId, decimal Quantity, decimal ExtendedQuantity, int Depth, int[] Path,
         int? ItemNumber, string? ItemNumberPrefix, string FileName, int? RevisionNumber, string PropertiesJson,
-        int? ItemNumberDigits, bool? ItemNumberWithName);
+        int? ItemNumberDigits, bool? ItemNumberWithName, string ItemType);
 }
 
 record BomSettingsRequest(string[]? Hidden);

@@ -7,7 +7,9 @@ import type {
   BackupSchedule,
   UploadRule,
   UploadRulesInfo,
+  BomCost,
   BomEntry,
+  ImportResult,
   Client,
   ClientDetail,
   ClientFileSearchResult,
@@ -620,6 +622,27 @@ export const api = {
 
   getBom: (itemId: string) =>
     fetch(`${BASE}/items/${itemId}/bom`).then((r) => handleResponse<BomEntry[]>(r)),
+
+  getBomCost: (itemId: string) => fetch(`${BASE}/items/${itemId}/bom/cost`).then((r) => handleResponse<BomCost>(r)),
+
+  // Items that already have this order number from this manufacturer.
+  getSameOrderNumber: (number: string, manufacturer: string, except?: string) => {
+    const query = new URLSearchParams({ number, manufacturer })
+    if (except) query.set("except", except)
+    return fetch(`${BASE}/items/same-order-number?${query}`).then((r) => handleResponse<{ id: string; label: string }[]>(r))
+  },
+
+  importTemplateUrl: (language: string) => `${BASE}/import/items/template?language=${language}`,
+
+  // Without save the server only says what the file would do.
+  importItems: (file: File, projectId: string, language: string, save: boolean) => {
+    const form = new FormData()
+    form.append("file", file)
+    form.append("projectId", projectId)
+    form.append("language", language)
+    form.append("save", String(save))
+    return fetch(`${BASE}/import/items`, { method: "POST", body: form }).then((r) => handleResponse<ImportResult>(r))
+  },
 
   bomCsvUrl: (itemId: string) => `${BASE}/items/${itemId}/bom/csv`,
 

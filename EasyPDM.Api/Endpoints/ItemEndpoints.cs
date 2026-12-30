@@ -2016,7 +2016,7 @@ static class ItemEndpoints
         // jako korzeń projektu ORAZ zagnieżdżona pod rodzicem) — patrz wywołania.
         const string sql = $"""
             INSERT INTO items (id, project_id, item_type, file_name, properties, item_number, item_number_prefix, item_number_digits, item_number_with_name, status, revision_number, modified_at, root_position, owner_id, owner_locked, created_by, show_in_tree)
-            SELECT @newId, src.project_id, src.item_type, src.file_name || ' (kopia)', src.properties,
+            SELECT @newId, src.project_id, src.item_type, src.file_name || ' (kopia)', src.properties - '{ItemImport.NumberKey}',
                    next_item_number(p.prefix, {ItemNumbering.NewDigitsSql}),
                    p.prefix,
                    {ItemNumbering.NewDigitsSql},

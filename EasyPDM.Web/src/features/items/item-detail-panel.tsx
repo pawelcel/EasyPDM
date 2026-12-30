@@ -45,6 +45,7 @@ import { ItemDocumentationDialog } from "@/features/items/documentation-dialog"
 import { ProblemsPanel } from "@/features/items/problems-panel"
 import { useProblemCounts } from "@/features/items/use-problem-counts"
 import { ItemHistoryPanel } from "@/features/items/item-history-panel"
+import { BomCostLine } from "@/features/items/bom-cost"
 import { UsedInPanel } from "@/features/items/used-in-panel"
 import { OwnerControl } from "@/features/items/owner-control"
 import { PartPropertyForm, PartSummaryFields } from "@/features/items/part-property-form"
@@ -100,12 +101,21 @@ const ASSEMBLY_MANAGED_PROPERTY_KEYS = new Set([
   // Obróbki — własne pole przy Złożeniu "Wykonywanym"; bez tego wpisu samo wybranie obróbki
   // wywoływało edytor surowych właściwości z listą obiektów jako wartością.
   "processes",
+  // Shown as a line of its own; changing it would make a second import create the item again.
+  "importedNumber",
 ])
+
+// A purchased assembly has a price field; on another kind these are somebody's own keys.
+const PURCHASED_ASSEMBLY_KEYS = new Set(["price", "currency", "priceType", "priceDate", "priceBy"])
 
 function propertyEditorEntries(item: Item): Record<string, unknown> {
   if (item.itemType !== "assembly") return item.properties
   return Object.fromEntries(
-    Object.entries(item.properties).filter(([key]) => !ASSEMBLY_MANAGED_PROPERTY_KEYS.has(key))
+    Object.entries(item.properties).filter(
+      ([key]) =>
+        !ASSEMBLY_MANAGED_PROPERTY_KEYS.has(key) &&
+        !(item.properties.rodzaj === "Zakupowe" && PURCHASED_ASSEMBLY_KEYS.has(key))
+    )
   )
 }
 
@@ -526,10 +536,10 @@ function ItemDetailPanel({
           własne klucze — żeby ich nie schować; da się je tam poprawić albo usunąć. Folder i
           Plik nie mają pól rodzaju, więc zostaje im edytor. */}
       {item.itemType === "part" ? (
-        <PartPropertyForm item={item} onChanged={refreshAfterAction} />
+        <PartPropertyForm item={item} onChanged={refreshAfterAction} onOpenItem={onSelectChild && ((id) => onSelectChild(id, undefined))} />
       ) : item.itemType === "assembly" ? (
         <>
-          <PartPropertyForm item={item} onChanged={refreshAfterAction} />
+          <PartPropertyForm item={item} onChanged={refreshAfterAction} onOpenItem={onSelectChild && ((id) => onSelectChild(id, undefined))} />
           {Object.keys(propertyEditorEntries(item)).length > 0 && (
             <PropertyEditor
               itemId={item.id}
@@ -629,6 +639,7 @@ function ItemDetailPanel({
           ) : (
             <Hint>{t("item.noPartsInAssembly")}</Hint>
           )}
+          {!hiddenColumns.has("price") && <BomCostLine itemId={item.id} refreshSignal={bomVersion} onSelectChild={onSelectChild} />}
           <FormError>{bomError}</FormError>
         </div>
       )}

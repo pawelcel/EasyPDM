@@ -1,0 +1,160 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+
+namespace EasyPDM.Api.Tests;
+
+// Settings -> Import (ItemImport.cs): parts, assemblies and BOMs from a CSV file.
+[Collection("EasyPDM database")]
+public class ItemImportTests
+{
+    private readonly string _m = Guid.NewGuid().ToString("N")[..8];
+
+    private static async Task<HttpClient> AdminAsync(EasyPDMWebApplicationFactory factory)
+    {
+        var admin = factory.CreateClient();
+        await admin.LoginAsync("admin", "admin");
+        return admin;
+    }
+
+    private static async Task<JsonElement> SendAsync(HttpClient client, byte[] file, bool save, Guid? project = null, string language = "en")
+    {
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(file), "file", "items.csv" }, { new StringContent(language), "language" },
+            { new StringContent(save ? "true" : "false"), "save" }, { new StringContent(project?.ToString() ?? ""), "projectId" },
+        };
+        var response = await client.PostAsync("/api/import/items", form);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static Task<JsonElement> SendAsync(HttpClient client, string file, bool save, Guid? project = null) =>
+        SendAsync(client, Encoding.UTF8.GetBytes(file), save, project);
+
+    // "line column code value"
+    private static string[] Issues(JsonElement result, string list) => result.GetProperty(list).EnumerateArray()
+        .Select(i => $"{i.GetProperty("line")} {i.GetProperty("column")} {i.GetProperty("code")} {i.GetProperty("value")}".Trim()).ToArray();
+
+    private static async Task<List<JsonElement>> ItemsAsync(HttpClient client, Guid project) =>
+        [.. (await client.GetFromJsonAsync<JsonElement>($"/api/items?projectId={project}")).EnumerateArray()];
+
+    private static JsonElement Named(List<JsonElement> items, string name) => Assert.Single(items, i => i.GetProperty("fileName").GetString() == name);
+
+    [Fact]
+    public async Task A_file_becomes_items_with_their_bom_and_a_second_run_adds_only_what_is_new()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var project = await admin.CreateProjectAsync("Import " + _m);
+        var file = $""""
+            Number;Name;Type;Kind;Parent assembly;Quantity;Material;Manufacturer;Series/Type;Subtype;Order number 1;Price;Currency;Net/Gross;Mass [kg]
+            {_m}-1;Trolley;Assembly;Manufactured;;;;;;;;;;;
+            {_m}-2;Frame;;Manufactured;{_m}-1;1;;;;;;;;;
+            {_m}-3;"Plate; ""thick""";part;manufactured;{_m}-2;2;Steel {_m};;;;;1 234,50;zł;gross;2,4
+            {_m}-4;Bearing;Part;Purchased;{_m}-2;4;;Maker {_m};Ball;Sealed;6204;12.5;EUR;Net;
+            {_m}-4;;;;{_m}-1;6;;;;;;;;;
+            """";
+
+        var preview = await SendAsync(admin, file, save: false, project);
+        Assert.Empty(Issues(preview, "errors"));
+        Assert.False(preview.GetProperty("saved").GetBoolean());
+        Assert.Equal((2, 2, 4), (preview.GetProperty("parts").GetInt32(), preview.GetProperty("assemblies").GetInt32(), preview.GetProperty("links").GetInt32()));
+        Assert.Equal($"Steel {_m}", Assert.Single(preview.GetProperty("newMaterials").EnumerateArray()).GetString());
+        Assert.Empty(await ItemsAsync(admin, project));
+
+        Assert.True((await SendAsync(admin, file, save: true, project)).GetProperty("saved").GetBoolean());
+        var items = await ItemsAsync(admin, project);
+        Assert.Equal(4, items.Count);
+        var plate = Named(items, "Plate; \"thick\"");
+        var props = plate.GetProperty("properties");
+        Assert.Equal(("Wykonywana", "1234.50", "PLN", "Brutto", "2.4", $"{_m}-3"),
+            (props.GetProperty("rodzaj").GetString(), props.GetProperty("price").GetString(), props.GetProperty("currency").GetString(),
+             props.GetProperty("priceType").GetString(), props.GetProperty("mass").GetString(), props.GetProperty("importedNumber").GetString()));
+        Assert.NotEqual(JsonValueKind.Null, plate.GetProperty("itemNumber").ValueKind);
+        Assert.False(plate.GetProperty("ownerLocked").GetBoolean());
+
+        var trolley = Named(items, "Trolley").GetProperty("id").GetGuid();
+        var cost = (await admin.GetFromJsonAsync<JsonElement>($"/api/items/{trolley}/bom/cost")).GetProperty("totals").EnumerateArray()
+            .Select(t => $"{t.GetProperty("amount").GetDecimal():0.##} {t.GetProperty("currency")}").ToArray();
+        Assert.Equal(["125 EUR", "2469 PLN"], cost);
+        Assert.Contains((await admin.GetFromJsonAsync<JsonElement>($"/api/items/{trolley}/history")).EnumerateArray(), h => h.GetRawText().Contains("bom_added"));
+
+        // The catalogs know the manufacturer with its type and subtype.
+        var maker = Assert.Single((await admin.GetFromJsonAsync<JsonElement>("/api/manufacturers")).EnumerateArray(), m => m.GetProperty("name").GetString() == $"Maker {_m}");
+        var detail = (await admin.GetFromJsonAsync<JsonElement>($"/api/manufacturers/{maker.GetProperty("id")}")).GetRawText();
+        Assert.Contains("Ball", detail);
+        Assert.Contains("Sealed", detail);
+
+        // Again, with one more part: the rest is recognised and left alone.
+        var again = await SendAsync(admin, file + $"\n{_m}-5;Wheel;Part;Purchased;{_m}-1;4;;MAKER {_m};BALL;;;;;;", save: true, project);
+        Assert.Equal((1, 0, 0, 4), (again.GetProperty("parts").GetInt32(), again.GetProperty("assemblies").GetInt32(), again.GetProperty("links").GetInt32(), again.GetProperty("existing").GetInt32()));
+        items = await ItemsAsync(admin, project);
+        Assert.Equal(5, items.Count);
+        Assert.Equal($"Maker {_m}", Named(items, "Wheel").GetProperty("properties").GetProperty("manufacturer").GetString());
+
+        // A copy is another item, so it does not answer to the imported number.
+        var copy = (await (await admin.PostAsJsonAsync($"/api/items/{trolley}/duplicate", new { })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.DoesNotContain("importedNumber", (await admin.GetFromJsonAsync<JsonElement>($"/api/items/{copy}")).GetRawText());
+    }
+
+    [Fact]
+    public async Task Mistakes_are_named_by_line_and_nothing_is_saved()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        var project = await admin.CreateProjectAsync("Import errors " + _m);
+        var result = await SendAsync(admin, $"""
+            Number,Name,Kind,Parent assembly,Quantity,Standard,Price,Currency,Client,Colour
+            {_m}a,A,Manufactured,{_m}c,1,,,,,
+            {_m}b,B,Manufactured,{_m}a,1,,,,,red
+            {_m}c,C,Manufactured,{_m}b,1,,,,,
+            {_m}d,,Purchased,,,ISO 1,abc,CHF,,
+            {_m}e,E,Odd,nowhere,-1,,,,,
+            {_m}f,F,Client's,,,,,,Nobody {_m},
+            {_m}a,Other,,,,,,,,
+            ,G,Purchased,,,,,,,
+            """, save: true, project);
+        Assert.False(result.GetProperty("saved").GetBoolean());
+        var errors = Issues(result, "errors");
+        foreach (var expected in new[]
+        {
+            "5 name missingValue", "5 price badNumber abc", "5 currency unknownWord CHF", "6 kind unknownWord Odd", "6 parent unknownParent nowhere",
+            "6 quantity badNumber -1", $"7 client unknownClient Nobody {_m}", "8 name differs Other", "9 number missingValue",
+        })
+            Assert.Contains(expected, errors);
+        Assert.Single(errors, e => e.Contains(" loop "));
+        Assert.Equal(10, errors.Length);
+        Assert.Contains("1  unknownColumn Colour", Issues(result, "warnings"));
+        Assert.Contains("5 norm notForKind ISO 1", Issues(result, "warnings"));
+        Assert.Empty(await ItemsAsync(admin, project));
+
+        Assert.Equal(["1 number missingColumn", "1 kind missingColumn"], Issues(await SendAsync(admin, "Name;x\na;b", save: true), "errors"));
+        Assert.Equal(["1  empty"], Issues(await SendAsync(admin, "", save: true), "errors"));
+    }
+
+    [Fact]
+    public async Task The_template_of_every_language_imports_as_it_is_and_only_for_an_administrator()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = await AdminAsync(factory);
+        foreach (var language in new[] { "pl", "en", "de", "fr" })
+        {
+            var preview = await SendAsync(admin, await admin.GetByteArrayAsync($"/api/import/items/template?language={language}"), save: false);
+            Assert.Empty(Issues(preview, "errors"));
+            Assert.Empty(Issues(preview, "warnings"));
+            Assert.Equal((3, 1, 3), (preview.GetProperty("parts").GetInt32(), preview.GetProperty("assemblies").GetInt32(), preview.GetProperty("links").GetInt32()));
+        }
+
+        // As Excel in Polish saves "CSV": the Windows code page.
+        var old = CodePagesEncodingProvider.Instance.GetEncoding(1250)!.GetBytes($"Numer;Nazwa;Rodzaj\n{_m};Łożysko;Zakupowa");
+        Assert.Equal("Łożysko", (await SendAsync(admin, old, save: false, language: "pl")).GetProperty("items")[0].GetProperty("name").GetString());
+
+        await admin.CreateUserAsync("imp" + _m, "haslo1234");
+        using var user = factory.CreateClient();
+        await user.LoginAsync("imp" + _m, "haslo1234");
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.GetAsync("/api/import/items/template")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.PostAsync("/api/import/items", new MultipartFormDataContent { { new StringContent("x"), "language" } })).StatusCode);
+    }
+}

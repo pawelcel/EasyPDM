@@ -47,6 +47,7 @@ import { SupportSettingsView } from "@/features/settings/support-settings-view"
 import { TagsSettingsView } from "@/features/settings/tags-settings-view"
 import { MilestonesSettingsView } from "@/features/settings/milestones-settings-view"
 import { RecycleBinSettingsView } from "@/features/settings/recycle-bin-settings-view"
+import { ImportSettingsView } from "@/features/settings/import-settings-view"
 import { BomSettingsView } from "@/features/settings/bom-settings-view"
 import { TagFilterSelect } from "@/features/tags/tag-filter-select"
 import { useTags } from "@/features/tags/use-tags"
@@ -155,6 +156,7 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
         settingsSection === "milestones" ||
         settingsSection === "recycleBin" ||
         settingsSection === "bom" ||
+        settingsSection === "import" ||
         settingsSection === "company")
     ) {
       setSettingsSection("appearance")
@@ -460,6 +462,14 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
           {view === "settings" &&
             settingsSection === "bom" &&
             (isAdmin ? <BomSettingsView /> : <Hint>{t("settings.noPermission")}</Hint>)}
+
+          {view === "settings" &&
+            settingsSection === "import" &&
+            (isAdmin ? (
+              <ImportSettingsView projects={projects} onImported={refreshAfterMutation} />
+            ) : (
+              <Hint>{t("settings.noPermission")}</Hint>
+            ))}
 
           {view === "settings" &&
             settingsSection === "tags" &&

@@ -47,9 +47,9 @@ static class DocumentationEndpoints
             if (bom is { Length: > 0 })
             {
                 if (bom.Contains("full", StringComparer.OrdinalIgnoreCase))
-                    extraFiles.Add(await BomEndpoints.BomCsvAsync(conn, id));
+                    extraFiles.Add(await BomEndpoints.BomCsvAsync(conn, id, prices: false));
                 if (bom.Contains("aggregated", StringComparer.OrdinalIgnoreCase))
-                    extraFiles.Add(await BomEndpoints.AggregatedBomCsvAsync(conn, id));
+                    extraFiles.Add(await BomEndpoints.AggregatedBomCsvAsync(conn, id, prices: false));
             }
             var attachmentsWanted = ext is { Length: > 0 } || bom is not { Length: > 0 };
 

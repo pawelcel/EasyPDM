@@ -25,6 +25,7 @@ const PROPERTY_LABELS: Record<string, TranslationKey> = {
   priceType: "history.prop.priceType",
   priceDate: "history.prop.priceDate",
   processes: "part.processes",
+  importedNumber: "import.colNumber",
   nameTexts: "history.prop.nameTexts",
 }
 

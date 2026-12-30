@@ -39,6 +39,20 @@ static class StructureHistory
         await cmd.ExecuteNonQueryAsync();
     }
 
+    // The whole BOMs of assemblies that have just been created with them.
+    public static async Task NewBomsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IEnumerable<Guid> assemblies, Guid? userId)
+    {
+        await using var cmd = new NpgsqlCommand($"""
+            INSERT INTO item_change_history (item_id, change, prop_key, new_value, user_id)
+            SELECT r.parent_id, 'bom_added', {Label}, trim_scale(r.quantity)::text, @user
+            FROM item_relations r JOIN items_all c ON c.id = r.child_id
+            WHERE r.parent_id = ANY(@ids) ORDER BY r.parent_id, r.position;
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("ids", assemblies.ToArray());
+        AddUser(cmd, userId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     // The links that deleting `ids` is about to break, for the items that stay.
     public static async Task DeletionAsync(NpgsqlConnection conn, NpgsqlTransaction tx, List<Guid> ids, Guid? userId)
     {

@@ -40,6 +40,7 @@ import {
 } from "@/features/items/property-fields"
 import { ItemPicker } from "@/features/items/item-picker"
 import { ASSEMBLY_KIND_FIELDS, PART_KIND_FIELDS } from "@/features/items/part-property-form"
+import { SameOrderNumber } from "@/features/items/same-order-number"
 import { ProcessSelect } from "@/features/processes/process-select"
 import { DocumentationLanguageProvider } from "@/features/project-languages/documentation-language"
 import { useProjectLanguages } from "@/features/project-languages/use-project-languages"
@@ -808,6 +809,7 @@ function AddNodeDialog({
                   onSave={setExtraField}
                   disabled={false}
                 />
+                <SameOrderNumber number={extraProps.orderNumber ?? ""} manufacturer={extraProps.manufacturer ?? ""} />
                 <PropField
                   label={t("part.orderNumber2")}
                   propKey="orderNumber2"
@@ -815,6 +817,7 @@ function AddNodeDialog({
                   onSave={setExtraField}
                   disabled={false}
                 />
+                <SameOrderNumber number={extraProps.orderNumber2 ?? ""} manufacturer={extraProps.manufacturer ?? ""} />
                 <Label htmlFor="node-part-mass">{t("part.mass")}</Label>
                 <Input
                   id="node-part-mass"

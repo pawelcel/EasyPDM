@@ -15,10 +15,43 @@ static class PropertyEndpoints
     // <date> by <name>", and the name is stamped here from the session -- never taken from the
     // request, or anyone could sign a price with someone else's name.
     private static readonly string[] PriceKeys = { "price", "currency", "priceType" };
-    private const string PriceByKey = "priceBy";
+    internal const string PriceByKey = "priceBy";
 
     public static void MapPropertyEndpoints(this WebApplication app, string connectionString)
     {
+        // GET /api/items/same-order-number?number=...&manufacturer=...&except={id} -> [{ id, label }]
+        // Items that already have this order number (either of the two) from the same manufacturer;
+        // spaces, hyphens and case do not matter. For the note under the field -- nothing is refused.
+        app.MapGet("/api/items/same-order-number", async (string? number, string? manufacturer, Guid? except) =>
+        {
+            if (string.IsNullOrWhiteSpace(number))
+                return Results.Ok(Array.Empty<object>());
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand("""
+                SELECT id, item_number, item_number_prefix, item_number_digits, file_name FROM items
+                WHERE item_type IN ('part', 'assembly') AND id IS DISTINCT FROM @except
+                  AND lower(regexp_replace(@number, '[\s-]', '', 'g')) IN (
+                      lower(regexp_replace(properties ->> 'orderNumber', '[\s-]', '', 'g')),
+                      lower(regexp_replace(properties ->> 'orderNumber2', '[\s-]', '', 'g')))
+                  AND lower(btrim(COALESCE(properties ->> 'manufacturer', ''))) = lower(btrim(@manufacturer))
+                ORDER BY item_number LIMIT 5;
+                """, conn);
+            cmd.Parameters.AddWithValue("number", number);
+            cmd.Parameters.AddWithValue("manufacturer", manufacturer ?? "");
+            cmd.Parameters.Add(new NpgsqlParameter("except", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)except ?? DBNull.Value });
+            var result = new List<object>();
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                result.Add(new
+                {
+                    id = reader.GetGuid(0),
+                    label = ItemNumbering.Label(reader.IsDBNull(1) ? null : reader.GetInt32(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+                        reader.IsDBNull(3) ? null : reader.GetInt32(3)) ?? reader.GetString(4),
+                });
+            return Results.Ok(result);
+        });
+
         // ============================================================
         // PATCH /api/items/{id}/properties   body: { "material": "Stal S235", "supplier": "..." }
         // ============================================================
@@ -238,7 +271,7 @@ static class PropertyEndpoints
         return (bool)(await cmd.ExecuteScalarAsync())!;
     }
 
-    private static async Task<string?> FullNameAsync(NpgsqlConnection conn, Guid userId)
+    internal static async Task<string?> FullNameAsync(NpgsqlConnection conn, Guid userId)
     {
         await using var cmd = new NpgsqlCommand(
             $"SELECT {UserNames.FullNameSql("u")} FROM users u WHERE u.id = @id;", conn);

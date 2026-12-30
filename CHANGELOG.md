@@ -4,6 +4,12 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Import from CSV.** Settings → Import (administrator) creates parts, assemblies and their BOMs from a CSV file, for example one saved from Excel. A template can be downloaded there. The file is checked first and shown as a preview, with every mistake named by its line, and is saved whole or not at all. Items get EasyPDM numbers and keep the number from the file, which search finds. The same file can be imported again after adding lines: what is already there is recognised and not changed.
+- **Cost of an assembly under its BOM.** Prices of the components times their quantities, through all levels, with a separate total for each currency and for net and gross. Components without a price are counted and listed. Standard parts and purchased assemblies now have a price field too.
+- **Prices in both BOM exports.** The CSV files have three new columns at the end: price, currency and net/gross. The BOM in the documentation ZIP, which is often sent to suppliers, stays without prices. Settings → BOM switches prices and cost off.
+- **Repeated order numbers.** Under an order number a small note says which items already have it from the same manufacturer. Spaces, hyphens and case do not matter.
+
 ## [26.12.30]
 
 **In short:** the history now also tells who changed a BOM, a project, a client or a catalog, and a server in Docker remembers where its files are kept after an update.

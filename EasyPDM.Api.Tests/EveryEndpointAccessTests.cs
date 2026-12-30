@@ -102,7 +102,7 @@ public partial class EveryEndpointAccessTests
         "GET /api/drawing-tickets/{ticket}",
         "GET /api/item-names",
         "GET /api/items", "GET /api/items/by-number/{itemNumber}", "GET /api/items/by-label/{label}", "POST /api/items/cad-versions", "GET /api/items/{id}", "GET /api/items/{id}/bom",
-        "GET /api/items/{id}/bom/aggregated-csv", "GET /api/items/{id}/bom/csv", "GET /api/items/{id}/children", "GET /api/items/{id}/documentation",
+        "GET /api/items/{id}/bom/aggregated-csv", "GET /api/items/{id}/bom/cost", "GET /api/items/{id}/bom/csv", "GET /api/items/same-order-number", "GET /api/items/{id}/children", "GET /api/items/{id}/documentation",
         "GET /api/items/{id}/documentation/extensions", "GET /api/items/{id}/file", "GET /api/items/{id}/history", "GET /api/items/{id}/revisions",
         "GET /api/items/{id}/status-precheck", "GET /api/items/{id}/title-block", "GET /api/items/{id}/used-in", "GET /api/items/{itemId}/attachments",
         "GET /api/items/{itemId}/problems", "POST /api/items/{itemId}/problems",

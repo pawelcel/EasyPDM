@@ -18,6 +18,7 @@ const COLUMN_LABELS: Record<string, TranslationKey> = {
   productSubtype: "part.productSubtype",
   orderNumber: "item.colOrderNumber1",
   orderNumber2: "item.colOrderNumber2",
+  price: "bomSettings.price",
 }
 
 // Settings -> BOM (administrator): which optional columns the BOM shows, in the item panel and in
@@ -58,6 +59,9 @@ function BomSettingsView() {
               {COLUMN_LABELS[c.key] ? t(COLUMN_LABELS[c.key]) : c.key}
             </label>
           ))}
+        </div>
+        <div className="mt-3">
+          <Hint>{t("bomSettings.priceHint")}</Hint>
         </div>
         <FormError>{error}</FormError>
       </div>
