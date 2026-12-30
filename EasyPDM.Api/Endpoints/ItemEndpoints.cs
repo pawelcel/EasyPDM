@@ -403,6 +403,7 @@ static class ItemEndpoints
                     // sam element, więc nie zostaje po nim żaden ślad.
                     return Results.NotFound("The parent item does not exist.");
                 }
+                await StructureHistory.LinkAsync(conn, tx, body.ParentId.Value, itemId, null, 1, user.Id);
             }
 
             await tx.CommitAsync();
@@ -523,6 +524,7 @@ static class ItemEndpoints
                         insertRelCmd.Parameters.AddWithValue("position", relation.Position + 1);
                         await insertRelCmd.ExecuteNonQueryAsync();
                     }
+                    await StructureHistory.LinkAsync(conn, tx, body.ParentId.Value, newId, null, relation.Quantity, currentUser.Id);
 
                     await tx.CommitAsync();
                     return Results.Created($"/api/items/{newId}", new { id = newId, itemNumber, itemNumberPrefix });
@@ -1584,6 +1586,7 @@ static class ItemEndpoints
                     return ProjectAccessForbidden();
             }
 
+            await StructureHistory.ProjectAsync(conn, tx, [id], body.ProjectId, user.Id);
             const string sql = "UPDATE items SET project_id = @projectId, show_in_tree = true WHERE id = @id;";
             await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("id", id);
@@ -1605,13 +1608,11 @@ static class ItemEndpoints
                         UNION
                         SELECT ir.child_id FROM item_relations ir JOIN subtree s ON ir.parent_id = s.id
                     )
-                    UPDATE items SET project_id = @projectId, show_in_tree = false
-                    WHERE id IN (SELECT id FROM subtree) AND id <> @id AND project_id IS NULL;
+                    SELECT id FROM items WHERE id IN (SELECT id FROM subtree) AND id <> @id AND project_id IS NULL FOR UPDATE;
                     """;
                 await using var adoptCmd = new NpgsqlCommand(adoptSql, conn, tx);
                 adoptCmd.Parameters.AddWithValue("id", id);
-                adoptCmd.Parameters.AddWithValue("projectId", targetProjectId);
-                await adoptCmd.ExecuteNonQueryAsync();
+                await StructureEndpoints.AdoptAsync(conn, tx, adoptCmd, targetProjectId, user.Id);
             }
             await tx.CommitAsync();
 
@@ -1650,6 +1651,8 @@ static class ItemEndpoints
             // at once, files included, as before the bin existed.
             var idsToDelete = await RecycleBin.DeletionSetAsync(conn, id, tx);
             var days = await RecycleBin.GetDaysAsync(conn, tx);
+            var userId = (httpContext.Items["CurrentUser"] as CurrentUser)?.Id;
+            await StructureHistory.DeletionAsync(conn, tx, idsToDelete, userId);
             if (days <= 0)
             {
                 var (deleted, files) = await RecycleBin.DeleteRowsAsync(conn, tx, idsToDelete);
@@ -1658,7 +1661,6 @@ static class ItemEndpoints
                 return Results.Ok(new { deletedCount = deleted, recycleBin = false });
             }
 
-            var userId = (httpContext.Items["CurrentUser"] as CurrentUser)?.Id;
             await RecycleBin.MoveToBinAsync(conn, tx, id, idsToDelete, userId);
             await tx.CommitAsync();
             return Results.Ok(new { deletedCount = idsToDelete.Count, recycleBin = true, recycleBinDays = days });

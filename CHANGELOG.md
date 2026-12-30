@@ -4,6 +4,13 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **BOM changes in the history.** The history of an assembly shows who added a component, took it out or changed its quantity, and when. Saving an assembly from CAD without changing its BOM adds nothing. The history of a part or assembly also shows moves between folders and projects. It starts with this version; earlier changes were not recorded.
+
+### Fixed
+- **A new place for the file storage in Docker** was forgotten at the next update of the container, and new files went to the old place again. It is now kept on the data volume. If you changed the place before, set it once more after this update.
+- The storage settings warn when the chosen folder is inside the container, where an update would delete it with its files.
+
 ## [26.12.29]
 
 **In short:** two new options, both off until an administrator turns them on: keeping earlier versions of CAD files, and item numbers written in hexadecimal.

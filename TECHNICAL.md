@@ -1573,8 +1573,12 @@ right after logging in.
    replaces the earlier one, whatever revision that one belonged to.
 3. **History covers items only.** Creating an item, status changes, revision comments,
    attachments, owner lock/release and changes of name, properties and tags
-   (`item_change_history`, migration 077) all record who did it, visible in the "History";
-   BOM edits, structure moves and project or client changes do not. A property or name
+   (`item_change_history`, migration 077) all record who did it, visible in the "History".
+   So do changes of the structure (`StructureHistory.cs`, migration 103): lines added to an
+   assembly's BOM, taken out or given another quantity are in the history of the assembly,
+   and moves between folders and projects in that of the part or assembly moved. It is a log,
+   the BOM has no versions. The order of a BOM (L.p.) and changes of projects and clients
+   themselves are not recorded. A property or name
    change is recorded only when the value really changes (compared as `jsonb`, so `1.50`
    equals `1.5`), so the mass and material a CAD macro sends on every save add nothing.
    What came first is never read from the clock where it decides something: `seq` (migration
@@ -1586,11 +1590,8 @@ right after logging in.
    entry, so after it got hold of the item. `now()` is when it began, which put changes made at
    once in the wrong order. Entries of one transaction share the time, and the history graph
    relies on it.
-4. **In Docker, "Change location" for file storage (Settings -> File storage) does not
-   survive an image rebuild** — this operation writes the new path into
-   `appsettings.Local.json` inside the `api` container's application folder (outside the
-   `pdm-data` volume), so
-   after `docker compose up --build` it reverts to the value from the `StorageRoot`
-   environment variable set in the `Dockerfile`. Changing the location itself works
-   correctly during the container's lifetime — the issue is only the persistence of this
-   setting across rebuilds.
+4. **In Docker, the file storage must stay on a mounted volume.** A place chosen under
+   Settings -> File storage is remembered in `/data/settings.json` (`SettingsFile`, set in the
+   `Dockerfile`), so it survives an update. A folder on none of the container's volumes does
+   not, and its files go with it; the settings page says so before the move and as long as the
+   storage is there (`ContainerFolders.cs`).

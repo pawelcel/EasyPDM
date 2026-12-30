@@ -233,6 +233,7 @@ CREATE TABLE recycle_bin_relations (
     child_id   UUID NOT NULL,
     quantity   NUMERIC,
     position   INTEGER NOT NULL,
+    in_history BOOLEAN NOT NULL DEFAULT false, -- the history says the deletion broke this link
     PRIMARY KEY (batch_id, parent_id, child_id)
 );
 
@@ -742,11 +743,13 @@ CREATE TABLE item_owner_history (
 CREATE INDEX idx_item_owner_history_item ON item_owner_history (item_id);
 GRANT SELECT, INSERT ON item_owner_history TO CURRENT_USER;
 
--- Kto zmienił nazwę, właściwości i tagi elementu (migracja 077).
+-- Kto zmienił nazwę, właściwości i tagi elementu (migracja 077), a od migracji 103 także BOM,
+-- folder i projekt (StructureHistory.cs).
 CREATE TABLE item_change_history (
     id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     item_id   UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
-    change    TEXT NOT NULL CHECK (change IN ('name', 'property_set', 'property_removed', 'tag_added', 'tag_removed')),
+    change    TEXT NOT NULL CHECK (change IN ('name', 'property_set', 'property_removed', 'tag_added', 'tag_removed',
+                                                'bom_added', 'bom_quantity', 'bom_removed', 'folder_added', 'folder_removed', 'project')),
     prop_key  TEXT,
     old_value TEXT,
     new_value TEXT,

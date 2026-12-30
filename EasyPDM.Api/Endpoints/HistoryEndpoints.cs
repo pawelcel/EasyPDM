@@ -3,7 +3,8 @@ using Npgsql;
 // Historia Części/Złożenia — do wyświetlenia na dole panelu właściwości: kiedy i kto
 // utworzył element, zmiany statusu (kiedy/kto/z-na), rewizje z komentarzem (kiedy/kto/opis),
 // dodanie/usunięcie załącznika (kiedy/kto/nazwa pliku) oraz zablokowanie/zwolnienie
-// właściciela (kiedy/kto) oraz zmiany nazwy, właściwości i tagów (kiedy/kto/przed/po). Sześć
+// właściciela (kiedy/kto) oraz zmiany nazwy, właściwości, tagów, BOM, folderu i projektu
+// (kiedy/kto/przed/po). Sześć
 // źródeł (items.created_by, item_status_history, item_revision_comments,
 // item_attachment_history, item_owner_history, item_change_history) połączonych jednym
 // zapytaniem w chronologiczną listę.

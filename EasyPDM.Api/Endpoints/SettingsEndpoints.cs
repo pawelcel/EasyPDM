@@ -32,7 +32,23 @@ static class SettingsEndpoints
                 }
             }
 
-            return Results.Ok(new { path, fileCount, totalSizeBytes, available = await storage.IsAvailableAsync() });
+            return Results.Ok(new
+            {
+                path,
+                fileCount,
+                totalSizeBytes,
+                available = await storage.IsAvailableAsync(),
+                lostOnUpdate = ContainerFolders.IsLostOnUpdate(Path.GetFullPath(path)),
+            });
+        });
+
+        // GET /api/settings/storage/check?path= -- before a move: whether a folder is one that an update
+        // of the container deletes (ContainerFolders).
+        app.MapGet("/api/settings/storage/check", (HttpContext ctx, string? path) =>
+        {
+            if (!AuthEndpoints.IsAdmin(ctx))
+                return Forbidden();
+            return Results.Ok(new { lostOnUpdate = Path.IsPathRooted(path) && ContainerFolders.IsLostOnUpdate(Path.GetFullPath(path)) });
         });
 
         // POST /api/settings/storage/move   body: { newPath, migrateExisting }

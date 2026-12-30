@@ -322,6 +322,16 @@ static class ProjectEndpoints
 
             await using (var tx = await conn.BeginTransactionAsync())
             {
+                var itemIds = new List<Guid>();
+                await using (var itemsCmd = new NpgsqlCommand("SELECT id FROM items WHERE project_id = @id FOR UPDATE;", conn, tx))
+                {
+                    itemsCmd.Parameters.AddWithValue("id", id);
+                    await using var reader = await itemsCmd.ExecuteReaderAsync();
+                    while (await reader.ReadAsync())
+                        itemIds.Add(reader.GetGuid(0));
+                }
+                await StructureHistory.ProjectAsync(conn, tx, itemIds, null, (ctx.Items["CurrentUser"] as CurrentUser)?.Id);
+
                 await using (var detachCmd = new NpgsqlCommand("UPDATE items SET project_id = NULL WHERE project_id = @id;", conn, tx))
                 {
                     detachCmd.Parameters.AddWithValue("id", id);

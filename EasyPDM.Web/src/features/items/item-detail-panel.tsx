@@ -287,7 +287,10 @@ function ItemDetailPanel({
   // Elementy zagłębione głębiej niż bezpośrednie dziecko (np. część w złożeniu podpiętym
   // pod to złożenie) — bezpośrednie dzieci przychodzą przez childEntries/bomEntries,
   // to dociąga resztę.
+  // Counts the refreshes of the structure: a change of the BOM is an entry in the history too.
+  const [bomVersion, setBomVersion] = useState(0)
   const refetchNestedBom = useCallback(() => {
+    setBomVersion((v) => v + 1)
     api.getBom(item.id).then(setNestedBom).catch(() => setNestedBom([]))
   }, [item.id])
 
@@ -746,7 +749,7 @@ function ItemDetailPanel({
 
       {(item.itemType === "part" || item.itemType === "assembly") && (
         <div className={PANEL_CARD}>
-          <ItemHistoryPanel itemId={item.id} revisionNumber={item.revisionNumber} refreshSignal={historyRefreshSignal} />
+          <ItemHistoryPanel itemId={item.id} revisionNumber={item.revisionNumber} refreshSignal={historyRefreshSignal + bomVersion} />
         </div>
       )}
     </div>

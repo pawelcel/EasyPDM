@@ -308,6 +308,12 @@ export type HistoryEventType =
   | "property_removed"
   | "tag_added"
   | "tag_removed"
+  | "bom_added"
+  | "bom_quantity"
+  | "bom_removed"
+  | "folder_added"
+  | "folder_removed"
+  | "project"
 
 export interface HistoryEntry {
   type: HistoryEventType
@@ -322,7 +328,8 @@ export interface HistoryEntry {
   comment: string | null
   fileName: string | null
   // name_changed / property_* / tag_*: klucz właściwości oraz wartość przed i po
-  // (null = po tej stronie nie istniała).
+  // (null = po tej stronie nie istniała). bom_*: key is the component, the values its quantity;
+  // folder_* and project: the values are names.
   key: string | null
   oldValue: string | null
   newValue: string | null
@@ -918,6 +925,8 @@ export interface StorageInfo {
   path: string
   // false: the server does not see its files (a network disk is disconnected) and takes none.
   available: boolean
+  // true: the server runs in a container and the folder is on none of its volumes.
+  lostOnUpdate: boolean
   fileCount: number
   totalSizeBytes: number
 }

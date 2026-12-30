@@ -106,10 +106,13 @@ static class RecycleBin
             await cmd.ExecuteNonQueryAsync();
         }
         await using (var cmd = new NpgsqlCommand(
-            """
-            INSERT INTO recycle_bin_relations (batch_id, parent_id, child_id, quantity, position)
-            SELECT @b, parent_id, child_id, quantity, position FROM item_relations
-            WHERE parent_id = ANY(@ids) OR child_id = ANY(@ids);
+            $"""
+            INSERT INTO recycle_bin_relations (batch_id, parent_id, child_id, quantity, position, in_history)
+            SELECT @b, r.parent_id, r.child_id, r.quantity, r.position, {StructureHistory.BrokenLink}
+            FROM item_relations r
+            JOIN items_all p ON p.id = r.parent_id
+            JOIN items_all c ON c.id = r.child_id
+            WHERE r.parent_id = ANY(@ids) OR r.child_id = ANY(@ids);
             DELETE FROM item_relations WHERE parent_id = ANY(@ids) OR child_id = ANY(@ids);
             """, conn, tx))
         {
@@ -133,7 +136,7 @@ static class RecycleBin
     // so it comes back with it (delete a part, then its folder, restore the part, then the folder:
     // the part ends up in the folder again). A link whose other end was deleted for good is
     // dropped. A position the parent has given to something else meanwhile becomes the next free one.
-    public static async Task<(int Loops, int Released)?> RestoreAsync(NpgsqlConnection conn, Guid batchId)
+    public static async Task<(int Loops, int Released)?> RestoreAsync(NpgsqlConnection conn, Guid batchId, Guid? userId)
     {
         await using var tx = await conn.BeginTransactionAsync();
 
@@ -183,8 +186,8 @@ static class RecycleBin
 
         await using (var cmd = new NpgsqlCommand(
             """
-            INSERT INTO recycle_bin_relations (batch_id, parent_id, child_id, quantity, position)
-            SELECT COALESCE(p.deleted_batch, c.deleted_batch), r.parent_id, r.child_id, r.quantity, r.position
+            INSERT INTO recycle_bin_relations (batch_id, parent_id, child_id, quantity, position, in_history)
+            SELECT COALESCE(p.deleted_batch, c.deleted_batch), r.parent_id, r.child_id, r.quantity, r.position, r.in_history
             FROM recycle_bin_relations r
             JOIN items_all p ON p.id = r.parent_id
             JOIN items_all c ON c.id = r.child_id
@@ -196,10 +199,10 @@ static class RecycleBin
             await cmd.ExecuteNonQueryAsync();
         }
 
-        var links = new List<(Guid Parent, Guid Child, decimal? Quantity, int Position)>();
+        var links = new List<(Guid Parent, Guid Child, decimal? Quantity, int Position, bool InHistory)>();
         await using (var cmd = new NpgsqlCommand(
             """
-            SELECT r.parent_id, r.child_id, r.quantity, r.position
+            SELECT r.parent_id, r.child_id, r.quantity, r.position, r.in_history
             FROM recycle_bin_relations r
             JOIN items p ON p.id = r.parent_id
             JOIN items c ON c.id = r.child_id
@@ -210,11 +213,11 @@ static class RecycleBin
             cmd.Parameters.AddWithValue("b", batchId);
             await using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
-                links.Add((reader.GetGuid(0), reader.GetGuid(1), reader.IsDBNull(2) ? null : reader.GetDecimal(2), reader.GetInt32(3)));
+                links.Add((reader.GetGuid(0), reader.GetGuid(1), reader.IsDBNull(2) ? null : reader.GetDecimal(2), reader.GetInt32(3), reader.GetBoolean(4)));
         }
 
         var loops = 0;
-        foreach (var (parent, child, quantity, position) in links)
+        foreach (var (parent, child, quantity, position, inHistory) in links)
         {
             if (await StructureEndpoints.WouldCloseLoopAsync(conn, tx, parent, child))
             {
@@ -234,7 +237,8 @@ static class RecycleBin
             cmd.Parameters.AddWithValue("c", child);
             cmd.Parameters.AddWithValue("q", (object?)quantity ?? DBNull.Value);
             cmd.Parameters.AddWithValue("pos", position);
-            await cmd.ExecuteNonQueryAsync();
+            if (await cmd.ExecuteNonQueryAsync() == 1 && inHistory)
+                await StructureHistory.LinkAsync(conn, tx, parent, child, null, quantity ?? 1, userId);
         }
 
         await using (var cmd = new NpgsqlCommand("DELETE FROM recycle_bin_batches WHERE id = @b;", conn, tx))

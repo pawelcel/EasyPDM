@@ -65,7 +65,7 @@ static class RecycleBinEndpoints
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
-            return await RecycleBin.RestoreAsync(conn, id) is { } leftOut
+            return await RecycleBin.RestoreAsync(conn, id, (ctx.Items["CurrentUser"] as CurrentUser)?.Id) is { } leftOut
                 ? Results.Ok(new { linksLeftOut = leftOut.Loops, releasedLinksLeftOut = leftOut.Released })
                 : Results.NotFound();
         });

@@ -69,6 +69,7 @@ function StorageSettingsView() {
   const [newPath, setNewPath] = useState("")
   const [error, setError] = useState("")
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [lostOnUpdate, setLostOnUpdate] = useState(false)
   const [moving, setMoving] = useState(false)
   const [result, setResult] = useState("")
   const [loadError, setLoadError] = useState(false)
@@ -83,7 +84,7 @@ function StorageSettingsView() {
     refetch().catch(() => setLoadError(true))
   }, [])
 
-  function requestMove() {
+  async function requestMove() {
     const trimmed = newPath.trim()
     setError("")
     setResult("")
@@ -95,6 +96,8 @@ function StorageSettingsView() {
       setError(t("storage.pathUnchanged"))
       return
     }
+    // Asked for the warning only: without an answer the move can still be made.
+    setLostOnUpdate(await api.checkStorageFolder(trimmed).then((r) => r.lostOnUpdate, () => false))
     setConfirmOpen(true)
   }
 
@@ -143,6 +146,7 @@ function StorageSettingsView() {
           {formatBytes(info.totalSizeBytes)}
         </p>
         {!info.available && <FormError>{t("storage.unavailable")}</FormError>}
+        {info.lostOnUpdate && <FormError>{t("storage.lostOnUpdate")}</FormError>}
 
         <SectionLabel>{t("storage.newLocation")}</SectionLabel>
         <div className="flex flex-col gap-2">
@@ -200,6 +204,7 @@ function StorageSettingsView() {
               {t("storage.moveDialogDescription", { from: info.path, to: newPath.trim() })}
             </DialogDescription>
           </DialogHeader>
+          {lostOnUpdate && <FormError>{t("storage.lostOnUpdate")}</FormError>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmOpen(false)} disabled={moving}>
               {t("common.cancel")}

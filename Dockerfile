@@ -74,6 +74,8 @@ COPY --from=backend-build /app .
 # zamontowanym wolumenie (/data w docker-compose.yml) — dzięki temu przetrwa odtworzenie
 # kontenera (np. przy aktualizacji obrazu), w odróżnieniu od reszty /app.
 ENV StorageRoot=/data/storage
+# The settings the program changes itself (a new place for the file storage), kept there as well.
+ENV SettingsFile=/data/settings.json
 ENV BackupRoot=/data/backups
 ENV LogRoot=/data/logs
 ENV ASPNETCORE_URLS=http://+:8080

@@ -88,4 +88,29 @@ public class StorageMoveTests
         }
         finally { Directory.Delete(contentRoot, true); }
     }
+
+    // The Docker image keeps the settings on the data volume, not in the folder of the program.
+    [Fact]
+    public async Task With_a_settings_file_of_its_own_the_place_is_remembered_there()
+    {
+        var contentRoot = Directory.CreateTempSubdirectory("easypdm-tests-root-").FullName;
+        var target = Path.Combine(Path.GetTempPath(), "easypdm-tests-moved-" + Guid.NewGuid().ToString("N"));
+        var settings = Path.Combine(contentRoot, "data-settings.json");
+        try
+        {
+            await using var factory = new EasyPDMWebApplicationFactory { ContentRoot = contentRoot, ExtraSettings = new() { ["SettingsFile"] = settings } };
+            using var admin = factory.CreateClient();
+            await admin.LoginAsync("admin", "admin");
+            (await admin.PostAsJsonAsync("/api/settings/storage/move", new { newPath = target, migrateExisting = false })).EnsureSuccessStatusCode();
+
+            using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(settings));
+            Assert.Equal(Path.GetFullPath(target), saved.RootElement.GetProperty("StorageRoot").GetString());
+            Assert.False(File.Exists(Path.Combine(contentRoot, "appsettings.Local.json")));
+        }
+        finally
+        {
+            Directory.Delete(contentRoot, true);
+            if (Directory.Exists(target)) Directory.Delete(target, true);
+        }
+    }
 }

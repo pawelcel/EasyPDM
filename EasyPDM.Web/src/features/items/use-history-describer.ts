@@ -54,6 +54,18 @@ export function useHistoryDescriber() {
         return t("history.tagAdded", { tag: entry.newValue ?? "" })
       case "tag_removed":
         return t("history.tagRemoved", { tag: entry.oldValue ?? "" })
+      case "bom_added":
+        return t("history.bomAdded", { item: value(entry.key), quantity: entry.newValue ?? "" })
+      case "bom_quantity":
+        return t("history.bomQuantity", { item: value(entry.key), from: entry.oldValue ?? "", to: entry.newValue ?? "" })
+      case "bom_removed":
+        return t("history.bomRemoved", { item: value(entry.key), quantity: entry.oldValue ?? "" })
+      case "folder_added":
+        return t("history.folderAdded", { folder: value(entry.newValue) })
+      case "folder_removed":
+        return t("history.folderRemoved", { folder: value(entry.oldValue) })
+      case "project":
+        return t("history.projectChanged", { from: value(entry.oldValue), to: value(entry.newValue) })
     }
   }
 

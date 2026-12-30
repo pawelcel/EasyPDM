@@ -317,6 +317,7 @@ static class StructureEndpoints
 
             // Nowa relacja trafia na koniec BOM-u rodzica (position = max + 1); przy aktualizacji
             // samej ilości (ON CONFLICT) pozycja zostaje bez zmian — nie miesza kolejności BOM-u.
+            var before = await QuantityAsync(conn, tx, parentId, body.ChildId);
             const string sql = """
                 INSERT INTO item_relations (parent_id, child_id, quantity, position)
                 VALUES (
@@ -330,6 +331,7 @@ static class StructureEndpoints
             cmd.Parameters.AddWithValue("childId", body.ChildId);
             cmd.Parameters.AddWithValue("quantity", body.Quantity ?? 1);
             await cmd.ExecuteNonQueryAsync();
+            await StructureHistory.LinkAsync(conn, tx, parentId, body.ChildId, before, body.Quantity ?? 1, user.Id);
 
             // Element bez projektu, podpięty pod element z projektem, wchodzi do tego projektu
             // razem ze swoimi podzespołami, które też projektu nie mają. Tak trafiają do
@@ -348,13 +350,11 @@ static class StructureEndpoints
                         UNION
                         SELECT ir.child_id FROM item_relations ir JOIN subtree s ON ir.parent_id = s.id
                     )
-                    UPDATE items SET project_id = @projectId, show_in_tree = false
-                    WHERE id IN (SELECT id FROM subtree) AND project_id IS NULL;
+                    SELECT id FROM items WHERE id IN (SELECT id FROM subtree) AND project_id IS NULL FOR UPDATE;
                     """;
                 await using var adoptCmd = new NpgsqlCommand(adoptSql, conn, tx);
                 adoptCmd.Parameters.AddWithValue("childId", body.ChildId);
-                adoptCmd.Parameters.AddWithValue("projectId", parentProjectId);
-                await adoptCmd.ExecuteNonQueryAsync();
+                await AdoptAsync(conn, tx, adoptCmd, parentProjectId, user.Id);
             }
 
             await tx.CommitAsync();
@@ -493,10 +493,12 @@ static class StructureEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             if ((await ItemEndpoints.LockForEditAsync(conn, tx, parentId, user.Id, StructureLocked)).Refused is { } refused)
                 return refused;
+            var before = await QuantityAsync(conn, tx, parentId, childId);
             await using var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("parentId", parentId);
             cmd.Parameters.AddWithValue("childId", childId);
             await cmd.ExecuteNonQueryAsync();
+            await StructureHistory.LinkAsync(conn, tx, parentId, childId, before, null, user.Id);
             await tx.CommitAsync();
 
             return Results.Ok();
@@ -555,6 +557,32 @@ static class StructureEndpoints
             await tx.CommitAsync();
             return Results.Ok();
         });
+    }
+
+    private static async Task<decimal?> QuantityAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid parentId, Guid childId)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT quantity FROM item_relations WHERE parent_id = @parentId AND child_id = @childId;", conn, tx);
+        cmd.Parameters.AddWithValue("parentId", parentId);
+        cmd.Parameters.AddWithValue("childId", childId);
+        return await cmd.ExecuteScalarAsync() as decimal?;
+    }
+
+    // Puts the items without a project that `select` names in the project of what holds them.
+    internal static async Task AdoptAsync(NpgsqlConnection conn, NpgsqlTransaction tx, NpgsqlCommand select, Guid projectId, Guid userId)
+    {
+        var ids = new List<Guid>();
+        await using (var reader = await select.ExecuteReaderAsync())
+            while (await reader.ReadAsync())
+                ids.Add(reader.GetGuid(0));
+        if (ids.Count == 0)
+            return;
+        await StructureHistory.ProjectAsync(conn, tx, ids, projectId, userId);
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE items SET project_id = @projectId, show_in_tree = false WHERE id = ANY(@ids);", conn, tx);
+        cmd.Parameters.AddWithValue("projectId", projectId);
+        cmd.Parameters.AddWithValue("ids", ids.ToArray());
+        await cmd.ExecuteNonQueryAsync();
     }
 }
 

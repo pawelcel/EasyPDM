@@ -10,6 +10,10 @@ var builder = WebApplication.CreateBuilder(args);
 // appsettings.json ma tylko placeholder, appsettings.Local.json (gitignored) go nadpisuje.
 // Zob. appsettings.Local.json.example i "Jak uruchomić" w README.
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+// Where the program keeps the settings it changes itself, if not in appsettings.Local.json. The Docker
+// image puts it on the data volume: the folder of the program is replaced at every update.
+if (builder.Configuration["SettingsFile"] is { Length: > 0 } settingsFile)
+    builder.Configuration.AddJsonFile(Path.GetFullPath(settingsFile), optional: true, reloadOnChange: false);
 // Bezpieczne na każdej platformie: aktywuje się TYLKO, gdy proces faktycznie działa pod
 // Windows Service Control Manager (instalator Windows rejestruje go jako usługę) — na
 // Linux/macOS/Dockerze/zwykłym "dotnet run" to zwykły no-op.
@@ -55,7 +59,9 @@ var storage = new StorageSettings(storageRoot, connectionString);
 // do samego appsettings.json byłby cicho nadpisywany przez którekolwiek z tamtych przy
 // każdym kolejnym starcie aplikacji — zmiana lokalizacji "wracałaby" do starej ścieżki po
 // restarcie usługi/kontenera, mimo że baza i pliki są już w nowym miejscu.
-string appSettingsPath = Path.Combine(builder.Environment.ContentRootPath, "appsettings.Local.json");
+string appSettingsPath = app.Configuration["SettingsFile"] is { Length: > 0 } ownSettings
+    ? Path.GetFullPath(ownSettings)
+    : Path.Combine(builder.Environment.ContentRootPath, "appsettings.Local.json");
 
 // Katalog na automatyczne kopie zapasowe (Ustawienia -> Magazyn plików -> Automatyczna kopia)
 // — celowo NIEZALEŻNY od StorageRoot: gdyby leżał wewnątrz magazynu plików, każda kolejna

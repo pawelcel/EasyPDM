@@ -1092,6 +1092,9 @@ export const api = {
 
   getStorageInfo: () => fetch(`${BASE}/settings/storage`).then((r) => handleResponse<StorageInfo>(r)),
 
+  checkStorageFolder: (path: string) =>
+    fetch(`${BASE}/settings/storage/check?path=${encodeURIComponent(path)}`).then((r) => handleResponse<{ lostOnUpdate: boolean }>(r)),
+
   moveStorage: (newPath: string, migrateExisting: boolean) =>
     fetch(`${BASE}/settings/storage/move`, json({ newPath, migrateExisting })).then((r) =>
       handleResponse<{ path: string; migratedFiles: number }>(r)
