@@ -25,6 +25,11 @@ static class DocumentLabels
         ("csv.price", "Cena", "Price", "Preis"),
         ("csv.currency", "Waluta", "Currency", "Währung"),
         ("csv.priceType", "Netto/Brutto", "Net/Gross", "Netto/Brutto"),
+        ("csv.status", "Status", "Status", "Status"),
+        ("csv.statusInProgress", "W pracy", "In progress", "In Bearbeitung"),
+        ("csv.statusInReview", "Sprawdzany", "In review", "In Prüfung"),
+        ("csv.statusReleased", "Wydany", "Released", "Freigegeben"),
+        ("csv.statusCancelled", "Anulowana", "Cancelled", "Storniert"),
         // Drawing title block (GET /api/items/{id}/title-block, filled in by the CAD macros).
         ("titleblock.drawnBy", "Narysował", "Drawn by", "Gezeichnet"),
         ("titleblock.approvedBy", "Zatwierdził", "Approved by", "Freigegeben"),

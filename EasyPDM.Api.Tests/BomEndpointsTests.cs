@@ -135,11 +135,11 @@ public class BomEndpointsTests
         var text = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
         var lines = text.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         // Projekt testowy ma domyślny język dokumentacji (English), więc nagłówki są angielskie.
-        Assert.Equal("No.;Name;Quantity;Material;Standard;Manufacturer;Series/Type;Subtype;Order number 1;Order number 2;Processes;Price;Currency;Net/Gross", lines[0]);
+        Assert.Equal("No.;Name;Quantity;Material;Standard;Manufacturer;Series/Type;Subtype;Order number 1;Order number 2;Processes;Price;Currency;Net/Gross;Status", lines[0]);
 
         // zlozenie2 to L.p. "1" (pierwsze dziecko zlozenie1), czesc2 pod nim to "1.1".
-        // Obróbki stoją w jednej kolumnie, po przecinku; za nimi już tylko cena.
-        Assert.Contains(lines, l => l.StartsWith("1;", StringComparison.Ordinal) && l.EndsWith(";Spawanie (MIG), Malowanie;;;", StringComparison.Ordinal));
+        // Obróbki stoją w jednej kolumnie, po przecinku; za nimi już tylko cena i status.
+        Assert.Contains(lines, l => l.StartsWith("1;", StringComparison.Ordinal) && l.EndsWith(";Spawanie (MIG), Malowanie;;;;In progress", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.StartsWith("1.1;", StringComparison.Ordinal) && l.Contains("Stal nierdzewna") && l.Contains("ACME"));
     }
 
@@ -176,7 +176,7 @@ public class BomEndpointsTests
         {
             var bytes = await client.GetByteArrayAsync($"/api/items/{zlozenie1}/bom/csv");
             var lines = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-            return lines.Single(l => l.StartsWith("1;", StringComparison.Ordinal)).Split(';')[^4];
+            return lines.Single(l => l.StartsWith("1;", StringComparison.Ordinal)).Split(';')[^5];
         }
 
         Assert.Equal("Welding (MIG), Painting", await ProcessesCellAsync());
@@ -191,8 +191,8 @@ public class BomEndpointsTests
             var bytes = await client.GetByteArrayAsync($"/api/items/{zlozenie1}/{path}");
             return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3).Split("\r\n")[0];
         }
-        Assert.Equal("L.p.;Nazwa;Ilość;Materiał;Norma;Producent;Seria/Typ;Podtyp;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka;Cena;Waluta;Netto/Brutto", await HeaderAsync("bom/csv"));
-        Assert.Equal("Nazwa;Ilość łącznie;Materiał;Norma;Producent;Seria/Typ;Podtyp;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka;Cena;Waluta;Netto/Brutto", await HeaderAsync("bom/aggregated-csv"));
+        Assert.Equal("L.p.;Nazwa;Ilość;Materiał;Norma;Producent;Seria/Typ;Podtyp;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka;Cena;Waluta;Netto/Brutto;Status", await HeaderAsync("bom/csv"));
+        Assert.Equal("Nazwa;Ilość łącznie;Materiał;Norma;Producent;Seria/Typ;Podtyp;Numer zamówieniowy 1;Numer zamówieniowy 2;Obróbka;Cena;Waluta;Netto/Brutto;Status", await HeaderAsync("bom/aggregated-csv"));
     }
 
     [Fact]
@@ -240,11 +240,11 @@ public class BomEndpointsTests
         await user.LoginAsync(name, "haslo123");
         Assert.Equal(HttpStatusCode.Forbidden, (await user.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "norm" } })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "name" } })).StatusCode);
-        Assert.Equal(9, (await user.GetFromJsonAsync<JsonElement>("/api/settings/bom")).GetProperty("columns").GetArrayLength());
+        Assert.Equal(10, (await user.GetFromJsonAsync<JsonElement>("/api/settings/bom")).GetProperty("columns").GetArrayLength());
 
         try
         {
-            (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "norm", "productSubtype", "processes", "price" } })).EnsureSuccessStatusCode();
+            (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "norm", "productSubtype", "processes", "price", "status" } })).EnsureSuccessStatusCode();
             var columns = (await user.GetFromJsonAsync<JsonElement>("/api/settings/bom")).GetProperty("columns").EnumerateArray().ToList();
             Assert.False(columns.Single(c => c.GetProperty("key").GetString() == "norm").GetProperty("visible").GetBoolean());
 
@@ -306,7 +306,7 @@ public class BomEndpointsTests
 
         // The downloads have the price; the documentation archive, which goes to suppliers, does not.
         var csv = Encoding.UTF8.GetString((await client.GetByteArrayAsync($"/api/items/{top}/bom/aggregated-csv"))[3..]);
-        Assert.EndsWith(";100;EUR;Netto", Assert.Single(csv.Split("\r\n"), l => l.Contains("Silnik")));
+        Assert.EndsWith(";100;EUR;Netto;In progress", Assert.Single(csv.Split("\r\n"), l => l.Contains("Silnik")));
         using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await client.GetByteArrayAsync($"/api/items/{top}/documentation?bom=full&bom=aggregated")));
         Assert.Equal(2, zip.Entries.Count);
         foreach (var entry in zip.Entries)
@@ -341,8 +341,55 @@ public class BomEndpointsTests
             Assert.Single(Encoding.UTF8.GetString(file[3..]).Split("\r\n"), l => l.Contains("Tube")).Split(';');
         var full = Row(await client.GetByteArrayAsync($"/api/items/{top}/bom/csv"));
         var total = Row(await client.GetByteArrayAsync($"/api/items/{top}/bom/aggregated-csv"));
-        Assert.Equal(($"0{separator}125", $"12{separator}3456"), (full[2], full[^3]));
-        Assert.Equal(($"0{separator}125", $"12{separator}3456"), (total[1], total[^3]));
+        Assert.Equal(($"0{separator}125", $"12{separator}3456"), (full[2], full[^4]));
+        Assert.Equal(($"0{separator}125", $"12{separator}3456"), (total[1], total[^4]));
+    }
+
+    // The BOM shows the current state, so the file itself says which parts are not released.
+    [Fact]
+    public async Task The_csv_names_the_status_of_every_row_until_it_is_switched_off()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await client.LoginAsync(AdminUsername, AdminPassword);
+        var pl = (await client.GetFromJsonAsync<JsonElement>("/api/project-languages")).EnumerateArray()
+            .Single(l => l.GetProperty("code").GetString() == "PL").GetProperty("id").GetInt32();
+        var project = await client.CreateProjectAsync("Statuses " + Guid.NewGuid().ToString("N")[..8]);
+        var top = await client.CreateNodeAsync(project, "Top", "assembly");
+        string[] statuses = ["w_pracy", "sprawdzany", "wydany", "anulowana"];
+        foreach (var status in statuses)
+        {
+            var part = await client.CreateNodeAsync(project, "Part " + status, "part");
+            (await client.PostAsJsonAsync($"/api/items/{top}/children", new { childId = part, quantity = 1 })).EnsureSuccessStatusCode();
+            await using var conn = new Npgsql.NpgsqlConnection(EasyPDMWebApplicationFactory.ConnectionString);
+            await conn.OpenAsync();
+            await using var set = new Npgsql.NpgsqlCommand("UPDATE items SET status = @status WHERE id = @id;", conn);
+            set.Parameters.AddWithValue("status", status);
+            set.Parameters.AddWithValue("id", part);
+            await set.ExecuteNonQueryAsync();
+        }
+        async Task<string[]> LastCellsAsync(string path) => Encoding.UTF8.GetString((await client.GetByteArrayAsync($"/api/items/{top}/bom/{path}"))[3..])
+            .Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split(';')[^1]).ToArray();
+
+        foreach (var path in new[] { "csv", "aggregated-csv" })
+            Assert.Equal(["Status", "In progress", "In review", "Released", "Cancelled"], await LastCellsAsync(path));
+        // The documentation ZIP has the same column.
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await client.GetByteArrayAsync($"/api/items/{top}/documentation?bom=full"))))
+        using (var reader = new StreamReader(Assert.Single(zip.Entries, e => e.Name.EndsWith(".csv")).Open()))
+            Assert.Contains(";Cancelled\r\n", await reader.ReadToEndAsync());
+
+        (await client.PatchAsJsonAsync($"/api/projects/{project}/languages", new { mainLanguageId = pl, multilingual = false })).EnsureSuccessStatusCode();
+        Assert.Equal(["Status", "W pracy", "Sprawdzany", "Wydany", "Anulowana"], await LastCellsAsync("csv"));
+
+        (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = new[] { "status" } })).EnsureSuccessStatusCode();
+        try
+        {
+            Assert.All(await LastCellsAsync("csv"), cell => Assert.DoesNotContain(cell, new[] { "Status", "Wydany" }));
+        }
+        finally
+        {
+            (await client.PatchAsJsonAsync("/api/settings/bom", new { hidden = Array.Empty<string>() })).EnsureSuccessStatusCode();
+        }
     }
 
     [Fact]

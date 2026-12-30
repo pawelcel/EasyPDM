@@ -16,6 +16,7 @@ All notable changes to EasyPDM are documented in this file.
 - **Import: a forgotten quotation mark is reported.** A cell that opened with a quotation mark and never closed it took the rows after it into itself, and they were left out without a word. The import now names the row and saves nothing. As before, rows are numbered as in a spreadsheet: a cell of several lines is one row.
 - **Import: names that differ only by case.** With both "Firma" and "FIRMA" in the catalog, the import gave the items of the second manufacturer to the first; materials, clients, product types and subtypes had the same fault. The exact name now always wins. Another case is accepted as before while only one entry fits, and when several do, the import names the row and saves nothing.
 - **BOM in CSV: quantities with the same decimal separator as prices.** In a project documented in Polish, German or French the price had a decimal comma and the quantity a point (`0.125`), which a spreadsheet can take for something else. Both now follow the language of the project, also in the documentation ZIP.
+- **BOM in CSV: the status of every part.** A BOM passed on as a file did not say that a part was cancelled or not released. Both CSV exports now have the status as their last column, in the language of the project, also in the documentation ZIP. It can be switched off under Settings → BOM, and its texts can be changed under Settings → Language.
 
 ## [26.12.31]
 

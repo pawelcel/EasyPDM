@@ -575,10 +575,12 @@ as chips inside the field but listed below it at body size, each with an × (Esc
 in Base UI's multiple mode clears the selection, is ignored). The catalog view filters by
 text and by applies-to. The add dialog's name field suggests
 existing processes and notes when a name is already used, without stopping a new variant.
-The BOM shows the processes as a column after Material, and both CSV exports carry them as
-the last column, `Name (description)` comma-separated, so existing columns keep their
-positions. Quantities and prices in them have a decimal comma when the project's main language is
-Polish, German or French, and a point otherwise. Clearing the database in Settings has the catalog as a category of its own.
+The BOM shows the processes as a column after Material, and both CSV exports carry them after the
+order numbers, `Name (description)` comma-separated. A new CSV column goes to the end, so existing
+ones keep their positions; the last is the item's current status, in the project's language
+(`csv.status…` in `DocumentLabels.cs`). Quantities and prices have a decimal comma when that
+language is Polish, German or French, and a point otherwise. Clearing the database in Settings has
+the catalog as a category of its own.
 
 **Documentation languages** (`project_languages`, migration 063, Settings → Language) are
 independent of the per-browser interface language. A code is 1–3 letters A–Z — a CHECK
@@ -1206,7 +1208,7 @@ and the server's message otherwise; the CAD macros show the server's message as 
 | GET | `/api/items/by-label/{label}` | an item by its number as shown (`C0005`, `E001F`) |
 | PATCH | `/api/items/{id}/name-texts` | changes single translations of the name: `{ forName, changes: [{ languageId, name, was }] }`, an empty `name` removes one. When a translation is no longer `was`, or the item no longer `forName`, nothing is saved and 409 returns `{ name, conflicts: [{ languageId, name }] }` as they are now |
 | GET/POST | `/api/items/{id}/name-texts/others` | the other items of the same project and kind with exactly this item's name that lack some of its name translations (`{ count }`), and POST gives them the missing ones (`{ updated }`) — their own translations stay, only items in progress and not locked by another owner, a history entry on each. The name translations dialog offers it after saving |
-| GET/PATCH | `/api/settings/bom` | the optional BOM columns and whether each is shown (`PATCH { hidden: [...] }`: administrator; migration 093 keeps the list of hidden ones, so a column added later shows up). Position, name, revision and quantity are always there; the item panel's BOM and both CSV exports follow it |
+| GET/PATCH | `/api/settings/bom` | the optional BOM columns and whether each is shown (`PATCH { hidden: [...] }`: administrator; migration 093 keeps the list of hidden ones, so a column added later shows up). Position, name, revision and quantity are always there; the item panel's BOM and both CSV exports follow it. `status` is a column of the CSV files only |
 | GET/POST | `/api/settings/storage`, `/storage/move`, `/backup`, `/restore` | storage location/stats, moving it, backup (pg_dump + files in a ZIP), restore from backup — **administrator only** |
 | POST | `/api/settings/storage/clear-database` | Settings → File storage → Danger zone: clears the chosen categories (projects and items, materials, processes, manufacturers, clients, company); accounts and server settings stay — **administrator only** |
 | GET/PUT | `/api/settings/upload-rules` | per-extension upload size limits — **administrator only** |

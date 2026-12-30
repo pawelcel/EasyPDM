@@ -19,6 +19,7 @@ const COLUMN_LABELS: Record<string, TranslationKey> = {
   orderNumber: "item.colOrderNumber1",
   orderNumber2: "item.colOrderNumber2",
   price: "bomSettings.price",
+  status: "bomSettings.status",
 }
 
 // Settings -> BOM (administrator): which optional columns the BOM shows, in the item panel and in

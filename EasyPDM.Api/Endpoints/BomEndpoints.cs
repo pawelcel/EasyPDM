@@ -198,7 +198,8 @@ static class BomEndpoints
         var hidden = await HiddenColumnsAsync(conn);
         if (!prices)
             hidden.Add("price");
-        csv.Append(await CsvHeaderLineAsync(conn, languageId, aggregated: false, hidden));
+        var labels = await DocumentLabels.ResolveAsync(conn, languageId);
+        csv.Append(CsvHeaderLine(labels, aggregated: false, hidden));
         foreach (var row in rows)
         {
             var props = JsonDocument.Parse(row.PropertiesJson).RootElement;
@@ -211,7 +212,7 @@ static class BomEndpoints
                 CsvField(string.Join('.', row.Path)),
                 CsvField(name),
                 CsvField(CsvNumber(row.Quantity, language)),
-            }.Concat(OptionalFields(props, languageId, language, hidden))));
+            }.Concat(OptionalFields(props, row.Status, labels, languageId, language, hidden))));
             csv.Append("\r\n");
         }
 
@@ -235,6 +236,7 @@ static class BomEndpoints
                 g.First().ItemNumberWithName,
                 g.First().FileName,
                 g.First().PropertiesJson,
+                g.First().Status,
                 TotalQuantity = g.Sum(r => r.ExtendedQuantity)
             })
             .OrderBy(a => a.ItemNumber ?? int.MaxValue);
@@ -244,7 +246,8 @@ static class BomEndpoints
         var hidden = await HiddenColumnsAsync(conn);
         if (!prices)
             hidden.Add("price");
-        csv.Append(await CsvHeaderLineAsync(conn, languageId, aggregated: true, hidden));
+        var labels = await DocumentLabels.ResolveAsync(conn, languageId);
+        csv.Append(CsvHeaderLine(labels, aggregated: true, hidden));
         foreach (var row in aggregated)
         {
             var props = JsonDocument.Parse(row.PropertiesJson).RootElement;
@@ -256,7 +259,7 @@ static class BomEndpoints
             {
                 CsvField(name),
                 CsvField(CsvNumber(row.TotalQuantity, language)),
-            }.Concat(OptionalFields(props, languageId, language, hidden))));
+            }.Concat(OptionalFields(props, row.Status, labels, languageId, language, hidden))));
             csv.Append("\r\n");
         }
 
@@ -317,9 +320,8 @@ static class BomEndpoints
 
     // Nagłówki kolumn CSV w języku projektu, z podpisów w dokumentach (Ustawienia -> Język,
     // zob. DocumentLabels). Kolejność i liczba kolumn są te same w każdym języku.
-    private static async Task<string> CsvHeaderLineAsync(NpgsqlConnection conn, int? languageId, bool aggregated, HashSet<string> hidden)
+    private static string CsvHeaderLine(Dictionary<string, string> l, bool aggregated, HashSet<string> hidden)
     {
-        var l = await DocumentLabels.ResolveAsync(conn, languageId);
         // Pełny BOM: L.p., Nazwa, Ilość, ...; zsumowany: Nazwa, Ilość łącznie, ... (bez L.p.).
         string[] first = aggregated ? [l["csv.name"], l["csv.totalQuantity"]] : [l["csv.no"], l["csv.name"], l["csv.quantity"]];
         var rest = OptionalColumns.Where(c => !hidden.Contains(c.Key))
@@ -340,7 +342,18 @@ static class BomEndpoints
         ("orderNumber2", "csv.orderNumber2"),
         ("processes", "csv.processes"),
         ("price", "csv.price"),
+        // Last, so that the columns before it keep their place. The BOM shows the current state, and a file
+        // that is passed on has to say itself that a part is cancelled or not released.
+        ("status", "csv.status"),
     ];
+
+    private static readonly Dictionary<string, string> StatusLabels = new()
+    {
+        ["w_pracy"] = "csv.statusInProgress",
+        ["sprawdzany"] = "csv.statusInReview",
+        ["wydany"] = "csv.statusReleased",
+        ["anulowana"] = "csv.statusCancelled",
+    };
 
     // One switch for the three columns that only make sense together.
     private static readonly string[] PriceLabels = ["csv.price", "csv.currency", "csv.priceType"];
@@ -357,12 +370,14 @@ static class BomEndpoints
         return await cmd.ExecuteScalarAsync() is string[] hidden ? hidden.ToHashSet() : [];
     }
 
-    private static IEnumerable<string> OptionalFields(JsonElement props, int? languageId, string? language, HashSet<string> hidden) =>
+    private static IEnumerable<string> OptionalFields(
+        JsonElement props, string? status, Dictionary<string, string> labels, int? languageId, string? language, HashSet<string> hidden) =>
         OptionalColumns.Where(c => !hidden.Contains(c.Key))
             .SelectMany(c => c.Key switch
             {
                 "processes" => [ProcessesOrEmpty(props, languageId)],
                 "price" => PriceFields(props, language),
+                "status" => [status is not null && StatusLabels.TryGetValue(status, out var label) ? labels[label] : ""],
                 _ => new[] { PropertyOrEmpty(props, c.Key) },
             }).Select(CsvField);
 
@@ -465,7 +480,7 @@ static class BomEndpoints
             )
             SELECT b.child_id, b.quantity, b.extended_quantity, b.depth, b.path,
                    i.item_number, i.item_number_prefix, i.file_name, i.revision_number, i.properties,
-                   i.item_number_digits, i.item_number_with_name, i.item_type
+                   i.item_number_digits, i.item_number_with_name, i.item_type, i.status
             FROM bom b
             CROSS JOIN LATERAL (SELECT * FROM items WHERE id = b.child_id OFFSET 0) i
             ORDER BY b.path;
@@ -490,7 +505,8 @@ static class BomEndpoints
                 PropertiesJson: reader.GetFieldValue<string>(9),
                 ItemNumberDigits: reader.IsDBNull(10) ? null : reader.GetInt32(10),
                 ItemNumberWithName: reader.IsDBNull(11) ? null : reader.GetBoolean(11),
-                ItemType: reader.GetString(12)));
+                ItemType: reader.GetString(12),
+                Status: reader.IsDBNull(13) ? null : reader.GetString(13)));
         }
         return rows;
     }
@@ -498,7 +514,7 @@ static class BomEndpoints
     private record BomRow(
         Guid ChildId, decimal Quantity, decimal ExtendedQuantity, int Depth, int[] Path,
         int? ItemNumber, string? ItemNumberPrefix, string FileName, int? RevisionNumber, string PropertiesJson,
-        int? ItemNumberDigits, bool? ItemNumberWithName, string ItemType);
+        int? ItemNumberDigits, bool? ItemNumberWithName, string ItemType, string? Status);
 }
 
 record BomSettingsRequest(string[]? Hidden);
