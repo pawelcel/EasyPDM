@@ -734,6 +734,15 @@ the STEP (each face tessellated on its own, so faces shade smooth and edges stay
   gzipped, loaded only when "Turn in 3D" is clicked; the button shows the file's size first. It
   renders when the camera moves, not in a loop, decodes Draco-compressed GLBs with the decoder three.js ships, bundled next to the viewer and fetched only for such a file, and draws feature edges (over 25°) up to 1.5 M
   triangles. Settings → Appearance can switch it off per browser for weak computers.
+- **Measuring and section** (`model-measure.ts`) run in the browser on the same mesh; the server
+  takes no part. A click (not a drag) picks a point, landing on a corner within 12 pixels; two
+  points on parallel faces also give the distance between the faces. The section is a clipping
+  plane, with the inside of the walls drawn in one flat colour so the cut looks solid; a click on
+  the cut lands on its outline, so two clicks give a wall's thickness. The triangles are only
+  searched on a click. Units: glTF is in metres, and the FreeCAD, SolidCraft and MitCad files
+  are; a GLB made by `StlToGlb.cs` (known by its `generator`) carries the numbers of the STL, taken
+  as millimetres, and the view says so. Curves are as exact as their triangles. Settings → Appearance chooses
+  millimetres or inches for the result, per browser; that changes only how it is written.
 
 ### Asking the browser for a form without opening a tab
 

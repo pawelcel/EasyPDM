@@ -1,20 +1,31 @@
 import { useEffect, useRef, useState } from "react"
+import { FlipHorizontal2, Ruler, SquareSplitHorizontal } from "lucide-react"
 import {
   AmbientLight,
+  BackSide,
   Box3,
+  BufferGeometry,
   Color,
   DirectionalLight,
   EdgesGeometry,
+  FrontSide,
   HemisphereLight,
+  Line,
   LineBasicMaterial,
   LineSegments,
   LoadingManager,
   type Material,
-  type Mesh,
+  Mesh,
+  MeshBasicMaterial,
   type Object3D,
   PerspectiveCamera,
+  Plane,
+  Points,
+  PointsMaterial,
   Scene,
+  type Side,
   Sphere,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three"
@@ -23,7 +34,10 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js"
 
+import { Button } from "@/components/ui/button"
+import { measure, pick, type Pick } from "@/features/preview/model-measure"
 import { useLanguage } from "@/i18n/use-language"
+import { formatLength, useMeasureUnit } from "@/lib/measure-unit-setting"
 
 // The model in 3D, turned with the mouse: a GLB the CAD add-on made at upload (attachment role
 // "mesh"). The browser never reads the STEP -- tessellating it here is what made the old preview
@@ -65,11 +79,56 @@ function addEdges(model: Object3D) {
   }
 }
 
+// The section: which way it cuts, by the side of the model one then looks at, and how far in.
+type Direction = "side" | "top" | "front"
+const NORMALS: Record<Direction, Vector3> = {
+  side: new Vector3(-1, 0, 0),
+  top: new Vector3(0, -1, 0),
+  front: new Vector3(0, 0, -1),
+}
+interface Section {
+  direction: Direction
+  position: number // 0..100 of the model's size
+  flipped: boolean
+}
+
+// What the buttons over the picture may ask of the scene.
+interface SceneControl {
+  section: (section: Section | null) => void
+  measuring: (on: boolean) => void
+}
+
+// The cut shows what is behind it: the inside of the walls. Drawn in one flat colour, that looks as
+// if the material itself had been cut through, whatever the mesh is like.
+function addCaps(model: Object3D): Mesh[] {
+  const material = new MeshBasicMaterial({ color: 0xd9822b, side: BackSide })
+  const meshes: Mesh[] = []
+  model.traverse((object) => {
+    if ((object as Mesh).isMesh) meshes.push(object as Mesh)
+  })
+  return meshes.map((mesh) => {
+    const cap = new Mesh(mesh.geometry, material)
+    cap.userData.cap = true
+    mesh.add(cap)
+    return cap
+  })
+}
+
 function ModelViewer({ url }: { url: string }) {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
+  const unit = useMeasureUnit()
   const hostRef = useRef<HTMLDivElement>(null)
   const [loaded, setLoaded] = useState(0)
   const [state, setState] = useState<"loading" | "ready" | "error">("loading")
+  const control = useRef<SceneControl | null>(null)
+  const [measuring, setMeasuring] = useState(false)
+  const [section, setSection] = useState<Section | null>(null)
+  const [picks, setPicks] = useState(0)
+  const [result, setResult] = useState<{ distance: number; faces: number | null } | null>(null)
+  const [fromStl, setFromStl] = useState(false)
+
+  useEffect(() => control.current?.section(section), [section, state])
+  useEffect(() => control.current?.measuring(measuring), [measuring, state])
 
   useEffect(() => {
     const host = hostRef.current
@@ -118,6 +177,102 @@ function ModelViewer({ url }: { url: string }) {
     resize.observe(host)
 
     let model: Object3D | null = null
+    let millimetres = 1000   // in one unit of the file: glTF is in metres
+    let cut: Plane | null = null
+    let caps: Mesh[] = []
+    const sides = new Map<Material, Side>()
+    const chosen: Pick[] = []
+
+    // Over the model, never hidden by it.
+    // Room for two points from the start: setFromPoints never makes an existing buffer larger.
+    const markGeometry = new BufferGeometry().setFromPoints([new Vector3(), new Vector3()])
+    const markMaterial = new PointsMaterial({ color: 0x3b82f6, size: 9, sizeAttenuation: false, depthTest: false })
+    const lineMaterial = new LineBasicMaterial({ color: 0x3b82f6, depthTest: false })
+    const marks = [new Points(markGeometry, markMaterial), new Line(markGeometry, lineMaterial)]
+    for (const mark of marks) {
+      mark.renderOrder = 1
+      mark.frustumCulled = false
+      mark.visible = false
+      scene.add(mark)
+    }
+    const showChosen = () => {
+      if (chosen.length > 0) markGeometry.setFromPoints([chosen[0].point, chosen[chosen.length - 1].point])
+      marks.forEach((mark) => (mark.visible = chosen.length > 0))
+      setPicks(chosen.length)
+      if (chosen.length === 2) {
+        const { distance, faces } = measure(chosen[0], chosen[1])
+        setResult({ distance: distance * millimetres, faces: faces === null ? null : faces * millimetres })
+      } else setResult(null)
+      render()
+    }
+
+    // A click measures, a drag turns the model as always.
+    let measuringOn = false
+    let pressed: Vector2 | null = null
+    const press = (e: PointerEvent) => {
+      pressed = e.isPrimary && e.button === 0 ? new Vector2(e.clientX, e.clientY) : null
+    }
+    // Even one that comes back to where it started.
+    const move = (e: PointerEvent) => {
+      if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 4) pressed = null
+    }
+    const release = (e: PointerEvent) => {
+      const clicked = pressed !== null
+      pressed = null
+      if (!measuringOn || !model || !clicked) return
+      const box = renderer.domElement.getBoundingClientRect()
+      const found = pick(model, camera, new Vector2(e.clientX - box.left, e.clientY - box.top), new Vector2(box.width, box.height), cut)
+      if (!found) return
+      if (chosen.length === 2) chosen.length = 0
+      chosen.push(found)
+      showChosen()
+    }
+    renderer.domElement.addEventListener("pointerdown", press)
+    renderer.domElement.addEventListener("pointermove", move)
+    renderer.domElement.addEventListener("pointerup", release)
+
+    control.current = {
+      measuring: (on) => {
+        measuringOn = on
+        chosen.length = 0
+        showChosen()
+      },
+      section: (next) => {
+        if (!model || (!next && !cut)) return
+        if (next) {
+          const box = new Box3().setFromObject(model)
+          const normal = NORMALS[next.direction].clone()
+          // From just outside one end to just outside the other.
+          const size = box.getSize(new Vector3()).multiplyScalar(1.002)
+          const at = box.getCenter(new Vector3()).add(size.multiplyScalar(next.position / 100 - 0.5))
+          if (next.flipped) normal.negate()
+          cut = new Plane().setFromNormalAndCoplanarPoint(normal, at)
+          if (caps.length === 0) caps = addCaps(model)
+        } else cut = null
+        caps.forEach((cap) => (cap.visible = cut !== null))
+        renderer.localClippingEnabled = cut !== null
+        model.traverse((object) => {
+          const drawn = object as Mesh
+          for (const m of Array.isArray(drawn.material) ? drawn.material : drawn.material ? [drawn.material] : []) {
+            m.clippingPlanes = cut ? [cut] : null
+            if (!drawn.isMesh || drawn.userData.cap) continue
+            // The inside of the walls belongs to the caps while there is a cut.
+            if (!sides.has(m)) sides.set(m, m.side)
+            const side = cut ? FrontSide : sides.get(m)!
+            if (m.side !== side) {
+              m.side = side
+              m.needsUpdate = true
+            }
+          }
+        })
+        // A point already chosen may just have been cut away.
+        if (chosen.length > 0) {
+          chosen.length = 0
+          showChosen()
+        } else render()
+      },
+    }
+
     let disposed = false
     // A GLB may name pictures and buffers by address, and the loader fetches them: a model would make
     // everybody who looks at it call a server of its author's choice. Ours carry everything inside.
@@ -134,6 +289,10 @@ function ModelViewer({ url }: { url: string }) {
       (gltf) => {
         if (disposed) return
         model = gltf.scene
+        // An STL has no units; the server passes its numbers on, and CAD programs write millimetres.
+        const stl = gltf.asset.generator === "EasyPDM (from STL)"
+        if (stl) millimetres = 1
+        setFromStl(stl)
         addEdges(model)
         scene.add(model)
         // Fit the camera to the model: an iso-like view from the front right, far enough for its
@@ -161,6 +320,10 @@ function ModelViewer({ url }: { url: string }) {
 
     return () => {
       disposed = true
+      control.current = null
+      markGeometry.dispose()
+      markMaterial.dispose()
+      lineMaterial.dispose()
       resize.disconnect()
       controls.dispose()
       draco.dispose()
@@ -175,9 +338,76 @@ function ModelViewer({ url }: { url: string }) {
     }
   }, [url])
 
+  const length = (millimetres: number) => formatLength(millimetres, unit, language)
+
   return (
     <div className="relative h-full w-full">
-      <div ref={hostRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
+      <div ref={hostRef} className={`h-full w-full ${measuring ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`} />
+      {state === "ready" && (
+        <div className="absolute top-2 left-2 flex flex-col items-start gap-1.5">
+          <div className="flex gap-1.5">
+            <Button size="sm" variant={measuring ? "default" : "secondary"} aria-pressed={measuring} onClick={() => setMeasuring((v) => !v)}>
+              <Ruler />
+              {t("preview.measure")}
+            </Button>
+            <Button
+              size="sm"
+              variant={section ? "default" : "secondary"}
+              aria-pressed={section !== null}
+              onClick={() => setSection((s) => (s ? null : { direction: "front", position: 50, flipped: false }))}
+            >
+              <SquareSplitHorizontal />
+              {t("preview.section")}
+            </Button>
+          </div>
+          {section && (
+            <div className="flex items-center gap-1 rounded-md bg-card/90 p-1 ring-1 ring-foreground/10">
+              {(["front", "side", "top"] as const).map((direction) => (
+                <Button
+                  key={direction}
+                  size="sm"
+                  variant={section.direction === direction ? "secondary" : "ghost"}
+                  onClick={() => setSection({ ...section, direction })}
+                >
+                  {t(`preview.section.${direction}`)}
+                </Button>
+              ))}
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={0.5}
+                value={section.position}
+                aria-label={t("preview.section.position")}
+                className="w-24"
+                onChange={(e) => setSection({ ...section, position: Number(e.target.value) })}
+              />
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("preview.section.flip")}
+                title={t("preview.section.flip")}
+                onClick={() => setSection({ ...section, flipped: !section.flipped })}
+              >
+                <FlipHorizontal2 />
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      {state === "ready" && measuring && (
+        <div className="pointer-events-none absolute bottom-2 left-2 max-w-[60%] max-md:max-w-44 rounded-md bg-card/90 px-2 py-1 text-[12.5px] max-md:text-[11px] ring-1 ring-foreground/10">
+          {result ? (
+            <>
+              <div className="font-medium">{t("preview.measure.distance", { value: length(result.distance) })}</div>
+              {result.faces !== null && <div className="font-medium">{t("preview.measure.faces", { value: length(result.faces) })}</div>}
+              <div className="text-muted-foreground">{t(fromStl ? "preview.measure.stl" : "preview.measure.approximate")}</div>
+            </>
+          ) : (
+            <span className="text-muted-foreground">{t(picks === 0 ? "preview.measure.first" : "preview.measure.second")}</span>
+          )}
+        </div>
+      )}
       {state !== "ready" && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
           {state === "error" ? t("preview.meshError") : t("preview.meshLoading", { mb: (loaded / 1048576).toFixed(1) })}
