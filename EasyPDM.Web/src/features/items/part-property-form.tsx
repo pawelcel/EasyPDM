@@ -429,7 +429,11 @@ function PriceRow({
           onValueChange={(v) => save({ priceType: v === "none" ? "" : (v as string) })}
         >
           <SelectTrigger className="w-24">
-            <SelectValue>{(v: string) => (v === "none" || !v ? "—" : v)}</SelectValue>
+            <SelectValue>
+              {(v: string) =>
+                v === "Netto" ? t("part.priceNetto") : v === "Brutto" ? t("part.priceBrutto") : "—"
+              }
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="none">—</SelectItem>

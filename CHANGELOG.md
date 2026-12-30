@@ -4,6 +4,8 @@ All notable changes to EasyPDM are documented in this file.
 
 ## [Unreleased]
 
+- **Net or gross in the language of the app.** The chosen type of a price was shown as "Netto" or "Brutto" in every language; it now reads the same as in the list and under the BOM.
+
 ## [26.12.31]
 
 **In short:** items and BOMs can be imported from a CSV file, an assembly shows what its parts cost, and a model in the 3D view can be measured and cut open.
