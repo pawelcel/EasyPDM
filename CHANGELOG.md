@@ -2,25 +2,32 @@
 
 All notable changes to EasyPDM are documented in this file.
 
-## [Unreleased]
+## [27.1.1]
 
+**In short:** what you type survives a lost connection, a reload opens the same item again, documentation says which parts are not released, and large BOMs open much faster.
+
+Update as usual: run the new installer over the old one, or pull the new Docker images. At the first start the server adds an index to the database by itself. The CAD add-ons work as before.
+
+### Changed
 - **Documentation names what is not released.** The ZIP holds the current files, so a released assembly could hand out a part that was just being changed, without a word. The dialog now lists the parts and assemblies that are not released and offers to leave their files out; for a released item that is already chosen. The archive has the same list in `NOT RELEASED.txt`.
 - **Components of approved assemblies cannot be deleted.** A component could not be taken out of an assembly in review or released, but an administrator could delete the item itself, and it vanished from the BOM. That is now refused, and the message names the assemblies. To delete the item, take the assembly back to work and remove it from there first.
 - **Two people changing one property.** The later one used to replace the earlier one without a word. Now it is not saved: the field shows the current value, and the message says who changed it. The CAD add-ons set the material and the mass as before.
-- **The documentation checks every file anew.** The result of an earlier check was used for ten minutes, so a file that a failing disk had damaged since could get into the ZIP.
-- **No stray files after a restore.** Files saved while a backup was being made got into it although its database did not know them, and stayed in the storage after a restore.
 - **BOMs open faster in large databases.** To show a BOM, its cost or its CSV exports, the database read through all items and all links between them, however small the assembly was. It now looks up only what belongs to the assembly. In a trial with 97,000 items and 112,000 links, a BOM of 100 rows went from about 0.18 s to under 0.01 s and one of 1,000 rows from 0.30 s to 0.03 s; the results are the same.
 - **"Where used" and deleting for good are faster.** Both searched through all links between items; the database now has an index for it, which the server adds by itself at the first start. In the same trial "Where used" of a part nine levels deep went from 0.15 s to 0.002 s, and deleting 100 items from 0.8 s to 0.02 s.
+- **BOM in CSV: quantities with the same decimal separator as prices.** In a project documented in Polish, German or French the price had a decimal comma and the quantity a point (`0.125`), which a spreadsheet can take for something else. Both now follow the language of the project, also in the documentation ZIP.
+- **BOM in CSV: the status of every part.** A BOM passed on as a file did not say that a part was cancelled or not released. Both CSV exports now have the status as their last column, in the language of the project, also in the documentation ZIP. It can be switched off under Settings → BOM, and its texts can be changed under Settings → Language.
+- **The page catches up after an outage.** A change that was saved, but whose answer never reached the browser, went on being shown with the old value. As soon as the server answers again, the open view is read anew.
+- **A warning before typed text is lost.** Reloading or closing the page in the middle of typing, or while something is still being saved, lost it without a word. The browser now asks first.
+- **A reload keeps the open item.** The address now holds the item that is open, in the whole database and in a project, so a reload or a copied link opens it again.
+
+### Fixed
+- **The documentation checks every file anew.** The result of an earlier check was used for ten minutes, so a file that a failing disk had damaged since could get into the ZIP.
+- **No stray files after a restore.** Files saved while a backup was being made got into it although its database did not know them, and stayed in the storage after a restore.
 - **Net or gross in the language of the app.** The chosen type of a price was shown as "Netto" or "Brutto" in every language; it now reads the same as in the list and under the BOM.
 - **Import: a mistyped price is refused.** `12..50` was read as 1250, because every dot and comma but the last was taken for a thousands separator. Separators now have to stand where thousands do (`1 234,50`, `1.234,50`), and anything else is reported as a wrong number.
 - **Import: a forgotten quotation mark is reported.** A cell that opened with a quotation mark and never closed it took the rows after it into itself, and they were left out without a word. The import now names the row and saves nothing. As before, rows are numbered as in a spreadsheet: a cell of several lines is one row.
 - **Import: names that differ only by case.** With both "Firma" and "FIRMA" in the catalog, the import gave the items of the second manufacturer to the first; materials, clients, product types and subtypes had the same fault. The exact name now always wins. Another case is accepted as before while only one entry fits, and when several do, the import names the row and saves nothing.
-- **BOM in CSV: quantities with the same decimal separator as prices.** In a project documented in Polish, German or French the price had a decimal comma and the quantity a point (`0.125`), which a spreadsheet can take for something else. Both now follow the language of the project, also in the documentation ZIP.
-- **BOM in CSV: the status of every part.** A BOM passed on as a file did not say that a part was cancelled or not released. Both CSV exports now have the status as their last column, in the language of the project, also in the documentation ZIP. It can be switched off under Settings → BOM, and its texts can be changed under Settings → Language.
 - **Typed text survives an outage.** When the connection, the server or the database failed during a save, the field went back to its old value and what had been typed was gone. The text now stays in the field, marked as not confirmed by the server, also when another item is opened in the meantime.
-- **The page catches up after an outage.** A change that was saved, but whose answer never reached the browser, went on being shown with the old value. As soon as the server answers again, the open view is read anew.
-- **A warning before typed text is lost.** Reloading or closing the page in the middle of typing, or while something is still being saved, lost it without a word. The browser now asks first.
-- **A reload keeps the open item.** The address now holds the item that is open, in the whole database and in a project, so a reload or a copied link opens it again.
 - **Outage messages in the language of the app.** Without a connection the page showed the browser's own "Failed to fetch". That message and those about an unavailable database, file storage or a full disk are now in Polish, English, German and French.
 - **Buttons stay inside their bar.** In a narrow window, for example in German at 200% zoom, the buttons over the list and the project tree ran out of the bar. It now grows with them. The buttons over the file slots of an item wrap as well.
 - **The page names its language.** It called itself Polish in every language, which misled screen readers and the translation built into browsers.
