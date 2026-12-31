@@ -19,8 +19,8 @@ page.setDefaultTimeout(10_000)
 const errors = []
 // WebKit reports a request that leaving the page cut short (the app asks for the progress of
 // uploads all the time) as a failed one, which the app words as a lost connection. The other
-// engines do not, so there such an error still counts.
-const cutShort = (e) => process.env.BROWSER === "webkit" && /due to access control checks|^No connection to the server\.$/.test(e.message)
+// engines do not, so there such an error still counts. Its messages come with the name in front.
+const cutShort = (e) => process.env.BROWSER === "webkit" && /due to access control checks|^(Error: )?No connection to the server\.$/.test(e.message)
 page.on("pageerror", (e) => cutShort(e) || errors.push(`page: ${e.message}`))
 page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.request().method()} ${r.url()}`))
 
