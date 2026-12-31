@@ -1,3 +1,5 @@
+import { readStoredLanguage, translate } from "@/i18n/translate"
+import type { TranslationKey } from "@/i18n/translations"
 import { localDate } from "@/lib/local-date"
 import type {
   UnreleasedItem,
@@ -124,6 +126,33 @@ export class ApiError extends Error {
   }
 }
 
+const text = (key: TranslationKey, params?: Record<string, string>) => translate(readStoredLanguage(), key, params)
+
+// No answer at all: the server or the network is gone. A change may have been saved all the same.
+export class ConnectionError extends ApiError {
+  constructor(saving: boolean) {
+    super(0, text(saving ? "common.noAnswer" : "common.noConnection"))
+  }
+}
+
+// The server is out of reach or broken, as opposed to refusing the request: what the user typed is
+// not to blame, and it is not known whether it was saved.
+export const isOutage = (err: unknown) => err instanceof ApiError && (err.status === 0 || err.status >= 500)
+
+// The server's messages are in English (TECHNICAL.md). The ones of an outage can come up anywhere, to
+// anybody, so these are translated.
+function outageMessage(status: number, message: string): string {
+  if (message.startsWith("The database is not available")) return text("common.databaseGone")
+  if (message.startsWith("The file storage is not available"))
+    return text("common.storageGone", { file: /named (\S+) in it/.exec(message)?.[1] ?? "" })
+  if (message.startsWith("The file could not be saved in the server's file storage")) return text("common.storageFailed")
+  if (message.startsWith("The server's disk is full")) return text("common.diskFull")
+  if (message.startsWith("The disk of the database is full")) return text("common.databaseDiskFull")
+  if (message.startsWith("A backup is being restored")) return text("common.restoreRunning")
+  // A proxy in front of the server answers with a page of its own.
+  return message && !message.startsWith("<") ? message : text("common.requestFailed", { status: String(status) })
+}
+
 // The item is a component of assemblies in review or released; their names, with the revision.
 export class UsedInApprovedError extends ApiError {
   assemblies: string[]
@@ -160,25 +189,73 @@ function messageOf(text: string): string {
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    const text = await res.text().catch(() => "")
+    const body = await res.text().catch(() => "")
     if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
-    // Komunikaty błędów serwera są po angielsku (zob. TECHNICAL.md), więc i zapasowy tekst dla
-    // odpowiedzi bez treści.
-    throw new ApiError(res.status, messageOf(text) || `Request failed (${res.status}).`)
+    throw new ApiError(res.status, outageMessage(res.status, messageOf(body)))
   }
   if (res.status === 204) return undefined as T
-  const text = await res.text()
-  return text ? (JSON.parse(text) as T) : (undefined as T)
+  const body = await res.text().catch(() => {
+    waitForServer()
+    throw new ConnectionError(true)
+  })
+  return body ? (JSON.parse(body) as T) : (undefined as T)
 }
 
 // Sent after everything saved: a history on the page then reads itself again, whichever of the cards
 // around it made the change.
 export const SAVED_EVENT = "easypdm:saved"
 
+// Requests that change something and have no answer yet, for the warning before the page is left.
+let saves = 0
+export const savesInProgress = () => saves
+
+// Sent when the server answers again after an outage; the views read themselves anew (useReconnected).
+export const RECONNECTED_EVENT = "easypdm:reconnected"
+let waiting = false
+
+function waitForServer() {
+  if (waiting) return
+  waiting = true
+  const ask = async () => {
+    try {
+      const res = await window.fetch(`${BASE}/auth/me`, { cache: "no-store", signal: AbortSignal.timeout(5000) })
+      if (res.status < 500) {
+        waiting = false
+        window.dispatchEvent(new Event(RECONNECTED_EVENT))
+        window.dispatchEvent(new Event(SAVED_EVENT))
+        return
+      }
+    } catch {
+      // Still gone.
+    }
+    window.setTimeout(ask, 2000)
+  }
+  window.setTimeout(ask, 1000)
+}
+
+async function send(input: string, init: RequestInit | undefined, saving: boolean): Promise<Response> {
+  try {
+    const res = await window.fetch(input, init)
+    if (saving && res.status >= 500) waitForServer()
+    return res
+  } catch (err) {
+    // fetch reports a lost connection as a TypeError in every browser, with a text of its own.
+    if (!(err instanceof TypeError)) throw err
+    waitForServer()
+    throw new ConnectionError(saving)
+  }
+}
+
 async function fetch(input: string, init?: RequestInit): Promise<Response> {
-  const res = await window.fetch(input, init)
-  if (res.ok && init?.method && init.method !== "GET") window.dispatchEvent(new Event(SAVED_EVENT))
-  return res
+  if (!init?.method || init.method === "GET") return send(input, init, false)
+  saves++
+  try {
+    const res = await send(input, init, true)
+    if (res.ok) window.dispatchEvent(new Event(SAVED_EVENT))
+    return res
+  } finally {
+    saves--
+  }
 }
 
 function json(body: unknown): RequestInit {

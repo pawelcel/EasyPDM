@@ -86,6 +86,7 @@ function TagsSettingsView({ onTagDeleted }: { onTagDeleted: (name: string) => Pr
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                data-search
                 placeholder={t("tagAdmin.searchPlaceholder")}
                 className="min-w-48 flex-1"
               />

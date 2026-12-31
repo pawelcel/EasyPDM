@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-import { api, ApiError } from "@/api/client"
+import { api, ApiError, isOutage } from "@/api/client"
 import { revisionLabel } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -11,6 +11,8 @@ import { Label } from "@/components/ui/label"
 import { SectionLabel } from "@/components/ui/section-label"
 import type { TranslationKey } from "@/i18n/translations"
 import { useLanguage } from "@/i18n/use-language"
+import { useDraft } from "@/hooks/use-draft"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 // Te same 4 wartości "rodzaj" co properties.rodzaj Części (part-property-form.tsx,
 // add-node-dialog.tsx) — kolejność stała, dopasowana do kolejności w formularzu dodawania.
@@ -73,7 +75,7 @@ function exampleNumber(hex: boolean): number {
 
 function NamingSettingsView() {
   const { t } = useLanguage()
-  const [prefixes, setPrefixes] = useState<Record<string, string>>({})
+  const [prefixes, setPrefixes] = useState<Record<string, string> | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
   const [error, setError] = useState("")
   const [loadError, setLoadError] = useState(false)
@@ -87,7 +89,9 @@ function NamingSettingsView() {
   // Trzymane jako TEKST, nie liczba: w trakcie pisania pole bywa puste albo niepełne
   // ("1" w drodze do "10"), a stan liczbowy wymuszałby podstawianie czegoś sensownego przy
   // każdym znaku i deptał to, co użytkownik właśnie wpisuje.
-  const [digitsText, setDigitsText] = useState(String(DEFAULT_DIGITS))
+  const [savedDigits, setSavedDigits] = useState(String(DEFAULT_DIGITS))
+  const digitsDraft = useDraft(savedDigits, "number-digits")
+  const digitsText = digitsDraft.text
   const [savingDigits, setSavingDigits] = useState(false)
   const parsedDigits = Number.parseInt(digitsText, 10)
   // Podgląd liczymy z tego, co w polu stoi TERAZ — niedokończona wartość pokazuje numer bez
@@ -102,53 +106,57 @@ function NamingSettingsView() {
   const [savingHex, setSavingHex] = useState(false)
   const sample = exampleNumber(hex)
 
-  useEffect(() => {
+  const load = () =>
     Promise.all([api.getItemNumberPrefixes(), api.getItemNumberFormat()])
       .then(([rows, format]) => {
         const map: Record<string, string> = {}
         for (const row of rows) map[row.rodzaj] = row.prefix ?? ""
         setPrefixes(map)
         setPaddingEnabled(format.digits > 0)
-        if (format.digits > 0) setDigitsText(String(format.digits))
+        if (format.digits > 0) setSavedDigits(String(format.digits))
         setWithName(format.withName)
         setHex(format.hex)
+        setLoadError(false)
       })
-      .catch(() => setLoadError(true))
+  useEffect(() => {
+    load().catch(() => setLoadError(true))
   }, [])
+  useReconnected(load)
 
   // enabled/value podajemy jawnie, zamiast czytać ze stanu: oba zapisy (przestawienie
   // włącznika i zmiana liczby cyfr) wołają to zaraz po setState, kiedy stan jeszcze się nie
   // zaktualizował.
   async function saveDigits(enabled: boolean, value: number) {
     const previousEnabled = paddingEnabled
-    const previousValue = digitsText
     setPaddingEnabled(enabled)
     // Po zapisie pole pokazuje wartość już sklamrowaną — wpisane "99" wraca jako "10".
-    setDigitsText(String(value))
+    digitsDraft.set(String(value))
     setSavingDigits(true)
     setError("")
     try {
       await api.setItemNumberFormat({ digits: enabled ? value : 0 })
+      setSavedDigits(String(value))
     } catch (err) {
       setPaddingEnabled(previousEnabled)
-      setDigitsText(previousValue)
+      if (isOutage(err)) digitsDraft.keep(String(value))
+      else digitsDraft.set(digitsText)
       setError(err instanceof Error ? err.message : t("naming.saveFailed"))
     } finally {
       setSavingDigits(false)
     }
   }
 
-  async function save(rodzaj: string, value: string) {
-    const trimmed = value.trim()
-    const previous = prefixes
-    setPrefixes((p) => ({ ...p, [rodzaj]: trimmed }))
+  // Resolves to the error, or null when it was saved.
+  async function save(rodzaj: string, trimmed: string): Promise<unknown> {
     setSaving(rodzaj)
     setError("")
     try {
       await api.setItemNumberPrefix(rodzaj, trimmed || null)
+      setPrefixes((p) => ({ ...p, [rodzaj]: trimmed }))
+      return null
     } catch (err) {
-      setPrefixes(previous)
       setError(err instanceof Error ? err.message : t("naming.saveFailed"))
+      return err
     } finally {
       setSaving(null)
     }
@@ -206,13 +214,12 @@ function NamingSettingsView() {
               key={kind.rodzaj}
               rodzaj={kind.rodzaj}
               label={t(kind.labelKey)}
-              value={prefixes[kind.rodzaj] ?? ""}
+              value={prefixes ? (prefixes[kind.rodzaj] ?? "") : undefined}
               digits={digits}
               hex={hex}
               withName={withName}
               disabled={saving === kind.rodzaj}
               placeholder={t("naming.prefixPlaceholder")}
-              onChange={(value) => setPrefixes((p) => ({ ...p, [kind.rodzaj]: value }))}
               onSave={(value) => save(kind.rodzaj, value)}
             />
           ))}
@@ -224,13 +231,12 @@ function NamingSettingsView() {
           <PrefixRow
             rodzaj={ASSEMBLY_KIND.rodzaj}
             label={t(ASSEMBLY_KIND.labelKey)}
-            value={prefixes[ASSEMBLY_KIND.rodzaj] ?? ""}
+            value={prefixes ? (prefixes[ASSEMBLY_KIND.rodzaj] ?? "") : undefined}
             digits={digits}
             hex={hex}
             withName={withName}
             disabled={saving === ASSEMBLY_KIND.rodzaj}
             placeholder={t("naming.prefixPlaceholder")}
-            onChange={(value) => setPrefixes((p) => ({ ...p, [ASSEMBLY_KIND.rodzaj]: value }))}
             onSave={(value) => save(ASSEMBLY_KIND.rodzaj, value)}
           />
         </div>
@@ -266,11 +272,12 @@ function NamingSettingsView() {
             max={10}
             step={1}
             value={digitsText}
+            aria-invalid={digitsDraft.unconfirmed || undefined}
             disabled={savingDigits || !paddingEnabled}
             className="w-24"
             // Same cyfry: wartość ma być liczbą całkowitą, więc odrzucamy minus, kropkę i
             // wykładnik, które pole typu number samo by przepuściło.
-            onChange={(e) => setDigitsText(e.target.value.replace(/[^0-9]/g, ""))}
+            onChange={(e) => digitsDraft.set(e.target.value.replace(/[^0-9]/g, ""))}
             onBlur={(e) => void saveDigits(paddingEnabled, clampDigits(e.target.value))}
           />
           <span className="flex-1 truncate text-right font-mono text-[13px] text-muted-foreground">
@@ -463,22 +470,22 @@ function PrefixRow({
   withName,
   disabled,
   placeholder,
-  onChange,
   onSave,
 }: {
   rodzaj: string
   label: string
-  value: string
+  // Undefined while it is loading.
+  value: string | undefined
   digits: number
   hex: boolean
   withName: boolean
   disabled: boolean
   placeholder: string
-  onChange: (value: string) => void
-  onSave: (value: string) => void
+  onSave: (value: string) => Promise<unknown>
 }) {
   const { t } = useLanguage()
   const sample = exampleNumber(hex)
+  const draft = useDraft(value, `number-prefix:${rodzaj}`)
   return (
     <div className="flex items-center gap-3">
       <Label htmlFor={`naming-prefix-${rodzaj}`} className="w-32 shrink-0">
@@ -486,19 +493,24 @@ function PrefixRow({
       </Label>
       <Input
         id={`naming-prefix-${rodzaj}`}
-        value={value}
+        value={draft.text}
+        aria-invalid={draft.unconfirmed || undefined}
         maxLength={4}
         placeholder={placeholder}
         disabled={disabled}
         className="w-24"
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={(e) => onSave(e.target.value)}
+        onChange={(e) => draft.set(e.target.value)}
+        onBlur={() => {
+          const trimmed = draft.text.trim()
+          if (trimmed === value) draft.reset()
+          else void onSave(trimmed).then((err) => err && draft.failed(err, trimmed))
+        }}
       />
       {/* Podgląd po prawej: od razu widać, jak będzie wyglądał numer po wpisaniu prefiksu,
           zamiast zgadywać, czy "C" skleja się z numerem, czy dostaje separator. Aktualizuje
           się przy pisaniu, zanim cokolwiek zostanie zapisane. */}
       <span className="flex-1 truncate text-right font-mono text-[13px] text-muted-foreground">
-        {t("naming.examplePrefix")} {formatNumberExample(value.trim(), digits, hex, sample, t("naming.exampleName"), withName)}
+        {t("naming.examplePrefix")} {formatNumberExample(draft.text.trim(), digits, hex, sample, t("naming.exampleName"), withName)}
       </span>
     </div>
   )

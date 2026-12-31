@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import { api } from "@/api/client"
 import type { ClientVerificationSummary } from "@/api/types"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 // Ostatni wynik weryfikacji klienta dla KAŻDEGO elementu w projekcie, pobierany jednym
 // żądaniem — znacznik ma się pokazać przy dowolnym elemencie w drzewku, więc odpytywanie
@@ -26,6 +27,7 @@ export function useClientVerifications(projectId: string) {
   useEffect(() => {
     refetch()
   }, [refetch])
+  useReconnected(refetch)
 
   return { clientVerifications: byItemId, refetchClientVerifications: refetch }
 }

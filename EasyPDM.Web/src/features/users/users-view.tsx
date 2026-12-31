@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { KeyRound, Pencil, Trash2 } from "lucide-react"
 
-import { api, ApiError } from "@/api/client"
+import { api, ApiError, isOutage } from "@/api/client"
 import { ROLE_LABEL_KEYS, type ManagedUser, type UserRole } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -32,6 +32,9 @@ import { ProjectAccessView } from "@/features/users/project-access-view"
 import { useUsers } from "@/features/users/use-users"
 import { useLanguage } from "@/i18n/use-language"
 import { MIN_PASSWORD_LENGTH } from "@/lib/password"
+import { useDraft } from "@/hooks/use-draft"
+import { useReconnected } from "@/hooks/use-reconnected"
+import { DraftNote } from "@/components/draft-note"
 
 function UsersView() {
   const { t } = useLanguage()
@@ -413,6 +416,7 @@ function ReleasePolicySection() {
   useEffect(() => {
     api.getReleasePolicy().then((p) => setAdminOnly(p.adminOnly)).catch(() => {})
   }, [])
+  useReconnected(() => api.getReleasePolicy().then((p) => setAdminOnly(p.adminOnly)))
 
   async function save(next: boolean) {
     const previous = adminOnly
@@ -458,6 +462,7 @@ function CatalogPolicySection() {
   useEffect(() => {
     api.getCatalogPolicy().then((p) => setAdminOnly(p.adminOnly)).catch(() => {})
   }, [])
+  useReconnected(() => api.getCatalogPolicy().then((p) => setAdminOnly(p.adminOnly)))
 
   async function save(next: boolean) {
     const previous = adminOnly
@@ -496,30 +501,27 @@ function CatalogPolicySection() {
 // How long the author of a progress report ("My work") can still delete their latest one.
 function ProgressPolicySection() {
   const { t } = useLanguage()
-  const [minutes, setMinutes] = useState("")
   const [saved, setSaved] = useState<number | null>(null)
+  const minutes = useDraft(saved === null ? undefined : String(saved), "progress-minutes")
   const [error, setError] = useState("")
 
+  const load = () => api.getProgressPolicy().then((p) => setSaved(p.deleteMinutes))
   useEffect(() => {
-    api
-      .getProgressPolicy()
-      .then((p) => {
-        setMinutes(String(p.deleteMinutes))
-        setSaved(p.deleteMinutes)
-      })
-      .catch(() => {})
+    load().catch(() => {})
   }, [])
+  useReconnected(load)
 
   async function save() {
-    const value = Number(minutes)
-    if (minutes.trim() === "" || value === saved) return
+    const value = Number(minutes.text)
+    if (minutes.text.trim() === "" || value === saved) return
     setError("")
     try {
       const p = await api.setProgressPolicy(value)
       setSaved(p.deleteMinutes)
-      setMinutes(String(p.deleteMinutes))
+      minutes.set(String(p.deleteMinutes))
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t("users.releaseSaveFailed"))
+      if (isOutage(err)) minutes.keep()
+      else setError(err instanceof ApiError ? err.message : t("users.releaseSaveFailed"))
     }
   }
 
@@ -533,8 +535,9 @@ function ProgressPolicySection() {
           type="number"
           min={0}
           max={10080}
-          value={minutes}
-          onChange={(e) => setMinutes(e.target.value)}
+          value={minutes.text}
+          aria-invalid={minutes.unconfirmed || undefined}
+          onChange={(e) => minutes.set(e.target.value)}
           onBlur={() => void save()}
           onKeyDown={(e) => {
             if (e.key === "Enter") void save()
@@ -542,6 +545,7 @@ function ProgressPolicySection() {
         />
         {t("users.progressLabel")}
       </label>
+      <DraftNote show={minutes.unconfirmed} />
       <FormError>{error}</FormError>
     </div>
   )

@@ -95,6 +95,103 @@ try {
     await button("Restore").first().click()
     await page.getByText("Washer").waitFor({ state: "detached" })
   })
+  await step("a reload opens the same item again", async () => {
+    const name = page.getByRole("textbox", { name: "Name", exact: true })
+    await page.goto(`${url}/?view=projects`)
+    await page.getByRole("combobox").filter({ hasText: /project/i }).first().click()
+    await page.getByRole("option", { name: project }).click()
+    await page.getByText("Washer").first().click()
+    await page.waitForURL(/view=projects&projectId=.+&item=/)
+    const item = new URL(page.url()).searchParams.get("item")
+    // In the project it was opened in, and from a link to the item alone.
+    for (const address of [page.url(), `${url}/?item=${item}`]) {
+      await page.goto(address)
+      for (let i = 0; i < 2; i++) {
+        await page.waitForFunction(() => document.querySelector("#part-name")?.value === "Washer")
+        assert.equal(new URL(page.url()).searchParams.get("item"), item)
+        if (address.includes("projectId")) await button("Remove from structure").waitFor()
+        await page.reload()
+      }
+    }
+    await name.waitFor()
+  })
+  await step("leaving the page in the middle of typing asks first", async () => {
+    const leave = async () => {
+      const asked = page.waitForEvent("dialog", { timeout: 1500 }).then(async (d) => {
+        assert.equal(d.type(), "beforeunload")
+        await d.dismiss()
+        return true
+      }, () => false)
+      await page.evaluate(() => void setTimeout(() => location.reload(), 0))
+      return asked
+    }
+    await page.locator("#part-prop-notes").click()
+    await page.keyboard.type("half a no")
+    assert.ok(await leave(), "the page was left without a question")
+    assert.equal(await page.locator("#part-prop-notes").inputValue(), "half a no")
+    const saved = page.waitForResponse((r) => r.request().method() !== "GET" && r.ok())
+    await page.keyboard.press("Enter")
+    await saved
+    await page.waitForLoadState("networkidle")
+    assert.ok(!(await leave()), "asked although everything was saved")
+    await page.waitForFunction(() => document.querySelector("#part-prop-notes")?.value === "half a no")
+  })
+  await step("a save without a connection keeps the text, and it can be saved afterwards", async () => {
+    const notes = page.locator("#part-prop-notes")
+    const unconfirmed = page.getByText("The server did not confirm the save.")
+    await context.setOffline(true)
+    await notes.fill("typed offline")
+    await notes.blur()
+    await unconfirmed.waitFor()
+    assert.equal(await notes.inputValue(), "typed offline")
+    assert.equal(await page.getByText(/failed to fetch|networkerror|load failed/i).count(), 0)
+    await context.setOffline(false)
+    await page.waitForResponse((r) => r.url().endsWith("/api/auth/me") && r.ok())
+    await page.waitForLoadState("networkidle")
+    assert.equal(await notes.inputValue(), "typed offline")
+    await notes.focus()
+    await notes.blur()
+    await unconfirmed.waitFor({ state: "detached" })
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector("#part-prop-notes")?.value === "typed offline")
+  })
+  await step("a save whose answer got lost is shown as saved", async () => {
+    const notes = page.locator("#part-prop-notes")
+    const unconfirmed = page.getByText("The server did not confirm the save.")
+    await page.route("**/properties", async (route) => {
+      await route.fetch()
+      await route.abort("connectionreset")
+    }, { times: 1 })
+    await notes.fill("saved, not confirmed")
+    await notes.blur()
+    await unconfirmed.waitFor()
+    await unconfirmed.waitFor({ state: "detached" })
+    assert.equal(await notes.inputValue(), "saved, not confirmed")
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector("#part-prop-notes")?.value === "saved, not confirmed")
+  })
+  await step("the bar over the list holds its buttons, in German at 200% too", async () => {
+    await page.setViewportSize({ width: 800, height: 500 })
+    const german = await context.newPage()
+    await german.addInitScript(() => localStorage.setItem("pdm_language", "de"))
+    await german.setViewportSize({ width: 800, height: 500 })
+    const item = new URL(page.url()).searchParams.get("item")
+    const projectId = await page.evaluate(async (name) => (await (await fetch("/api/projects")).json()).find((p) => p.name === name).id, project)
+    for (const address of [`?item=${item}`, `?view=projects&projectId=${projectId}&item=${item}`]) {
+      await german.goto(`${url}/${address}`)
+      const last = german.locator("main button", { hasText: "Vollständig löschen" }).first()
+      await last.waitFor()
+      assert.equal(await german.evaluate(() => document.documentElement.lang), "de")
+      const outside = await last.evaluate((b) => {
+        const row = b.parentElement
+        const bar = row.closest(".bg-card").getBoundingClientRect()
+        return [...row.children].map((c) => c.getBoundingClientRect())
+          .filter((r) => r.top < bar.top || r.bottom > bar.bottom || r.left < bar.left || r.right > bar.right).length
+      })
+      assert.equal(outside, 0, `${address}: buttons outside the bar`)
+    }
+    await german.close()
+  })
   await step("nothing is wider than a phone", async () => {
     await page.setViewportSize({ width: 390, height: 844 })
     for (const view of ["projects", "items", "users", "settings"]) {

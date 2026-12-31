@@ -1098,6 +1098,14 @@ and the server logs are in English, whatever the interface language. The web app
 shows its own translated text where it recognises a case (e.g. a 409 on a duplicate name)
 and the server's message otherwise; the CAD macros show the server's message as it is.
 
+**Outages in the browser.** A request without an answer becomes a `ConnectionError`, and with
+every status from 500 up counts as an outage (`isOutage`, `api/client.ts`): it is not known
+whether the change was saved. Those messages are translated in the client, unlike the others.
+A field saved on leaving it takes its text from `useDraft` (`hooks/use-draft.ts`): a refusal puts
+the saved value back, an outage keeps the text. The client then asks for the server until it
+answers and sends `RECONNECTED_EVENT`; a view that shows data reads it again with
+`useReconnected`.
+
 | Method | Path | What it does |
 |---|---|---|
 | POST | `/api/auth/login` \| `/logout` | login / logout — login, like the other ways in (`macro-login`, `browser-login`, `device/start`, `device/token`), needs no session |

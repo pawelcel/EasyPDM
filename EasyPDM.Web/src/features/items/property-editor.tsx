@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Trash2 } from "lucide-react"
 
 import { api } from "@/api/client"
@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { useLanguage } from "@/i18n/use-language"
 import { saveProperties } from "@/lib/save-properties"
+import { useDraft } from "@/hooks/use-draft"
+import { DraftNote } from "@/components/draft-note"
 
 function PropertyEditor({
   itemId,
@@ -32,14 +34,15 @@ function PropertyEditor({
   const [error, setError] = useState<string | null>(null)
   const entries = Object.entries(properties)
 
-  async function save(key: string, value: string): Promise<boolean> {
+  // Resolves to the error, or null when it was saved.
+  async function save(key: string, value: string): Promise<unknown> {
     try {
       setError(null)
       await saveProperties({ id: itemId, properties: allProperties }, { [key]: value }, onChanged, t)
-      return true
+      return null
     } catch (err) {
       setError(err instanceof Error ? err.message : t("part.saveFieldFailed"))
-      return false
+      return err
     }
   }
 
@@ -51,7 +54,7 @@ function PropertyEditor({
   async function addProperty() {
     const key = newKey.trim()
     if (!key) return
-    if (!(await save(key, newValue.trim()))) return
+    if (await save(key, newValue.trim())) return
     setNewKey("")
     setNewValue("")
   }
@@ -66,6 +69,7 @@ function PropertyEditor({
             {entries.map(([key, value]) => (
               <PropertyRow
                 key={key}
+                itemId={itemId}
                 propKey={key}
                 value={String(value)}
                 disabled={locked}
@@ -107,38 +111,41 @@ function PropertyEditor({
 }
 
 function PropertyRow({
+  itemId,
   propKey,
   value,
   disabled,
   onSave,
   onDelete,
 }: {
+  itemId: string
   propKey: string
   value: string
   disabled: boolean
-  onSave: (value: string) => Promise<boolean>
+  onSave: (value: string) => Promise<unknown>
   onDelete: () => void
 }) {
   const { t } = useLanguage()
-  const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  const draft = useDraft(value, `prop:${itemId}:${propKey}`)
 
   return (
     <TableRow>
       <TableCell className="w-[35%] text-muted-foreground">{propKey}</TableCell>
       <TableCell>
         <Input
-          value={draft}
+          value={draft.text}
+          aria-invalid={draft.unconfirmed || undefined}
           disabled={disabled}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => draft.set(e.target.value)}
           onBlur={() => {
-            if (draft !== value) void onSave(draft).then((saved) => !saved && setDraft(value))
+            if (draft.text !== value) void onSave(draft.text).then((err) => err && draft.failed(err))
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur()
           }}
           className="h-7 text-[13px]"
         />
+        <DraftNote show={draft.unconfirmed} />
       </TableCell>
       <TableCell className="w-8">
         <Button

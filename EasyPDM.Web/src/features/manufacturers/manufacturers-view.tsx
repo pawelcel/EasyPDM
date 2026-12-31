@@ -35,6 +35,9 @@ import { useManufacturers } from "@/features/manufacturers/use-manufacturers"
 import { useCatalogEditable } from "@/features/settings/catalog-editable-context"
 import { useLanguage } from "@/i18n/use-language"
 import { cn } from "@/lib/utils"
+import { useDraft } from "@/hooks/use-draft"
+import { useReconnected } from "@/hooks/use-reconnected"
+import { DraftNote } from "@/components/draft-note"
 
 function ManufacturersView() {
   const { t } = useLanguage()
@@ -56,6 +59,7 @@ function ManufacturersView() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            data-search
             placeholder={t("manufacturer.searchPlaceholder")}
             className="flex-1"
           />
@@ -210,7 +214,7 @@ function ManufacturerDetailPanel({
   const { t } = useLanguage()
   const editable = useCatalogEditable()
   const [manufacturer, setManufacturer] = useState<ManufacturerDetail | null>(null)
-  const [name, setName] = useState("")
+  const name = useDraft(manufacturer?.name, `manufacturer:${id}`)
   const [nameError, setNameError] = useState("")
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deletingPending, setDeletingPending] = useState(false)
@@ -238,7 +242,6 @@ function ManufacturerDetailPanel({
   async function refetch() {
     const data = await api.getManufacturer(id)
     setManufacturer(data)
-    setName(data.name)
   }
 
   useEffect(() => {
@@ -246,10 +249,12 @@ function ManufacturerDetailPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
+  useReconnected(refetch)
+
   async function saveName() {
-    const trimmed = name.trim()
+    const trimmed = name.text.trim()
     if (!manufacturer || !trimmed || trimmed === manufacturer.name) {
-      setName(manufacturer?.name ?? "")
+      name.reset()
       return
     }
     setNameError("")
@@ -258,7 +263,7 @@ function ManufacturerDetailPanel({
       await refetch()
       await onManufacturersRefetch()
     } catch (err) {
-      setName(manufacturer.name)
+      if (name.failed(err)) return
       if (err instanceof ApiError && err.status === 409) {
         setNameError(t("manufacturer.nameConflict"))
       } else {
@@ -441,14 +446,16 @@ function ManufacturerDetailPanel({
         <div className="flex-1">
           {editable ? (
             <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              value={name.text}
+              aria-invalid={name.unconfirmed || undefined}
+              onChange={(e) => name.set(e.target.value)}
               onBlur={saveName}
               className="text-[15px] font-semibold"
             />
           ) : (
             <div className="py-1.5 text-[15px] font-semibold">{manufacturer.name}</div>
           )}
+          <DraftNote show={name.unconfirmed} />
           <FormError>{nameError}</FormError>
         </div>
         <CatalogHistoryDialog

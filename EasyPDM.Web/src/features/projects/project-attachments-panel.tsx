@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Hint } from "@/components/ui/hint"
 import { SectionLabel } from "@/components/ui/section-label"
 import { useLanguage } from "@/i18n/use-language"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 // Jedna kategoria załączników projektu jako wyróżnione "okno" — ten sam kształt co sloty
 // plików CAD przy elemencie (ramka + nagłówek + przycisk dodawania + lista plików), żeby
@@ -125,6 +126,7 @@ function ProjectAttachmentsPanel({ projectId }: { projectId: string }) {
   useEffect(() => {
     refetch()
   }, [refetch])
+  useReconnected(refetch)
 
   async function upload(file: File, role: ProjectAttachmentRole | null) {
     setUploading(true)

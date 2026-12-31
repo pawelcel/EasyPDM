@@ -16,6 +16,8 @@ import { Label } from "@/components/ui/label"
 import { SectionLabel } from "@/components/ui/section-label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useLanguage } from "@/i18n/use-language"
+import { useReconnected } from "@/hooks/use-reconnected"
+import { useDraft } from "@/hooks/use-draft"
 
 type Texts = { languageId: number; name: string }[]
 
@@ -53,6 +55,7 @@ function MilestonesSettingsView() {
     void run(() => api.getMilestones())
     api.getProjectLanguages().then(setLanguages).catch(() => setLanguages([]))
   }, [run])
+  useReconnected(() => run(() => api.getMilestones()))
 
   if (!settings || !defaultLanguage) return error ? <FormError>{error}</FormError> : <Hint>{t("common.loading")}</Hint>
 
@@ -189,21 +192,19 @@ function MilestoneRow({
 }) {
   const { t } = useLanguage()
   const current = textIn(milestone, defaultLanguage.id)
-  const [name, setName] = useState(current)
+  const name = useDraft(current, `milestone:${milestone.id}`)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: milestone.id })
-
-  useEffect(() => setName(current), [current])
 
   // Saved when the field is left, if it changed; an emptied field goes back, since the default
   // language's name is the milestone's name.
   function save() {
-    const trimmed = name.trim()
+    const trimmed = name.text.trim()
     if (trimmed === current) return
     if (trimmed === "") {
-      setName(current)
+      name.reset()
       return
     }
-    void onRename(trimmed)
+    void onRename(trimmed).then((ok) => ok || name.keep())
   }
 
   return (
@@ -222,9 +223,10 @@ function MilestoneRow({
       </span>
       <span className="w-5 shrink-0 text-sm font-medium tabular-nums">{index + 1}.</span>
       <Input
-        value={name}
+        value={name.text}
+        aria-invalid={name.unconfirmed || undefined}
         aria-label={`${index + 1}. ${defaultLanguage.name}`}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => name.set(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { api } from "@/api/client"
 import type { Item, ItemRelation } from "@/api/types"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 export function useProjectTree(projectId: string) {
   const [items, setItems] = useState<Item[]>([])
@@ -35,6 +36,7 @@ export function useProjectTree(projectId: string) {
   useEffect(() => {
     refetch()
   }, [refetch])
+  useReconnected(refetch)
 
   const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
 

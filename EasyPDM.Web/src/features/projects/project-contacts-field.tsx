@@ -14,10 +14,11 @@ import {
 } from "@/components/ui/combobox"
 import { FormError } from "@/components/ui/form-error"
 import { Hint } from "@/components/ui/hint"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ContactInfoDialog } from "@/features/projects/contact-info-dialog"
 import { useLanguage } from "@/i18n/use-language"
+import { useReconnected } from "@/hooks/use-reconnected"
+import { RoleInput } from "@/features/projects/role-input"
 
 function personLabel(contact: { firstName: string | null; lastName: string | null } | undefined): string {
   if (!contact) return ""
@@ -45,7 +46,6 @@ function ProjectContactsField({
 }) {
   const { t } = useLanguage()
   const [people, setPeople] = useState<ProjectContact[]>([])
-  const [roles, setRoles] = useState<Record<number, string>>({})
   // The row just added: its role field takes the focus, so the role is typed straight away.
   const [justAdded, setJustAdded] = useState<number | null>(null)
   const [error, setError] = useState("")
@@ -55,7 +55,6 @@ function ProjectContactsField({
     try {
       const list = await api.getProjectContacts(projectId)
       setPeople(list)
-      setRoles(Object.fromEntries(list.map((p) => [p.id, p.role])))
     } catch {
       setPeople([])
     }
@@ -65,6 +64,7 @@ function ProjectContactsField({
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, clientId, clientName2Id])
+  useReconnected(reload)
 
   const candidates = availableContacts
 
@@ -80,15 +80,15 @@ function ProjectContactsField({
     }
   }
 
-  async function saveRole(id: number) {
-    const role = (roles[id] ?? "").trim()
-    if (role === people.find((p) => p.id === id)?.role) return
+  async function saveRole(id: number, role: string): Promise<boolean> {
     setError("")
     try {
       await api.updateProjectContactRole(projectId, id, role)
       await reload()
+      return true
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
+      return false
     }
   }
 
@@ -120,14 +120,13 @@ function ProjectContactsField({
                     {p.position && <span className="ml-1.5 text-[12.5px] text-muted-foreground">{p.position}</span>}
                   </div>
                   {isAdmin ? (
-                    <Input
-                      className="flex-1"
+                    <RoleInput
+                      draftKey={`contact-role:${p.id}`}
+                      role={p.role}
                       autoFocus={p.id === justAdded}
-                      value={roles[p.id] ?? ""}
                       placeholder={t("project.contactRolePlaceholder")}
-                      aria-label={t("project.contactRole")}
-                      onChange={(e) => setRoles((r) => ({ ...r, [p.id]: e.target.value }))}
-                      onBlur={() => saveRole(p.id)}
+                      label={t("project.contactRole")}
+                      onSave={(role) => saveRole(p.id, role)}
                     />
                   ) : (
                     <span className="flex-1 truncate text-sm text-muted-foreground">{p.role || "-"}</span>

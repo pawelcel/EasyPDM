@@ -10,6 +10,7 @@ import { PreviewDialog } from "@/features/preview/preview-dialog"
 import { useLanguage } from "@/i18n/use-language"
 import { formatSize, formatUploadedAt } from "@/lib/file-meta"
 import { previewKindOf } from "@/lib/file-preview"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 // "date · size · who" -- the who was only in the item's History before, so a CAD file showed
 // when it arrived but not who sent it.
@@ -47,7 +48,7 @@ function RoleSlot({
 
   return (
     <div className="min-w-0 flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
-      <div className="mb-1 flex items-center justify-between">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="text-[12.5px] font-medium text-muted-foreground uppercase">{headerLabel}</span>
         <input
           ref={inputRef}
@@ -132,6 +133,7 @@ function AttachmentsPanel({
   async function refetch() {
     setAttachments(await api.getAttachments(itemId))
   }
+  useReconnected(refetch)
 
   // "cancelled" -- bez tego szybkie przełączanie między elementami mogłoby na chwilę
   // pokazać listę załączników STARSZEGO elementu, gdyby jego odpowiedź wróciła później
@@ -236,7 +238,7 @@ function AttachmentsPanel({
           mają sens porównywane w jednym rzędzie, tak samo jak PDF/3D niżej. */}
       <div className="mb-3 flex gap-2 max-md:flex-col">
         <div className="min-w-0 flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
-          <div className="mb-1 flex items-center justify-between">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span className="text-[12.5px] font-medium text-muted-foreground uppercase">
               {t("item.cadAttachments")}
             </span>
@@ -307,7 +309,7 @@ function AttachmentsPanel({
         </div>
 
         <div className="min-w-0 flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
-          <div className="mb-1 flex items-center justify-between">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span className="text-[12.5px] font-medium text-muted-foreground uppercase">
               {t("item.drawingAttachments")}
             </span>

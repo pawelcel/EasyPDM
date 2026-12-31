@@ -15,6 +15,8 @@ import { PANEL_CARD } from "@/components/ui/panel-card"
 import { SectionLabel } from "@/components/ui/section-label"
 import { useLanguage } from "@/i18n/use-language"
 import { cn } from "@/lib/utils"
+import { useReconnected } from "@/hooks/use-reconnected"
+import { useDraft } from "@/hooks/use-draft"
 
 // The project's milestones: the company's (Settings -> Milestones), which this project can switch
 // off, and milestones of its own, in one order the project drags like BOM rows (an own milestone
@@ -38,6 +40,7 @@ function ProjectMilestonesCard({
   useEffect(() => {
     api.getProjectMilestones(projectId).then(setData).catch(() => setData(null))
   }, [projectId, reloadKey])
+  useReconnected(() => api.getProjectMilestones(projectId).then(setData))
 
   async function run(action: () => Promise<ProjectMilestones>) {
     setError("")
@@ -68,8 +71,7 @@ function ProjectMilestonesCard({
   function add() {
     const name = draft.trim()
     if (!name) return
-    setDraft("")
-    void run(() => api.addProjectMilestone(projectId, name))
+    void run(() => api.addProjectMilestone(projectId, name)).then((ok) => ok && setDraft(""))
   }
 
   const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(language)
@@ -161,20 +163,18 @@ function MilestoneRow({
   onDelete: () => void
 }) {
   const { t } = useLanguage()
-  const [name, setName] = useState(m.name)
+  const name = useDraft(m.name, `project-milestone:${m.id}`)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: m.id, disabled: !canEdit })
-
-  useEffect(() => setName(m.name), [m.name])
 
   // Saved when the field is left, if it changed; an emptied field goes back.
   function save() {
-    const trimmed = name.trim()
+    const trimmed = name.text.trim()
     if (trimmed === m.name) return
     if (trimmed === "") {
-      setName(m.name)
+      name.reset()
       return
     }
-    void onRename(trimmed)
+    void onRename(trimmed).then((ok) => ok || name.keep())
   }
 
   return (
@@ -198,9 +198,10 @@ function MilestoneRow({
       {m.own && canEdit ? (
         <Input
           className="min-w-0 flex-1"
-          value={name}
+          value={name.text}
+          aria-invalid={name.unconfirmed || undefined}
           aria-label={t("projectMilestones.name")}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => name.set(e.target.value)}
           onBlur={save}
           onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         />

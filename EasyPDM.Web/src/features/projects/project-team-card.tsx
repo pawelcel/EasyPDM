@@ -6,12 +6,13 @@ import type { ProjectTeam } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { FormError } from "@/components/ui/form-error"
 import { Hint } from "@/components/ui/hint"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PANEL_CARD } from "@/components/ui/panel-card"
 import { SectionLabel } from "@/components/ui/section-label"
 import { UserCombobox } from "@/features/projects/user-combobox"
 import { useLanguage } from "@/i18n/use-language"
+import { useReconnected } from "@/hooks/use-reconnected"
+import { RoleInput } from "@/features/projects/role-input"
 
 // The company's side of a project, as "People on the client's side" is the client's: the
 // project's lead among EasyPDM users and the people taking part, each with a role (one person
@@ -21,7 +22,6 @@ import { useLanguage } from "@/i18n/use-language"
 function ProjectTeamCard({ projectId, isAdmin }: { projectId: string; isAdmin: boolean }) {
   const { t } = useLanguage()
   const [team, setTeam] = useState<ProjectTeam | null>(null)
-  const [roles, setRoles] = useState<Record<number, string>>({})
   // The row just added: its role field takes the focus, so the role is typed straight away.
   const [justAdded, setJustAdded] = useState<number | null>(null)
   const [error, setError] = useState("")
@@ -30,7 +30,6 @@ function ProjectTeamCard({ projectId, isAdmin }: { projectId: string; isAdmin: b
     try {
       const next = await api.getProjectTeam(projectId)
       setTeam(next)
-      setRoles(Object.fromEntries(next.members.map((m) => [m.id, m.role])))
     } catch {
       setTeam(null)
     }
@@ -40,14 +39,17 @@ function ProjectTeamCard({ projectId, isAdmin }: { projectId: string; isAdmin: b
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
+  useReconnected(reload)
 
   async function run(action: () => Promise<unknown>) {
     setError("")
     try {
       await action()
       await reload()
+      return true
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
+      return false
     }
   }
 
@@ -79,17 +81,13 @@ function ProjectTeamCard({ projectId, isAdmin }: { projectId: string; isAdmin: b
               <li key={m.id} className="flex items-center gap-2">
                 <div className="w-1/3 min-w-0 truncate text-sm">{m.name}</div>
                 {isAdmin ? (
-                  <Input
-                    className="flex-1"
+                  <RoleInput
+                    draftKey={`team-role:${m.id}`}
+                    role={m.role}
                     autoFocus={m.id === justAdded}
-                    value={roles[m.id] ?? ""}
                     placeholder={t("team.rolePlaceholder")}
-                    aria-label={t("project.contactRole")}
-                    onChange={(e) => setRoles((r) => ({ ...r, [m.id]: e.target.value }))}
-                    onBlur={() => {
-                      const role = (roles[m.id] ?? "").trim()
-                      if (role !== m.role) void run(() => api.updateProjectTeamRole(projectId, m.id, role))
-                    }}
+                    label={t("project.contactRole")}
+                    onSave={(role) => run(() => api.updateProjectTeamRole(projectId, m.id, role))}
                   />
                 ) : (
                   <span className="flex-1 truncate text-sm text-muted-foreground">{m.role || "-"}</span>

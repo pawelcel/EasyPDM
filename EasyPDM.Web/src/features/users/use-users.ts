@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import { api } from "@/api/client"
 import type { ManagedUser } from "@/api/types"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 export function useUsers() {
   const [users, setUsers] = useState<ManagedUser[]>([])
@@ -13,6 +14,7 @@ export function useUsers() {
   useEffect(() => {
     refetch()
   }, [refetch])
+  useReconnected(refetch)
 
   return { users, refetch }
 }

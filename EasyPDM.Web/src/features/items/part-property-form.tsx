@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
 import { localDate } from "@/lib/local-date"
 import { api } from "@/api/client"
@@ -29,6 +29,8 @@ import type { TranslationKey } from "@/i18n/translations"
 import { ItemNameTranslationsDialog } from "@/features/items/item-name-translations-dialog"
 import { useLanguage } from "@/i18n/use-language"
 import { saveProperties } from "@/lib/save-properties"
+import { useDraft } from "@/hooks/use-draft"
+import { DraftNote } from "@/components/draft-note"
 
 const CURRENCIES = [
   { value: "PLN", symbol: "zł" },
@@ -110,14 +112,13 @@ function PartSummaryFields({
   const ownerBlocked = user ? !canEditOwnerLocked(item, user.id) : false
   const locked = statusLocked || ownerBlocked
 
-  const [name, setName] = useState(item.fileName)
+  const name = useDraft(item.fileName, `name:${item.id}`)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => setName(item.fileName), [item.fileName])
 
   async function saveName() {
-    const trimmed = name.trim()
+    const trimmed = name.text.trim()
     if (!trimmed || trimmed === item.fileName) {
-      setName(item.fileName)
+      name.reset()
       return
     }
     try {
@@ -125,8 +126,7 @@ function PartSummaryFields({
       await api.renameItem(item.id, trimmed)
       await onChanged()
     } catch (err) {
-      setName(item.fileName)
-      setError(err instanceof Error ? err.message : t("item.renameFailed"))
+      if (!name.failed(err)) setError(err instanceof Error ? err.message : t("item.renameFailed"))
     }
   }
 
@@ -179,15 +179,17 @@ function PartSummaryFields({
         <ItemNameTranslationsDialog item={item} disabled={locked} onChanged={onChanged} />
         <Input
           id="part-name"
-          value={name}
+          value={name.text}
+          aria-invalid={name.unconfirmed || undefined}
           disabled={locked || item.nameLocked}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => name.set(e.target.value)}
           onBlur={saveName}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur()
           }}
         />
       </div>
+      <DraftNote show={name.unconfirmed} />
 
       {!isAssembly && (rodzaj === "Wykonywana" || rodzaj === "Normalia") && (
         <MaterialField
@@ -256,7 +258,7 @@ function PartPropertyForm({
           i Części każdego rodzaju, i Złożenia. Wcześniej była polem wyłącznie Części
           zakupowej, a przy Złożeniu wpadała do generycznego edytora surowych właściwości,
           więc makro CAD wpisywało masę w miejsce, którego nie było widać. */}
-      <PropField
+      <PropField itemId={item.id}
         label={t("part.mass")}
         propKey="mass"
         value={propValue("mass")}
@@ -270,7 +272,7 @@ function PartPropertyForm({
         <>
           <ProcessesField item={item} target="part" disabled={locked} onSave={saveProcesses} />
           <PriceRow item={item} onChanged={onChanged} onError={setError} />
-          <PropField label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
+          <PropField itemId={item.id} label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
         </>
       )}
 
@@ -285,20 +287,20 @@ function PartPropertyForm({
             disabled={locked}
             onError={setError}
           />
-          <PropField label={t("part.orderNumber")} propKey="orderNumber" value={propValue("orderNumber")} onSave={saveField} disabled={locked} onError={setError} />
+          <PropField itemId={item.id} label={t("part.orderNumber")} propKey="orderNumber" value={propValue("orderNumber")} onSave={saveField} disabled={locked} onError={setError} />
           <SameOrderNumber number={propValue("orderNumber")} manufacturer={propValue("manufacturer")} itemId={item.id} onOpenItem={onOpenItem} />
-          <PropField label={t("part.orderNumber2")} propKey="orderNumber2" value={propValue("orderNumber2")} onSave={saveField} disabled={locked} onError={setError} />
+          <PropField itemId={item.id} label={t("part.orderNumber2")} propKey="orderNumber2" value={propValue("orderNumber2")} onSave={saveField} disabled={locked} onError={setError} />
           <SameOrderNumber number={propValue("orderNumber2")} manufacturer={propValue("manufacturer")} itemId={item.id} onOpenItem={onOpenItem} />
           <PriceRow item={item} onChanged={onChanged} onError={setError} />
-          <PropField label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
+          <PropField itemId={item.id} label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
         </>
       )}
 
       {rodzaj === "Normalia" && (
         <>
-          <PropField label={t("part.norm")} propKey="norm" value={propValue("norm")} onSave={saveField} disabled={locked} onError={setError} />
+          <PropField itemId={item.id} label={t("part.norm")} propKey="norm" value={propValue("norm")} onSave={saveField} disabled={locked} onError={setError} />
           <PriceRow item={item} onChanged={onChanged} onError={setError} />
-          <PropField label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
+          <PropField itemId={item.id} label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
         </>
       )}
 
@@ -311,7 +313,7 @@ function PartPropertyForm({
             disabled={locked}
             onError={setError}
           />
-          <PropField label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
+          <PropField itemId={item.id} label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
         </>
       )}
 
@@ -320,7 +322,7 @@ function PartPropertyForm({
       {rodzaj === "Wykonywane" && (
         <>
           <ProcessesField item={item} target="assembly" disabled={locked} onSave={saveProcesses} />
-          <PropField label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
+          <PropField itemId={item.id} label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
         </>
       )}
 
@@ -339,7 +341,7 @@ function PartPropertyForm({
             onError={setError}
           />
           <PriceRow item={item} onChanged={onChanged} onError={setError} />
-          <PropField label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
+          <PropField itemId={item.id} label={t("part.notes")} propKey="notes" value={propValue("notes")} onSave={saveField} disabled={locked} onError={setError} />
         </>
       )}
 
@@ -370,15 +372,14 @@ function PriceRow({
   // Stamped by the server from the session whenever price, currency or gross/net changes.
   const priceBy = typeof item.properties.priceBy === "string" ? item.properties.priceBy : ""
 
-  const [price, setPrice] = useState(initial)
-  useEffect(() => setPrice(initial), [initial])
+  const price = useDraft(initial, `prop:${item.id}:price`)
 
   async function save(fields: Record<string, string>) {
     try {
       onError?.(null)
       await saveProperties(item, { ...fields, priceDate: localDate() }, onChanged, t)
     } catch (err) {
-      if ("price" in fields) setPrice(initial)
+      if ("price" in fields && price.failed(err)) return
       onError?.(err instanceof Error ? err.message : t("part.saveFieldFailed"))
     }
   }
@@ -391,10 +392,11 @@ function PriceRow({
           id="part-price"
           type="number"
           step="any"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
+          value={price.text}
+          aria-invalid={price.unconfirmed || undefined}
+          onChange={(e) => price.set(e.target.value)}
           onBlur={() => {
-            if (price !== initial) save({ price })
+            if (price.text !== initial) save({ price: price.text })
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur()
@@ -436,6 +438,7 @@ function PriceRow({
         </Select>
       </div>
 
+      <DraftNote show={price.unconfirmed} />
       <div className="-mt-1 text-[12.5px] text-muted-foreground">
         {priceDate &&
           (priceBy

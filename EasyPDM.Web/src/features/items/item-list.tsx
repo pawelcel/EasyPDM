@@ -35,6 +35,7 @@ import { useLanguage } from "@/i18n/use-language"
 import { deleteErrorMessage } from "@/lib/delete-error"
 import { useRecycleBinDays } from "@/lib/use-recycle-bin-days"
 import { cn } from "@/lib/utils"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 type Selection = { kind: "item"; id: string } | { kind: "project"; id: string }
 
@@ -56,6 +57,7 @@ function ItemList({
   onNavigateToProject,
   pendingSelectedItemId,
   onPendingSelectedItemIdConsumed,
+  onShownItemChange,
   reportItemId,
   onReportOpened,
 }: {
@@ -81,6 +83,8 @@ function ItemList({
   // mechanizmu co "Przejdź" na wierszu BOM-u (handleSelectChild/externalItem).
   pendingSelectedItemId?: string | null
   onPendingSelectedItemIdConsumed?: () => void
+  // The item whose details are open, null when none are.
+  onShownItemChange?: (id: string | null) => void
   // The item to open the report form on as soon as it is shown ("Report a problem" in CAD).
   reportItemId?: string | null
   onReportOpened?: () => void
@@ -101,7 +105,7 @@ function ItemList({
   // Zapamiętywana per przeglądarka, niezależnie od szerokości drzewa w widoku projektu
   // (features/tree/project-tree-view.tsx) — to inny układ (płaska lista, nie drzewo).
   const { width: listWidth, startResize } = useResizableWidth("easypdm.databaseListWidth", 220, 640, 320)
-  const details = usePhoneDetails()
+  const details = usePhoneDetails(!!pendingSelectedItemId)
   // Phone only: the filters take half the screen, so they wait behind a button.
   const [filtersOpen, setFiltersOpen] = useState(false)
   // Element pobrany BEZPOŚREDNIO po ID (przez przycisk "Przejdź" na wierszu BOM-u), z
@@ -111,6 +115,8 @@ function ItemList({
   // filtrowaniu i tak wywaliłby je jako "zniknęło z listy"). Ma pierwszeństwo przed
   // selection — czyszczony przy każdym zwykłym kliknięciu w lewej liście.
   const [externalItem, setExternalItem] = useState<Item | null>(null)
+  // The item handleSelectChild is still fetching.
+  const [openingItemId, setOpeningItemId] = useState<string | null>(pendingSelectedItemId ?? null)
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null)
   const [deletingPending, setDeletingPending] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -134,18 +140,22 @@ function ItemList({
   // later and take the panel over from what was chosen since.
   function leaveExternalItem() {
     selectChildRequestId.current++
+    setOpeningItemId(null)
     setExternalItem(null)
   }
 
   async function handleSelectChild(childId: string) {
     details.show()
     setSelection(null)
+    setOpeningItemId(childId)
     const requestId = ++selectChildRequestId.current
     try {
       const item = await api.getItem(childId)
       if (selectChildRequestId.current === requestId) setExternalItem(item)
     } catch {
       if (selectChildRequestId.current === requestId) setExternalItem(null)
+    } finally {
+      if (selectChildRequestId.current === requestId) setOpeningItemId(null)
     }
   }
 
@@ -168,6 +178,14 @@ function ItemList({
       if (selectChildRequestId.current === requestId) setExternalItem(fresh)
     }
   }
+
+  // The list itself is read again by App.
+  useReconnected(async () => {
+    const requestId = selectChildRequestId.current
+    if (!externalItem) return
+    const fresh = await api.getItem(externalItem.id)
+    if (selectChildRequestId.current === requestId) setExternalItem(fresh)
+  })
 
   // Filtr "rodzaj" ma sens tylko dla Części/Złożeń, "producent" tylko dla zakupowych, a
   // "typ produktu" tylko w obrębie konkretnego producenta — zmiana filtra wyżej w
@@ -313,6 +331,14 @@ function ItemList({
   const selectedItem =
     externalItem ?? (selection?.kind === "item" ? (visibleItems.find((i) => i.id === selection.id) ?? null) : null)
 
+  // On a phone "back" returns to the list with the item still selected: it is not shown then.
+  const shownItemId = details.open ? (openingItemId ?? selectedItem?.id ?? null) : null
+  useEffect(() => {
+    onShownItemChange?.(shownItemId)
+    return () => onShownItemChange?.(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownItemId])
+
   // Jeśli zaznaczony rekord zniknie z bieżącej, przefiltrowanej listy (zmiana filtra,
   // odświeżenie, usunięcie) — panel po prawej wraca do stanu "nic nie wybrano".
   useEffect(() => {
@@ -421,22 +447,21 @@ function ItemList({
       {/* Belka zawsze widoczna (nie tylko po zaznaczeniu czegoś) — zmieniają się jedynie
           przyciski w środku, żeby układ się nie "przeskakiwał" przy zaznaczaniu/odznaczaniu.
           Akcje dotyczące aktualnie zaznaczonego wiersza (projekt albo element) — wyrównane
-          (absolute, position: relative na belce) do lewej krawędzi panelu podglądu poniżej
+          (padding belki, najwyżej połowa jej szerokości; belka rośnie, gdy przyciski się
+          zawijają, np. po niemiecku przy powiększeniu 200%) do lewej krawędzi panelu podglądu poniżej
           (listWidth + szerokość ResizeHandle), tak samo jak w widoku projektu (zob.
           features/tree/project-tree-view.tsx). Dawniej renderowane wewnątrz
           ProjectDetailPanel/ItemDetailPanel — stamtąd całkowicie usunięte (hideActions). */}
       <div
         className={cn(
-          "relative flex flex-col gap-1.5 rounded-xl bg-card p-2 ring-1 ring-foreground/10 md:h-9",
+          "flex flex-col gap-1.5 rounded-xl bg-card p-2 ring-1 ring-foreground/10 md:min-h-9 md:py-1 md:pl-[min(var(--details-left),50%)]",
           !details.open && "max-md:hidden"
         )}
+        style={{ "--details-left": `${listWidth + 16}px` } as CSSProperties}
       >
         <PhoneBackButton onClick={details.back} />
         {selectedProject && (
-          <div
-            className="flex flex-wrap items-center gap-1.5 md:absolute md:top-1/2 md:left-(--details-left) md:max-w-[calc(100%-var(--details-left))] md:-translate-y-1/2"
-            style={{ "--details-left": `${listWidth + 16}px` } as CSSProperties}
-          >
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant="outline" onClick={() => onNavigateToProject(selectedProject.id)}>
               {t("project.goToProject")}
             </Button>
@@ -466,10 +491,7 @@ function ItemList({
         )}
 
         {selectedItem && (
-          <div
-            className="flex flex-wrap items-center gap-1.5 md:absolute md:top-1/2 md:left-(--details-left) md:max-w-[calc(100%-var(--details-left))] md:-translate-y-1/2"
-            style={{ "--details-left": `${listWidth + 16}px` } as CSSProperties}
-          >
+          <div className="flex flex-wrap items-center gap-1.5">
             {(selectedItem.itemType === "part" || selectedItem.itemType === "assembly") && (
               <Button size="sm" variant="outline" onClick={handleDuplicateSelected}>
                 {t("item.duplicate")}
@@ -539,7 +561,7 @@ function ItemList({
                 key={item.id}
                 item={item}
                 projectName={projects.find((p) => p.id === item.projectId)?.name}
-                selected={!externalItem && selection?.kind === "item" && selection.id === item.id}
+                selected={selectedItem?.id === item.id}
                 onSelect={() => {
                   leaveExternalItem()
                   setSelection({ kind: "item", id: item.id })

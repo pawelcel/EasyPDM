@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { api } from "@/api/client"
 import type { Client } from "@/api/types"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 export function useClients(search: string) {
   const [clients, setClients] = useState<Client[]>([])
@@ -26,6 +27,7 @@ export function useClients(search: string) {
   useEffect(() => {
     refetch()
   }, [refetch])
+  useReconnected(refetch)
 
   return { clients, loading, refetch }
 }

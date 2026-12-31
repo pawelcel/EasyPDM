@@ -18,6 +18,10 @@ import { ClientFileTree } from "@/features/clients/client-file-tree"
 import { CatalogHistoryList } from "@/features/history/catalog-history"
 import { useCatalogEditable } from "@/features/settings/catalog-editable-context"
 import { useLanguage } from "@/i18n/use-language"
+import { useDraft } from "@/hooks/use-draft"
+import { useReconnected } from "@/hooks/use-reconnected"
+import { DraftNote } from "@/components/draft-note"
+import { isOutage } from "@/api/client"
 
 function ClientDetailPanel({
   id,
@@ -35,8 +39,8 @@ function ClientDetailPanel({
   const { t } = useLanguage()
   const editable = useCatalogEditable()
   const [client, setClient] = useState<ClientDetail | null>(null)
-  const [name, setName] = useState("")
-  const [location, setLocation] = useState("")
+  const name = useDraft(client?.name, `client:${id}`)
+  const location = useDraft(client ? (client.location ?? "") : undefined, `client:${id}:location`)
   const [nameError, setNameError] = useState("")
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deletingPending, setDeletingPending] = useState(false)
@@ -48,8 +52,6 @@ function ClientDetailPanel({
   async function refetch() {
     const data = await api.getClient(id)
     setClient(data)
-    setName(data.name)
-    setLocation(data.location ?? "")
   }
 
   useEffect(() => {
@@ -57,14 +59,16 @@ function ClientDetailPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
+  useReconnected(refetch)
+
   async function save() {
     if (!client) return
-    const trimmedName = name.trim()
+    const trimmedName = name.text.trim()
     if (!trimmedName) {
-      setName(client.name)
+      name.reset()
       return
     }
-    const trimmedLocation = location.trim() || null
+    const trimmedLocation = location.text.trim() || null
     if (trimmedName === client.name && trimmedLocation === client.location) {
       return
     }
@@ -74,8 +78,9 @@ function ClientDetailPanel({
       await refetch()
       await onClientsRefetch()
     } catch (err) {
-      setName(client.name)
-      setLocation(client.location ?? "")
+      name.failed(err)
+      location.failed(err)
+      if (isOutage(err)) return
       if (err instanceof ApiError && err.status === 409) {
         setNameError(t("client.nameConflict"))
       } else {
@@ -128,8 +133,9 @@ function ClientDetailPanel({
           {editable ? (
             <>
               <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                value={name.text}
+                aria-invalid={name.unconfirmed || undefined}
+                onChange={(e) => name.set(e.target.value)}
                 onBlur={save}
                 className="text-[15px] font-semibold"
                 placeholder={t("common.name")}
@@ -138,8 +144,9 @@ function ClientDetailPanel({
                 <Label htmlFor="client-location">{t("client.locationLabel")}</Label>
                 <Input
                   id="client-location"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                  value={location.text}
+                  aria-invalid={location.unconfirmed || undefined}
+                  onChange={(e) => location.set(e.target.value)}
                   onBlur={save}
                   placeholder={t("client.locationPlaceholder")}
                 />
@@ -154,6 +161,7 @@ function ClientDetailPanel({
               </div>
             </>
           )}
+          <DraftNote show={name.unconfirmed || location.unconfirmed} />
           <FormError>{nameError}</FormError>
         </div>
         {editable && (

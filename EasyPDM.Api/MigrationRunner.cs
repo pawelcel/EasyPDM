@@ -49,6 +49,19 @@ static class MigrationRunner
 
     private static async Task ApplyUnderLockAsync(NpgsqlConnection conn, ILogger logger)
     {
+        // Baza w ogóle nie ma jeszcze podstawowego schematu (świeży, pusty PostgreSQL) — to
+        // zadanie db/schema.sql / instalatora, nie tego mechanizmu (migracje 002+ zakładają,
+        // że tabele bazowe typu "users" już istnieją).
+        if (!await TableExistsAsync(conn, "users"))
+        {
+            // Nothing is created here, not even schema_migrations: schema.sql makes that table, and
+            // finding it already there would fail the installation.
+            logger.LogWarning(
+                "MigrationRunner: table 'users' does not exist — skipping automatic migrations " +
+                "(load db/schema.sql first).");
+            return;
+        }
+
         // Samonaprawiające się — działa też na instalacjach sprzed wprowadzenia tego
         // mechanizmu (migracja 027 tworzy tę samą tabelę, ale istniejąca baza mogła jej
         // jeszcze nie dostać, jeśli ktoś pominął ręczne stosowanie migracji do tej pory).
@@ -60,17 +73,6 @@ static class MigrationRunner
             """, conn))
         {
             await createCmd.ExecuteNonQueryAsync();
-        }
-
-        // Baza w ogóle nie ma jeszcze podstawowego schematu (świeży, pusty PostgreSQL) — to
-        // zadanie db/schema.sql / instalatora, nie tego mechanizmu (migracje 002+ zakładają,
-        // że tabele bazowe typu "users" już istnieją).
-        if (!await TableExistsAsync(conn, "users"))
-        {
-            logger.LogWarning(
-                "MigrationRunner: table 'users' does not exist — skipping automatic migrations " +
-                "(najpierw zastosuj db/schema.sql).");
-            return;
         }
 
         var applied = new HashSet<string>();

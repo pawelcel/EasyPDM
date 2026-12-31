@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import { api } from "@/api/client"
 import type { ProjectLanguage } from "@/api/types"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 // Lista języków dokumentacji (Ustawienia -> Język). Odczyt dla każdego zalogowanego.
 export function useProjectLanguages() {
@@ -19,6 +20,7 @@ export function useProjectLanguages() {
   useEffect(() => {
     refetch()
   }, [refetch])
+  useReconnected(refetch)
 
   return { languages, refetch }
 }

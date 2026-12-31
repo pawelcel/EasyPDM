@@ -17,6 +17,10 @@ import { ClientFileSearch } from "@/features/clients/client-file-search"
 import { ClientFileTree } from "@/features/clients/client-file-tree"
 import { useCatalogEditable } from "@/features/settings/catalog-editable-context"
 import { useLanguage } from "@/i18n/use-language"
+import { useDraft } from "@/hooks/use-draft"
+import { useReconnected } from "@/hooks/use-reconnected"
+import { DraftNote } from "@/components/draft-note"
+import { isOutage } from "@/api/client"
 
 // Szczegóły JEDNEJ Nazwy 2 -- odpowiednik client-detail-panel.tsx, z projektami, w których
 // wybrano tę Nazwę 2 (projects.client_name2_id), tak jak klient ma swoje.
@@ -45,8 +49,8 @@ function ClientName2DetailPanel({
   const [detail, setDetail] = useState<ClientName2Detail | null>(null)
   const [parentClientName, setParentClientName] = useState("")
   const [parentContacts, setParentContacts] = useState<ClientContact[]>([])
-  const [name2, setName2] = useState("")
-  const [location, setLocation] = useState("")
+  const name2 = useDraft(detail?.name2, `client-name2:${name2Id}`)
+  const location = useDraft(detail ? (detail.location ?? "") : undefined, `client-name2:${name2Id}:location`)
   const [nameError, setNameError] = useState("")
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deletingPending, setDeletingPending] = useState(false)
@@ -61,8 +65,6 @@ function ClientName2DetailPanel({
       api.getClient(clientId),
     ])
     setDetail(detailData)
-    setName2(detailData.name2)
-    setLocation(detailData.location ?? "")
     setParentClientName(parentData.name)
     setParentContacts(parentData.contacts)
   }
@@ -72,14 +74,16 @@ function ClientName2DetailPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, name2Id])
 
+  useReconnected(refetch)
+
   async function save() {
     if (!detail) return
-    const trimmedName2 = name2.trim()
+    const trimmedName2 = name2.text.trim()
     if (!trimmedName2) {
-      setName2(detail.name2)
+      name2.reset()
       return
     }
-    const trimmedLocation = location.trim() || null
+    const trimmedLocation = location.text.trim() || null
     if (trimmedName2 === detail.name2 && trimmedLocation === detail.location) {
       return
     }
@@ -89,8 +93,9 @@ function ClientName2DetailPanel({
       await refetch()
       await onClientsRefetch()
     } catch (err) {
-      setName2(detail.name2)
-      setLocation(detail.location ?? "")
+      name2.failed(err)
+      location.failed(err)
+      if (isOutage(err)) return
       if (err instanceof ApiError && err.status === 409) {
         setNameError(t("client.name2Conflict"))
       } else {
@@ -146,8 +151,9 @@ function ClientName2DetailPanel({
           {editable ? (
             <>
               <Input
-                value={name2}
-                onChange={(e) => setName2(e.target.value)}
+                value={name2.text}
+                aria-invalid={name2.unconfirmed || undefined}
+                onChange={(e) => name2.set(e.target.value)}
                 onBlur={save}
                 className="text-[15px] font-semibold"
                 placeholder={t("client.name2Label")}
@@ -156,8 +162,9 @@ function ClientName2DetailPanel({
                 <Label htmlFor="client-name2-location">{t("client.locationLabel")}</Label>
                 <Input
                   id="client-name2-location"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                  value={location.text}
+                  aria-invalid={location.unconfirmed || undefined}
+                  onChange={(e) => location.set(e.target.value)}
                   onBlur={save}
                   placeholder={t("client.locationPlaceholder")}
                 />
@@ -172,6 +179,7 @@ function ClientName2DetailPanel({
               </div>
             </>
           )}
+          <DraftNote show={name2.unconfirmed || location.unconfirmed} />
           <FormError>{nameError}</FormError>
         </div>
         {editable && (

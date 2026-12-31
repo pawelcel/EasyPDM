@@ -1068,7 +1068,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON upload_rules TO CURRENT_USER;
 -- z góry oznaczamy je jako zastosowane — inaczej program przy pierwszym starcie próbowałby
 -- wykonać je jeszcze raz.
 -- ============================================================
-CREATE TABLE schema_migrations (
+-- IF NOT EXISTS: up to 26.12.31 the program, started on an empty database, left this table there.
+CREATE TABLE IF NOT EXISTS schema_migrations (
     filename   TEXT PRIMARY KEY,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -1099,4 +1100,5 @@ INSERT INTO schema_migrations (filename) VALUES
     ('046_attachment_drawing_role.sql'),
     -- Zakładały kolumnę processes.name, której ten schemat już nie ma (065 przeniosła nazwy
     -- do process_texts) -- ich efekt jest tu w całości, więc nie wykonują się na świeżej bazie.
-    ('061_processes.sql'), ('062_process_names_not_unique.sql'), ('065_process_texts.sql');
+    ('061_processes.sql'), ('062_process_names_not_unique.sql'), ('065_process_texts.sql')
+ON CONFLICT DO NOTHING;

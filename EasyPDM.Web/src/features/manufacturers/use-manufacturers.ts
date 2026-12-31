@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { api } from "@/api/client"
 import type { Manufacturer } from "@/api/types"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 export function useManufacturers(search: string) {
   const [manufacturers, setManufacturers] = useState<Manufacturer[]>([])
@@ -26,6 +27,7 @@ export function useManufacturers(search: string) {
   useEffect(() => {
     refetch()
   }, [refetch])
+  useReconnected(refetch)
 
   return { manufacturers, loading, refetch }
 }

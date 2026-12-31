@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Info } from "lucide-react"
 
-import { api } from "@/api/client"
+import { api, isOutage } from "@/api/client"
 import type { Client, ClientContact, ClientVerificationSummary, Project } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import {
@@ -31,6 +31,8 @@ import { ProjectProgressCard } from "@/features/projects/project-progress-card"
 import { ProjectTeamCard } from "@/features/projects/project-team-card"
 import { ProjectLanguagesField } from "@/features/projects/project-languages-field"
 import { useLanguage } from "@/i18n/use-language"
+import { useDraft } from "@/hooks/use-draft"
+import { DraftNote } from "@/components/draft-note"
 
 type ProjectForm = {
   name: string
@@ -107,7 +109,11 @@ function ProjectDetailPanel({
 }) {
   const { t, language } = useLanguage()
   const { clients } = useClients("")
-  const [form, setForm] = useState(() => formFromProject(project))
+  // The whole form as one text: its fields are saved together. No separate edit mode; it follows
+  // what the server has.
+  const draft = useDraft(JSON.stringify(formFromProject(project)), `project:${project.id}`)
+  const form = useMemo(() => JSON.parse(draft.text) as ProjectForm, [draft.text])
+  const setForm = (next: ProjectForm) => draft.set(JSON.stringify(next))
   const name2s = clients.find((c) => c.id === form.clientId)?.name2s ?? []
   const [error, setError] = useState("")
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -117,13 +123,6 @@ function ProjectDetailPanel({
   const [leadContacts, setLeadContacts] = useState<ClientContact[]>([])
   const [showingLeadContact, setShowingLeadContact] = useState(false)
   const selectedLeadContact = leadContacts.find((c) => c.id === form.leadContactId)
-
-  // Odśwież formularz, gdy z zewnątrz przyjdą nowe dane projektu (np. po zapisie albo
-  // przełączeniu na inny projekt) — nie ma osobnego trybu "edycji", pola są edytowalne
-  // od razu (dla administratora), więc trzymamy je zsynchronizowane z danymi z serwera.
-  useEffect(() => {
-    setForm(formFromProject(project))
-  }, [project])
 
   // Prowadzącego wybiera się z kontaktów TEGO klienta -- zarówno jego własnych (name2_id
   // IS NULL), jak i przypisanych do wybranej Nazwy 2 -- ten sam zestaw dwóch zapytań i to
@@ -177,7 +176,8 @@ function ProjectDetailPanel({
       })
       await onUpdated()
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("project.saveFailed"))
+      if (isOutage(err)) draft.keep(JSON.stringify(next))
+      else setError(err instanceof Error ? err.message : t("project.saveFailed"))
     }
   }
 
@@ -253,7 +253,7 @@ function ProjectDetailPanel({
           id="project-name"
           value={form.name}
           disabled={!isAdmin}
-          onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
           onBlur={saveIfChanged}
         />
 
@@ -262,7 +262,7 @@ function ProjectDetailPanel({
           <Input
             id="project-description"
             value={form.description}
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
             onBlur={saveIfChanged}
             placeholder={t("project.noDescription")}
           />
@@ -343,7 +343,7 @@ function ProjectDetailPanel({
               type="date"
               value={form.startDate}
               disabled={!isAdmin}
-              onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))}
+              onChange={(e) => setForm({ ...form, startDate: e.target.value })}
               onBlur={saveIfChanged}
             />
           </div>
@@ -354,12 +354,13 @@ function ProjectDetailPanel({
               type="date"
               value={form.endDate}
               disabled={!isAdmin}
-              onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))}
+              onChange={(e) => setForm({ ...form, endDate: e.target.value })}
               onBlur={saveIfChanged}
             />
           </div>
         </div>
 
+        <DraftNote show={draft.unconfirmed} />
         <FormError>{error}</FormError>
 
         <ProjectLanguagesField project={project} isAdmin={isAdmin} onUpdated={onUpdated} />

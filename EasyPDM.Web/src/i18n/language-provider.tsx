@@ -1,32 +1,24 @@
-import { useCallback, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 
 import { LanguageContext } from "@/i18n/language-context"
-import { translations, type Language, type TranslationKey } from "@/i18n/translations"
-
-const STORAGE_KEY = "pdm_language"
-
-function readStoredLanguage(): Language {
-  const stored = localStorage.getItem(STORAGE_KEY)
-  return stored !== null && stored in translations ? (stored as Language) : "pl"
-}
+import { LANGUAGE_STORAGE_KEY, readStoredLanguage, translate } from "@/i18n/translate"
+import type { Language, TranslationKey } from "@/i18n/translations"
 
 function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(readStoredLanguage)
 
+  // For screen readers, and for browsers that offer to translate a page in another language.
+  useEffect(() => {
+    document.documentElement.lang = language
+  }, [language])
+
   const setLanguage = useCallback((next: Language) => {
     setLanguageState(next)
-    localStorage.setItem(STORAGE_KEY, next)
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, next)
   }, [])
 
   const t = useCallback(
-    (key: TranslationKey, params?: Record<string, string | number>) => {
-      const template = translations[language][key]
-      if (!params) return template
-      return Object.entries(params).reduce(
-        (acc, [name, value]) => acc.replaceAll(`{${name}}`, String(value)),
-        template
-      )
-    },
+    (key: TranslationKey, params?: Record<string, string | number>) => translate(language, key, params),
     [language]
   )
 

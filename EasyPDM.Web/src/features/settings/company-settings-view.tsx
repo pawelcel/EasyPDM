@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Trash2, Upload } from "lucide-react"
 
-import { api } from "@/api/client"
+import { api, isOutage } from "@/api/client"
 import type { CompanyProfile } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { FormError } from "@/components/ui/form-error"
@@ -10,13 +10,16 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { SectionLabel } from "@/components/ui/section-label"
 import { useLanguage } from "@/i18n/use-language"
+import { useReconnected } from "@/hooks/use-reconnected"
+import { useDraft } from "@/hooks/use-draft"
+import { DraftNote } from "@/components/draft-note"
 
 // Ustawienia -> Firma (administrator): nazwa i logo firmy, które makro CAD wstawi do tabelki
 // rysunkowej. Logo PNG/JPEG do 2 MB; serwer sprawdza rodzaj po zawartości pliku.
 function CompanySettingsView() {
   const { t } = useLanguage()
   const [company, setCompany] = useState<CompanyProfile | null>(null)
-  const [name, setName] = useState("")
+  const name = useDraft(company ? (company.name ?? "") : undefined, "company-name")
   const [error, setError] = useState("")
   const [savedHint, setSavedHint] = useState(false)
   const [pending, setPending] = useState(false)
@@ -26,7 +29,6 @@ function CompanySettingsView() {
     try {
       const data = await api.getCompany()
       setCompany(data)
-      setName(data.name ?? "")
     } catch {
       setError(t("database.loadError"))
     }
@@ -35,17 +37,19 @@ function CompanySettingsView() {
   useEffect(() => {
     refetch()
   }, [refetch])
+  useReconnected(refetch)
 
   async function saveName() {
-    if (!company || name.trim() === (company.name ?? "")) return
+    if (!company || name.text.trim() === (company.name ?? "")) return
     setError("")
     try {
-      await api.setCompanyName(name.trim())
+      await api.setCompanyName(name.text.trim())
       await refetch()
       setSavedHint(true)
       window.setTimeout(() => setSavedHint(false), 2000)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("company.saveFailed"))
+      if (isOutage(err)) name.keep()
+      else setError(err instanceof Error ? err.message : t("company.saveFailed"))
     }
   }
 
@@ -87,15 +91,17 @@ function CompanySettingsView() {
           <Label htmlFor="company-name">{t("company.nameLabel")}</Label>
           <Input
             id="company-name"
-            value={name}
+            value={name.text}
+            aria-invalid={name.unconfirmed || undefined}
             disabled={!company}
             placeholder={t("company.namePlaceholder")}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => name.set(e.target.value)}
             onBlur={saveName}
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur()
             }}
           />
+          <DraftNote show={name.unconfirmed} />
           {savedHint && <Hint>{t("company.saved")}</Hint>}
         </div>
       </div>

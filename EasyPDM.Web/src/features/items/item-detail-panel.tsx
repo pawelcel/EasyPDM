@@ -61,6 +61,8 @@ import { useLanguage } from "@/i18n/use-language"
 import { useHiddenBomColumns } from "@/lib/use-bom-columns"
 import { useOptimisticOrder } from "@/lib/optimistic-order"
 import { previewKindOf } from "@/lib/file-preview"
+import { useDraft } from "@/hooks/use-draft"
+import { DraftNote } from "@/components/draft-note"
 
 
 // W BOM-ie nie każda Część ma Materiał/Producenta/Numery zamówieniowe (zależy od "rodzaju") —
@@ -131,14 +133,13 @@ function ItemNameField({
   onChanged: () => void | Promise<void>
 }) {
   const { t } = useLanguage()
-  const [name, setName] = useState(item.fileName)
+  const name = useDraft(item.fileName, `name:${item.id}`)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => setName(item.fileName), [item.fileName])
 
   async function saveName() {
-    const trimmed = name.trim()
+    const trimmed = name.text.trim()
     if (!trimmed || trimmed === item.fileName) {
-      setName(item.fileName)
+      name.reset()
       return
     }
     try {
@@ -146,8 +147,7 @@ function ItemNameField({
       await api.renameItem(item.id, trimmed)
       await onChanged()
     } catch (err) {
-      setName(item.fileName)
-      setError(err instanceof Error ? err.message : t("item.renameFailed"))
+      if (!name.failed(err)) setError(err instanceof Error ? err.message : t("item.renameFailed"))
     }
   }
 
@@ -156,13 +156,15 @@ function ItemNameField({
       <Label htmlFor="item-name">{t("common.name")}</Label>
       <Input
         id="item-name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
+        value={name.text}
+        aria-invalid={name.unconfirmed || undefined}
+        onChange={(e) => name.set(e.target.value)}
         onBlur={saveName}
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur()
         }}
       />
+      <DraftNote show={name.unconfirmed} />
       <FormError>{error}</FormError>
     </div>
   )
@@ -947,13 +949,13 @@ function BomQuantityCell({
 }) {
   const { t } = useLanguage()
   const initial = String(quantity)
-  const [value, setValue] = useState(initial)
-  useEffect(() => setValue(initial), [initial])
+  const draft = useDraft(initial, `quantity:${parentId}:${childId}`)
+  const value = draft.text
 
   async function save() {
     const parsed = Number(value)
     if (!Number.isFinite(parsed) || parsed <= 0) {
-      setValue(initial)
+      draft.reset()
       return
     }
     if (value === initial) return
@@ -962,7 +964,7 @@ function BomQuantityCell({
       await api.addChild(parentId, childId, parsed)
       await onChanged()
     } catch (err) {
-      setValue(initial)
+      draft.failed(err)
       onError(err instanceof Error ? err.message : t("item.quantityFailed"))
     }
   }
@@ -972,8 +974,9 @@ function BomQuantityCell({
       type="text"
       inputMode="decimal"
       value={value}
+      aria-invalid={draft.unconfirmed || undefined}
       disabled={disabled}
-      onChange={(e) => setValue(e.target.value)}
+      onChange={(e) => draft.set(e.target.value)}
       onBlur={save}
       onKeyDown={(e) => {
         if (e.key === "Enter") (e.target as HTMLInputElement).blur()
@@ -1002,14 +1005,14 @@ function BomPositionCell({
 }) {
   const { t } = useLanguage()
   const initial = String(position)
-  const [value, setValue] = useState(initial)
-  useEffect(() => setValue(initial), [initial])
+  const draft = useDraft(initial, `position:${parentId}:${childId}`)
+  const value = draft.text
 
   async function save() {
     if (value === initial) return
     const parsed = Number(value)
     if (!Number.isInteger(parsed) || parsed <= 0) {
-      setValue(initial)
+      draft.reset()
       onError(t("item.positionInvalid"))
       return
     }
@@ -1018,7 +1021,7 @@ function BomPositionCell({
       await api.setChildPosition(parentId, childId, parsed)
       await onChanged()
     } catch (err) {
-      setValue(initial)
+      draft.failed(err)
       onError(err instanceof Error ? err.message : t("item.positionFailed"))
     }
   }
@@ -1028,8 +1031,9 @@ function BomPositionCell({
       type="text"
       inputMode="numeric"
       value={value}
+      aria-invalid={draft.unconfirmed || undefined}
       disabled={disabled}
-      onChange={(e) => setValue(e.target.value)}
+      onChange={(e) => draft.set(e.target.value)}
       onBlur={save}
       onKeyDown={(e) => {
         if (e.key === "Enter") (e.target as HTMLInputElement).blur()

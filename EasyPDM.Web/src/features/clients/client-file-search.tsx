@@ -46,6 +46,7 @@ function ClientFileSearch({ clientId, name2Id }: { clientId: number; name2Id?: n
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          data-search
           placeholder={t("client.searchFilesPlaceholder")}
           className="pl-7"
         />

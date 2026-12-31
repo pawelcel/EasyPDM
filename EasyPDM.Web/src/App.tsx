@@ -56,7 +56,10 @@ import { UsersView } from "@/features/users/users-view"
 import { WelcomeView } from "@/features/welcome/welcome-view"
 import { LanguageSelect } from "@/i18n/language-select"
 import { useLanguage } from "@/i18n/use-language"
+import { warnAboutUnsavedChanges } from "@/lib/unsaved-changes"
 import { APP_VERSION } from "@/version"
+import { useReconnected } from "@/hooks/use-reconnected"
+import { forgetDrafts } from "@/hooks/use-draft"
 
 type View = "welcome" | "myWork" | "projects" | "database" | "materials" | "processes" | "manufacturers" | "clients" | "settings"
 
@@ -68,14 +71,16 @@ const VIEWS: View[] = ["welcome", "myWork", "projects", "database", "materials",
 // a efekt niżej trzyma URL zsynchronizowany przy każdej zmianie.
 // "?item=<id>" opens that item in the whole-database view, the way a notification does -- the
 // link the CAD add-ons use for "Open in browser"; with "&report=1" the report form opens on it
-// too (their "Report a problem"). Read once at start, so it survives the login
-// screen; the URL sync below then drops it from the address.
+// too (their "Report a problem"). Read once at start, so it survives the login screen. The URL sync
+// below keeps the open item in the address, so a reload opens it again; with "view=projects" and a
+// project it is opened in that project's tree.
 function readUrlState() {
   const params = new URLSearchParams(window.location.search)
   const view = params.get("view")
   const itemId = params.get("item")
+  const inProject = view === "projects" && !!params.get("projectId")
   return {
-    view: itemId ? ("database" as View) : VIEWS.includes(view as View) ? (view as View) : "welcome",
+    view: itemId && !inProject ? ("database" as View) : VIEWS.includes(view as View) ? (view as View) : "welcome",
     itemId,
     reportItemId: itemId && params.get("report") === "1" ? itemId : null,
     projectId: params.get("projectId") ?? "",
@@ -89,7 +94,16 @@ function App() {
   const { user, loading, refetch, logout } = useAuth()
   if (loading) return null
   if (!user) return <LoginView onLoggedIn={refetch} />
-  return <Workspace key={user.id} user={user} logout={logout} />
+  return (
+    <Workspace
+      key={user.id}
+      user={user}
+      logout={() => {
+        forgetDrafts() // of whoever logs in next they are not
+        void logout()
+      }}
+    />
+  )
 }
 
 function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) {
@@ -112,9 +126,15 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
   // Cel nawigacji z dzwonka powiadomień do konkretnego elementu w "Cała baza" — ItemList
   // konsumuje to raz (zob. jego własny useEffect) i zgłasza zużycie przez
   // onPendingItemSelectionConsumed, żeby nie zaznaczać tego samego elementu w kółko.
-  const [pendingItemSelection, setPendingItemSelection] = useState<string | null>(initialUrlState.itemId)
+  const [pendingItemSelection, setPendingItemSelection] = useState<string | null>(
+    initialUrlState.view === "database" ? initialUrlState.itemId : null
+  )
   const [reportItemId, setReportItemId] = useState<string | null>(initialUrlState.reportItemId)
-  const [pendingProjectItem, setPendingProjectItem] = useState<string | null>(null)
+  const [pendingProjectItem, setPendingProjectItem] = useState<string | null>(
+    initialUrlState.view === "projects" ? initialUrlState.itemId : null
+  )
+  // The item whose details the current view shows, reported by the view itself.
+  const [shownItemId, setShownItemId] = useState<string | null>(null)
 
   const { projects, refetch: refetchProjects } = useProjects()
   const { tags: allTags, refetch: refetchTags } = useTags()
@@ -163,14 +183,26 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
     }
   }, [isAdmin, settingsSection])
 
+  useEffect(() => warnAboutUnsavedChanges(), [])
+  useReconnected(() => Promise.all([refetchProjects(), refetchItems(), refetchTags()]))
+
+  // An item still waiting for its view to load counts as shown, or a reload in that moment loses it.
+  const urlItemId =
+    view === "database"
+      ? (pendingItemSelection ?? shownItemId)
+      : view === "projects"
+        ? (pendingProjectItem ?? shownItemId)
+        : null
   useEffect(() => {
     const params = new URLSearchParams()
     params.set("view", view)
     if (view === "projects" && projectId) params.set("projectId", projectId)
     if (view === "settings") params.set("section", settingsSection)
+    if (urlItemId) params.set("item", urlItemId)
     const query = params.toString()
-    window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname)
-  }, [view, projectId, settingsSection])
+    // The state stays: usePhoneDetails marks its history entry there.
+    window.history.replaceState(window.history.state, "", query ? `?${query}` : window.location.pathname)
+  }, [view, projectId, settingsSection, urlItemId])
 
   async function refreshAfterMutation() {
     await refetchProjects()
@@ -316,6 +348,7 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
           {view === "database" && (
             <div className={toolbarClass}>
               <Input
+                data-search
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t("app.searchPlaceholder")}
@@ -374,6 +407,7 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
                 }}
                 openItemId={pendingProjectItem}
                 onOpenItemConsumed={() => setPendingProjectItem(null)}
+                onShownItemChange={setShownItemId}
               />
             ) : (
               <Hint>{t("app.selectProjectHint")}</Hint>
@@ -398,6 +432,7 @@ function Workspace({ user, logout }: { user: CurrentUser; logout: () => void }) 
               onNavigateToProject={navigateToProject}
               pendingSelectedItemId={pendingItemSelection}
               onPendingSelectedItemIdConsumed={() => setPendingItemSelection(null)}
+              onShownItemChange={setShownItemId}
               reportItemId={reportItemId}
               onReportOpened={() => setReportItemId(null)}
             />

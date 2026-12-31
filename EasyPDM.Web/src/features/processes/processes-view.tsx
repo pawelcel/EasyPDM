@@ -101,6 +101,7 @@ function ProcessesView({ readOnly = false }: { readOnly?: boolean }) {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            data-search
             placeholder={t("process.searchPlaceholder")}
             className="min-w-48 flex-1"
           />

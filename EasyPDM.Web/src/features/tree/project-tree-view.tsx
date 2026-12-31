@@ -53,6 +53,7 @@ function ProjectTreeView({
   onProjectDeleted,
   openItemId,
   onOpenItemConsumed,
+  onShownItemChange,
 }: {
   project: Project
   isAdmin: boolean
@@ -64,6 +65,8 @@ function ProjectTreeView({
   // An item to select on arrival (e.g. an assembly picked in "My work"); consumed once shown.
   openItemId?: string | null
   onOpenItemConsumed?: () => void
+  // The item whose details are open, null when none are.
+  onShownItemChange?: (id: string | null) => void
 }) {
   const { t } = useLanguage()
   const binDays = useRecycleBinDays(isAdmin)
@@ -84,6 +87,13 @@ function ProjectTreeView({
     onOpenItemConsumed?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openItemId])
+  // On a phone "back" returns to the list with the item still selected: it is not shown then.
+  const shownItemId = details.open ? (selection.kind === "item" ? selection.id : null) : null
+  useEffect(() => {
+    onShownItemChange?.(shownItemId)
+    return () => onShownItemChange?.(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownItemId])
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deletingPending, setDeletingPending] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -185,7 +195,17 @@ function ProjectTreeView({
 
   const selectedItem = selection.kind === "item" ? tree.itemsById.get(selection.id) : undefined
   const verifyingItem = verifyingItemId ? tree.itemsById.get(verifyingItemId) : undefined
-  const selectedItemParentId = selection.kind === "item" ? selection.parentId : null
+  // Opened by a link, a reload or "My work", the item comes without its parent. When it stands in
+  // one place only, that is the one meant.
+  const selectedItemParentId = (() => {
+    if (selection.kind !== "item") return null
+    if (selection.parentId !== undefined || !selectedItem) return selection.parentId
+    const places = [
+      ...(tree.roots.some((r) => r.id === selection.id) ? [null] : []),
+      ...tree.relations.filter((r) => r.childId === selection.id).map((r) => r.parentId),
+    ]
+    return places.length === 1 ? places[0] : undefined
+  })()
   const selectedForBulk = [...selectedIds].map((id) => tree.itemsById.get(id)).filter((i) => i != null)
   // Elementy "Wydane" są celowo wykluczone z masowej zmiany statusu — pojedyncza zmiana z
   // "Wydany" podnosi rewizję i normalnie wymaga potwierdzenia (z opcjonalnym komentarzem do
@@ -223,7 +243,7 @@ function ProjectTreeView({
     if (selection.kind !== "item") return
     setItemActionError(null)
     try {
-      await detachFromStructure(selection.id, selection.parentId ?? null, new Set(), new Set())
+      await detachFromStructure(selection.id, selectedItemParentId ?? null, new Set(), new Set())
       setSelection({ kind: "project" })
       details.back()
       await tree.refetch()
@@ -384,16 +404,25 @@ function ProjectTreeView({
 
   return (
     <div className="flex h-full flex-col gap-3" data-phone-details={details.open || undefined}>
-      <div className="relative flex flex-wrap items-center gap-2 rounded-xl bg-card p-2 ring-1 ring-foreground/10">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2 rounded-xl bg-card p-2 ring-1 ring-foreground/10",
+          selectedIds.size === 0 && "md:flex-nowrap md:items-start"
+        )}
+      >
         {details.open && <PhoneBackButton onClick={details.back} />}
-        <Button
-          size="sm"
-          className={cn(details.open && "max-md:hidden")}
-          variant={selectionMode ? "default" : "outline"}
-          onClick={toggleSelectionMode}
+        <div
+          className={cn(
+            "shrink-0",
+            selectedIds.size === 0 && "md:w-[min(var(--tree-width),50%)] md:min-w-fit",
+            details.open && "max-md:hidden"
+          )}
+          style={{ "--tree-width": `${treeWidth}px` } as CSSProperties}
         >
-          {selectionMode ? t("bulk.disableSelection") : t("bulk.enableSelection")}
-        </Button>
+          <Button size="sm" variant={selectionMode ? "default" : "outline"} onClick={toggleSelectionMode}>
+            {selectionMode ? t("bulk.disableSelection") : t("bulk.enableSelection")}
+          </Button>
+        </div>
 
         {selectionMode && selectedIds.size > 0 && (
           <>
@@ -446,30 +475,22 @@ function ProjectTreeView({
         )}
 
         {/* Akcje dotyczące aktualnie zaznaczonego węzła drzewa (projekt albo element) —
-            wyrównane (absolute, position: relative na belce) do lewej krawędzi panelu
-            podglądu poniżej (treeWidth + szerokość ResizeHandle, zob. useResizableWidth),
+            wyrównane do lewej krawędzi panelu podglądu poniżej: przycisk "Zaznacz wiele" zajmuje
+            szerokość drzewa (najwyżej połowę belki), a odstęp belki odpowiada ResizeHandle,
             żeby nie mieszać się z przyciskiem "Zaznacz wiele"/akcjami masowymi po lewej,
             a jednocześnie podążały za suwakiem szerokości drzewa. Dawniej renderowane
             wewnątrz ProjectDetailPanel/ItemDetailPanel — stamtąd całkowicie usunięte
             (hideActions).
-            top-2 (nie top-1/2+translate) -- wyrównuje do GÓRNEJ krawędzi belki (tej samej,
-            co pierwsza linia "Zaznacz wiele"/akcji masowych), niezależnie od tego, ile linii
-            zajmą te ostatnie po zawinięciu -- przy wyśrodkowaniu względem CAŁEJ (zmiennej)
-            wysokości belki te dwa bloki mogłyby się wizualnie nałożyć.
-            maxWidth+flex-wrap -- przy dużej szerokości drzewa (blisko 640px z
-            useResizableWidth) na wąskim oknie przeglądarki, bez tego przyciski
-            renderowałyby się poza <main> (overflow-hidden) i byłyby niewidoczne/nieklikalne;
-            teraz zamiast tego zawijają się w tym samym, ograniczonym pasie. */}
+            W zwykłym układzie, nie absolutnie: belka rośnie, gdy przyciski się zawijają (wąskie
+            okno, niemiecki przy powiększeniu 200%), zamiast pozwolić im wyjść poza siebie. */}
         {/* Akcje projektu ustępują zaznaczeniu z tego samego powodu co akcje elementu niżej:
-            ten blok jest pozycjonowany absolutnie NAD belką, a belka z zaznaczeniem bywa
-            szeroka — oba rysowały się jedno na drugim (widać to na zrzucie z testu). */}
+            belka z zaznaczeniem bywa szeroka i obok niej nie ma już miejsca. */}
         {selection.kind === "project" && selectedIds.size === 0 && (
           <div
             className={cn(
-              "flex flex-wrap items-center gap-1.5 max-md:w-full md:absolute md:top-2 md:left-(--details-left) md:max-w-[calc(100%-var(--details-left))]",
+              "flex flex-wrap items-center gap-1.5 max-md:w-full md:min-w-0 md:flex-1",
               !details.open && "max-md:hidden"
             )}
-            style={{ "--details-left": `${treeWidth + 16}px` } as CSSProperties}
           >
             <DocumentationDialog
               trigger={
@@ -508,10 +529,9 @@ function ProjectTreeView({
         {selection.kind === "item" && selectedItem && selectedIds.size === 0 && (
           <div
             className={cn(
-              "flex flex-wrap items-center gap-1.5 max-md:w-full md:absolute md:top-2 md:left-(--details-left) md:max-w-[calc(100%-var(--details-left))]",
+              "flex flex-wrap items-center gap-1.5 max-md:w-full md:min-w-0 md:flex-1",
               !details.open && "max-md:hidden"
             )}
-            style={{ "--details-left": `${treeWidth + 16}px` } as CSSProperties}
           >
             {selectedItemParentId !== undefined && (
               <Button size="sm" variant="outline" onClick={handleRemoveFromStructure}>

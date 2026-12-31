@@ -11,6 +11,7 @@ import { SectionLabel } from "@/components/ui/section-label"
 import { UserCombobox } from "@/features/projects/user-combobox"
 import { useLanguage } from "@/i18n/use-language"
 import { cn } from "@/lib/utils"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 // Who works on an assembly: people of its project's team (or the project's lead), any number of
 // them, one of whom may lead the work (the star). A person may work on several assemblies. Only
@@ -33,6 +34,7 @@ function AssemblyAssigneesCard({ itemId, onChanged }: { itemId: string; onChange
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemId])
+  useReconnected(reload)
 
   async function run(action: () => Promise<unknown>) {
     setError("")

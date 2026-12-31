@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 
-import { api } from "@/api/client"
+import { api, ConnectionError } from "@/api/client"
 import type { ImportIssue, ImportResult, Project } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { FormError } from "@/components/ui/form-error"
@@ -45,8 +45,10 @@ function ImportSettingsView({ projects, onImported }: { projects: Project[]; onI
         await onImported()
       }
     } catch (err) {
-      // The browser refuses to read a file that was changed since it was chosen.
-      setError(err instanceof TypeError ? t("import.fileChanged") : err instanceof Error ? err.message : String(err))
+      // The browser refuses to read a file that was changed since it was chosen, which looks like a
+      // lost connection.
+      const unreadable = err instanceof ConnectionError && (await next.arrayBuffer().then(() => false, () => true))
+      setError(unreadable ? t("import.fileChanged") : err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
     }

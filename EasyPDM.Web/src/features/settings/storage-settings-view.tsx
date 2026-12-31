@@ -28,6 +28,8 @@ import { SectionLabel } from "@/components/ui/section-label"
 import type { TranslationKey } from "@/i18n/translations"
 import { useLanguage } from "@/i18n/use-language"
 import { formatSize } from "@/lib/file-meta"
+import { useDraft } from "@/hooks/use-draft"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 const FREQUENCY_OPTIONS: { value: BackupFrequency; labelKey: TranslationKey }[] = [
   { value: "daily", labelKey: "backup.frequency.daily" },
@@ -226,20 +228,15 @@ function StorageSettingsView() {
 function FileVersionsSection() {
   const { t } = useLanguage()
   const [setting, setSetting] = useState<FileVersionsSetting | null>(null)
-  const [limitText, setLimitText] = useState("")
+  const limitText = useDraft(setting ? (setting.limit > 0 ? String(setting.limit) : "") : undefined, "file-versions-limit")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  function show(next: FileVersionsSetting) {
-    setSetting(next)
-    setLimitText(next.limit > 0 ? String(next.limit) : "")
-  }
-
   useEffect(() => {
     api
       .getFileVersionsSetting()
-      .then(show)
+      .then(setSetting)
       .catch(() => setError(t("database.loadError")))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -249,21 +246,25 @@ function FileVersionsSection() {
     setError("")
     try {
       await action()
-      show(await api.getFileVersionsSetting())
+      setSetting(await api.getFileVersionsSetting())
       setConfirmOpen(false)
+      return true
     } catch (err) {
       setError(err instanceof Error ? err.message : t("keepVersions.saveFailed"))
+      return false
     } finally {
       setSaving(false)
     }
   }
 
+  useReconnected(() => api.getFileVersionsSetting().then(setSetting))
+
   if (setting === null) return error ? <FormError>{error}</FormError> : null
 
   function saveLimit() {
-    const limit = Math.min(1000, Number(limitText || "0"))
-    if (limit === setting!.limit) show(setting!)
-    else void run(() => api.setFileVersionsSetting({ limit }))
+    const limit = Math.min(1000, Number(limitText.text || "0"))
+    if (limit === setting!.limit) limitText.reset()
+    else void run(() => api.setFileVersionsSetting({ limit })).then((ok) => (ok ? limitText.set(limit > 0 ? String(limit) : "") : limitText.keep()))
   }
 
   return (
@@ -288,11 +289,12 @@ function FileVersionsSection() {
         <Input
           id="file-versions-limit"
           inputMode="numeric"
-          value={limitText}
+          value={limitText.text}
+          aria-invalid={limitText.unconfirmed || undefined}
           placeholder={t("keepVersions.all")}
           disabled={saving || !setting.enabled}
           className="w-32"
-          onChange={(e) => setLimitText(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))}
+          onChange={(e) => limitText.set(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))}
           onBlur={saveLimit}
         />
       </div>

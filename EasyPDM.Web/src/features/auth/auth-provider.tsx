@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { api, UNAUTHORIZED_EVENT } from "@/api/client"
 import type { CurrentUser } from "@/api/types"
 import { AuthContext } from "@/features/auth/auth-context"
+import { useReconnected } from "@/hooks/use-reconnected"
 
 function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null)
@@ -17,6 +18,11 @@ function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
     }
   }
+
+  // The page was opened during an outage: the login screen came up although the session is valid.
+  useReconnected(() => {
+    if (!user) return refetch()
+  })
 
   async function logout() {
     try {

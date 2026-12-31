@@ -6,6 +6,16 @@
 // Wartości mogą zawierać placeholdery w postaci {nazwa} — podstawiane przez t(key, params)
 // (patrz use-language.ts). Używane tam, gdzie tekst zawiera dynamiczną wartość (liczbę, nazwę…).
 const pl = {
+  "common.noConnection": "Brak połączenia z serwerem.",
+  "common.noAnswer": "Serwer nie odpowiedział i nie wiadomo, czy zmiana została zapisana. Po powrocie połączenia widać aktualny stan.",
+  "common.saveUnconfirmed": "Serwer nie potwierdził zapisu. Wpisany tekst został w polu.",
+  "common.requestFailed": "Serwer nie wykonał żądania (błąd {status}).",
+  "common.databaseGone": "Baza danych jest niedostępna. Nie wiadomo, czy ostatnia zmiana została zapisana.",
+  "common.storageGone": "Magazyn plików jest niedostępny: serwer nie widzi swoich plików (np. odłączony dysk sieciowy). Nic nie zapisano. Jeśli magazyn celowo zastąpiono pustym, potrzebny jest w nim pusty plik {file}.",
+  "common.storageFailed": "Nie udało się zapisać pliku w magazynie serwera. Nic nie zapisano.",
+  "common.diskFull": "Dysk serwera jest pełny. Nic nie zapisano.",
+  "common.databaseDiskFull": "Dysk bazy danych jest pełny. Zmiana nie została zapisana.",
+  "common.restoreRunning": "Trwa przywracanie kopii zapasowej. Do jego zakończenia program jest niedostępny.",
   "item.namesakesTitle": "Ta sama nazwa w innych elementach",
   "item.namesakesDescription": "W tym projekcie są jeszcze inne elementy o nazwie „{name}” ({count}), które nie mają tych tłumaczeń. Dopisać im je? Ich własne tłumaczenia zostaną bez zmian; pominięte są elementy wydane i zablokowane przez właściciela.",
   "item.namesakesConfirm": "Dopisz",
@@ -1389,6 +1399,16 @@ const pl = {
 type TranslationKey = keyof typeof pl
 
 const en: Record<TranslationKey, string> = {
+  "common.noConnection": "No connection to the server.",
+  "common.noAnswer": "The server did not answer, and it is not known whether the change was saved. Once the connection is back, the current state is shown.",
+  "common.saveUnconfirmed": "The server did not confirm the save. The text you typed is still in the field.",
+  "common.requestFailed": "The server did not carry out the request (error {status}).",
+  "common.databaseGone": "The database is not available. It is not known whether the last change was saved.",
+  "common.storageGone": "The file storage is not available: the server does not see its files (a network disk may be disconnected). Nothing was saved. If the storage was replaced with an empty one on purpose, it needs an empty file named {file}.",
+  "common.storageFailed": "The file could not be saved in the server’s file storage. Nothing was saved.",
+  "common.diskFull": "The server’s disk is full. Nothing was saved.",
+  "common.databaseDiskFull": "The disk of the database is full. The change was not saved.",
+  "common.restoreRunning": "A backup is being restored. The program is not available until it has finished.",
   "item.namesakesTitle": "The same name in other items",
   "item.namesakesDescription": "This project has other items named \"{name}\" ({count}) that lack these translations. Give them the same? Translations of their own stay as they are; released items and items locked by their owner are left out.",
   "item.namesakesConfirm": "Add to them",
@@ -2767,6 +2787,16 @@ const en: Record<TranslationKey, string> = {
 }
 
 const de: Record<TranslationKey, string> = {
+  "common.noConnection": "Keine Verbindung zum Server.",
+  "common.noAnswer": "Der Server hat nicht geantwortet; ob die Änderung gespeichert wurde, ist nicht bekannt. Sobald die Verbindung wieder da ist, wird der aktuelle Stand angezeigt.",
+  "common.saveUnconfirmed": "Der Server hat das Speichern nicht bestätigt. Der eingegebene Text steht noch im Feld.",
+  "common.requestFailed": "Der Server hat die Anfrage nicht ausgeführt (Fehler {status}).",
+  "common.databaseGone": "Die Datenbank ist nicht verfügbar. Ob die letzte Änderung gespeichert wurde, ist nicht bekannt.",
+  "common.storageGone": "Der Dateispeicher ist nicht verfügbar: Der Server sieht seine Dateien nicht (z. B. getrenntes Netzlaufwerk). Es wurde nichts gespeichert. Wurde der Speicher absichtlich durch einen leeren ersetzt, braucht er eine leere Datei namens {file}.",
+  "common.storageFailed": "Die Datei konnte nicht im Dateispeicher des Servers gespeichert werden. Es wurde nichts gespeichert.",
+  "common.diskFull": "Die Festplatte des Servers ist voll. Es wurde nichts gespeichert.",
+  "common.databaseDiskFull": "Die Festplatte der Datenbank ist voll. Die Änderung wurde nicht gespeichert.",
+  "common.restoreRunning": "Eine Sicherung wird wiederhergestellt. Bis dahin ist das Programm nicht verfügbar.",
   "item.namesakesTitle": "Derselbe Name bei anderen Elementen",
   "item.namesakesDescription": "In diesem Projekt gibt es weitere Elemente namens „{name}“ ({count}), denen diese Übersetzungen fehlen. Sollen sie sie auch erhalten? Eigene Übersetzungen bleiben unverändert; freigegebene und vom Eigentümer gesperrte Elemente werden ausgelassen.",
   "item.namesakesConfirm": "Hinzufügen",
@@ -4145,6 +4175,16 @@ const de: Record<TranslationKey, string> = {
 }
 
 const fr: Record<TranslationKey, string> = {
+  "common.noConnection": "Pas de connexion au serveur.",
+  "common.noAnswer": "Le serveur n’a pas répondu ; on ne sait pas si la modification a été enregistrée. Une fois la connexion rétablie, l’état actuel est affiché.",
+  "common.saveUnconfirmed": "Le serveur n’a pas confirmé l’enregistrement. Le texte saisi est resté dans le champ.",
+  "common.requestFailed": "Le serveur n’a pas exécuté la requête (erreur {status}).",
+  "common.databaseGone": "La base de données n’est pas disponible. On ne sait pas si la dernière modification a été enregistrée.",
+  "common.storageGone": "Le stockage des fichiers n’est pas disponible : le serveur ne voit pas ses fichiers (disque réseau déconnecté, par exemple). Rien n’a été enregistré. Si le stockage a été remplacé volontairement par un stockage vide, il lui faut un fichier vide nommé {file}.",
+  "common.storageFailed": "Le fichier n’a pas pu être enregistré dans le stockage du serveur. Rien n’a été enregistré.",
+  "common.diskFull": "Le disque du serveur est plein. Rien n’a été enregistré.",
+  "common.databaseDiskFull": "Le disque de la base de données est plein. La modification n’a pas été enregistrée.",
+  "common.restoreRunning": "Une sauvegarde est en cours de restauration. Le programme est indisponible jusqu’à la fin.",
   "item.namesakesTitle": "Le même nom dans d’autres éléments",
   "item.namesakesDescription": "Ce projet contient d’autres éléments nommés « {name} » ({count}) qui n’ont pas ces traductions. Les leur ajouter ? Leurs propres traductions restent inchangées ; les éléments validés et ceux verrouillés par leur propriétaire sont ignorés.",
   "item.namesakesConfirm": "Ajouter",

@@ -64,6 +64,7 @@ function ClientsView({ onNavigateToProject }: { onNavigateToProject?: (id: strin
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            data-search
             placeholder={t("client.searchPlaceholder")}
             className="flex-1"
           />

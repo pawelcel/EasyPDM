@@ -39,6 +39,8 @@ import {
 } from "@/features/manufacturers/use-manufacturer-product-types"
 import { useManufacturers } from "@/features/manufacturers/use-manufacturers"
 import { useLanguage } from "@/i18n/use-language"
+import { useDraft } from "@/hooks/use-draft"
+import { DraftNote } from "@/components/draft-note"
 
 // Pola współdzielone między PartPropertyForm (edycja już istniejącej Części/Złożenia —
 // onSave od razu zapisuje przez API) i AddNodeDialog (tworzenie nowego elementu — onSave
@@ -597,6 +599,7 @@ function ClientInfoButton({ clientId }: { clientId: number | null }) {
 }
 
 function PropField({
+  itemId,
   label,
   propKey,
   value,
@@ -605,6 +608,8 @@ function PropField({
   disabled = false,
   onError,
 }: {
+  // The item the property is saved to; none while a new one is being filled in.
+  itemId?: string
   label: string
   propKey: string
   value: string
@@ -614,17 +619,15 @@ function PropField({
   onError?: (message: string | null) => void
 }) {
   const { t } = useLanguage()
-  const [localValue, setLocalValue] = useState(value)
-  useEffect(() => setLocalValue(value), [value])
+  const draft = useDraft(value, itemId && `prop:${itemId}:${propKey}`)
 
   async function save() {
-    if (localValue === value) return
+    if (draft.text === value) return
     try {
       onError?.(null)
-      await onSave(propKey, localValue)
+      await onSave(propKey, draft.text)
     } catch (err) {
-      setLocalValue(value)
-      onError?.(err instanceof Error ? err.message : t("part.saveFieldFailed"))
+      if (!draft.failed(err)) onError?.(err instanceof Error ? err.message : t("part.saveFieldFailed"))
     }
   }
 
@@ -635,9 +638,10 @@ function PropField({
         id={`part-prop-${propKey}`}
         type={type}
         step={type === "number" ? "any" : undefined}
-        value={localValue}
+        value={draft.text}
+        aria-invalid={draft.unconfirmed || undefined}
         disabled={disabled}
-        onChange={(e) => setLocalValue(e.target.value)}
+        onChange={(e) => draft.set(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur()
@@ -648,6 +652,7 @@ function PropField({
             : undefined
         }
       />
+      <DraftNote show={draft.unconfirmed} />
     </>
   )
 }
