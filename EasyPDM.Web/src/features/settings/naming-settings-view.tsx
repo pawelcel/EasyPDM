@@ -139,7 +139,10 @@ function NamingSettingsView() {
     } catch (err) {
       setPaddingEnabled(previousEnabled)
       if (isOutage(err)) digitsDraft.keep(String(value))
-      else digitsDraft.set(digitsText)
+      else {
+        digitsDraft.release()
+        digitsDraft.set(digitsText)
+      }
       setError(err instanceof Error ? err.message : t("naming.saveFailed"))
     } finally {
       setSavingDigits(false)

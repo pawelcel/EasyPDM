@@ -187,6 +187,17 @@ public class ItemImportTests
         }
         Assert.Equal(("Ball", "Ball,Roller"), (await TypesAsync("Firma"), await TypesAsync("FIRMA")));
 
+        // Of a type the catalog does not have yet, the first row gives the spelling.
+        saved = await SendAsync(admin, $"""
+            Number;Name;Kind;Manufacturer;Series/Type
+            {_m}10;Ten;Purchased;Firma {_m};Needle
+            {_m}11;Eleven;Purchased;Firma {_m};NEEDLE
+            """, save: true, project);
+        Assert.Empty(Issues(saved, "errors"));
+        Assert.Equal("Ball,Needle", await TypesAsync("Firma"));
+        items = await ItemsAsync(admin, project);
+        Assert.Equal(("Needle", "Needle"), (Value("Ten", "productType"), Value("Eleven", "productType")));
+
         // A third spelling could be either; with one entry it still finds it.
         await AddAsync("/api/materials", new { name = $"Brass {_m}" });
         var guess = await SendAsync(admin, $"""
@@ -199,7 +210,7 @@ public class ItemImportTests
         Assert.Equal([$"2 manufacturer ambiguousName firma {_m}", $"3 material ambiguousName firma steel {_m}", $"4 client ambiguousName firma client {_m}"],
             Issues(guess, "errors"));
         Assert.Empty(guess.GetProperty("newMaterials").EnumerateArray());
-        Assert.Equal(5, (await ItemsAsync(admin, project)).Count);
+        Assert.Equal(7, (await ItemsAsync(admin, project)).Count);
     }
 
     [Fact]

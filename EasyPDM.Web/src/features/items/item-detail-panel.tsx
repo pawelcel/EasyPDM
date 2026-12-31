@@ -164,7 +164,7 @@ function ItemNameField({
           if (e.key === "Enter") (e.target as HTMLInputElement).blur()
         }}
       />
-      <DraftNote show={name.unconfirmed} />
+      <DraftNote draft={name} />
       <FormError>{error}</FormError>
     </div>
   )
@@ -949,8 +949,12 @@ function BomQuantityCell({
 }) {
   const { t } = useLanguage()
   const initial = String(quantity)
-  const draft = useDraft(initial, `quantity:${parentId}:${childId}`)
+  const draft = useDraft(initial, `quantity:${parentId}:${childId}`, disabled)
   const value = draft.text
+  useEffect(() => {
+    if (draft.dropped !== undefined) onError(t("common.draftDropped", { text: draft.dropped }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.dropped])
 
   async function save() {
     const parsed = Number(value)
@@ -1005,8 +1009,12 @@ function BomPositionCell({
 }) {
   const { t } = useLanguage()
   const initial = String(position)
-  const draft = useDraft(initial, `position:${parentId}:${childId}`)
+  const draft = useDraft(initial, `position:${parentId}:${childId}`, disabled)
   const value = draft.text
+  useEffect(() => {
+    if (draft.dropped !== undefined) onError(t("common.draftDropped", { text: draft.dropped }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.dropped])
 
   async function save() {
     if (value === initial) return

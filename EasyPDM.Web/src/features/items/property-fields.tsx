@@ -619,7 +619,7 @@ function PropField({
   onError?: (message: string | null) => void
 }) {
   const { t } = useLanguage()
-  const draft = useDraft(value, itemId && `prop:${itemId}:${propKey}`)
+  const draft = useDraft(value, itemId && `prop:${itemId}:${propKey}`, disabled)
 
   async function save() {
     if (draft.text === value) return
@@ -652,7 +652,7 @@ function PropField({
             : undefined
         }
       />
-      <DraftNote show={draft.unconfirmed} />
+      <DraftNote draft={draft} />
     </>
   )
 }

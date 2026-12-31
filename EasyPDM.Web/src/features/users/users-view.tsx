@@ -521,7 +521,10 @@ function ProgressPolicySection() {
       minutes.set(String(p.deleteMinutes))
     } catch (err) {
       if (isOutage(err)) minutes.keep()
-      else setError(err instanceof ApiError ? err.message : t("users.releaseSaveFailed"))
+      else {
+        minutes.release()
+        setError(err instanceof ApiError ? err.message : t("users.releaseSaveFailed"))
+      }
     }
   }
 
@@ -545,7 +548,7 @@ function ProgressPolicySection() {
         />
         {t("users.progressLabel")}
       </label>
-      <DraftNote show={minutes.unconfirmed} />
+      <DraftNote draft={minutes} />
       <FormError>{error}</FormError>
     </div>
   )

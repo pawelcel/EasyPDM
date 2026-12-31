@@ -1104,7 +1104,17 @@ whether the change was saved. Those messages are translated in the client, unlik
 A field saved on leaving it takes its text from `useDraft` (`hooks/use-draft.ts`): a refusal puts
 the saved value back, an outage keeps the text. The client then asks for the server until it
 answers and sends `RECONNECTED_EVENT`; a view that shows data reads it again with
-`useReconnected`.
+`useReconnected`. A kept text that can no longer stand in its field, because the field
+has another value by now or is locked, is named under it (`DraftNote`). The kept texts belong to
+whoever typed them: another user logging in on the same page starts without them (`keepDraftsOf`).
+A failed read starts the wait too, but only when nothing else is answered either (the database is
+gone, a backup is being restored); after a failure of the file storage alone the view would be
+read over and over.
+
+**Properties and `_was`.** `saveProperties` (`lib/save-properties.ts`) sends the saves of one item
+one after another and remembers what it saved until the page has read the item again. Without
+that, a second quick change would name the value from before the first and be refused as
+somebody else's.
 
 | Method | Path | What it does |
 |---|---|---|

@@ -228,7 +228,7 @@ function StorageSettingsView() {
 function FileVersionsSection() {
   const { t } = useLanguage()
   const [setting, setSetting] = useState<FileVersionsSetting | null>(null)
-  const limitText = useDraft(setting ? (setting.limit > 0 ? String(setting.limit) : "") : undefined, "file-versions-limit")
+  const limitText = useDraft(setting ? (setting.limit > 0 ? String(setting.limit) : "") : undefined, "file-versions-limit", setting?.enabled === false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -241,6 +241,7 @@ function FileVersionsSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Resolves to the error, or null when it was saved.
   async function run(action: () => Promise<unknown>) {
     setSaving(true)
     setError("")
@@ -248,10 +249,10 @@ function FileVersionsSection() {
       await action()
       setSetting(await api.getFileVersionsSetting())
       setConfirmOpen(false)
-      return true
+      return null
     } catch (err) {
       setError(err instanceof Error ? err.message : t("keepVersions.saveFailed"))
-      return false
+      return err
     } finally {
       setSaving(false)
     }
@@ -264,7 +265,7 @@ function FileVersionsSection() {
   function saveLimit() {
     const limit = Math.min(1000, Number(limitText.text || "0"))
     if (limit === setting!.limit) limitText.reset()
-    else void run(() => api.setFileVersionsSetting({ limit })).then((ok) => (ok ? limitText.set(limit > 0 ? String(limit) : "") : limitText.keep()))
+    else void run(() => api.setFileVersionsSetting({ limit })).then((err) => (err ? limitText.failed(err) : limitText.set(limit > 0 ? String(limit) : "")))
   }
 
   return (

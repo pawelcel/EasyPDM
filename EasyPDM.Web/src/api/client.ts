@@ -187,11 +187,22 @@ function messageOf(text: string): string {
   }
 }
 
+// Whether nothing else is answered either, so that a view that could not be read is worth reading again
+// once waitForServer's own question is. With a failure of one request or of the file storage that
+// question is answered at once, and the view would be read over and over.
+const concernsEverything = (res: Response, message: string) =>
+  res.status === 502 ||
+  (res.status >= 500 && res.url.endsWith(`${BASE}/auth/me`)) ||
+  message.startsWith("The database is not available") ||
+  message.startsWith("A backup is being restored")
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const body = await res.text().catch(() => "")
     if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
-    throw new ApiError(res.status, outageMessage(res.status, messageOf(body)))
+    const message = messageOf(body)
+    if (concernsEverything(res, message)) waitForServer()
+    throw new ApiError(res.status, outageMessage(res.status, message))
   }
   if (res.status === 204) return undefined as T
   const body = await res.text().catch(() => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { Info } from "lucide-react"
 
 import { api, isOutage } from "@/api/client"
@@ -58,6 +58,10 @@ function formFromProject(project: Project): ProjectForm {
   }
 }
 
+type ClientChoice = Pick<ProjectForm, "clientId" | "clientName2Id" | "leadContactId">
+const clientText = ({ clientId, clientName2Id, leadContactId }: ClientChoice) =>
+  JSON.stringify({ clientId, clientName2Id, leadContactId })
+
 function contactLabel(contact: ClientContact | undefined): string {
   if (!contact) return ""
   return [contact.firstName, contact.lastName].filter(Boolean).join(" ") || ""
@@ -109,11 +113,34 @@ function ProjectDetailPanel({
 }) {
   const { t, language } = useLanguage()
   const { clients } = useClients("")
-  // The whole form as one text: its fields are saved together. No separate edit mode; it follows
-  // what the server has.
-  const draft = useDraft(JSON.stringify(formFromProject(project)), `project:${project.id}`)
-  const form = useMemo(() => JSON.parse(draft.text) as ProjectForm, [draft.text])
-  const setForm = (next: ProjectForm) => draft.set(JSON.stringify(next))
+  // No separate edit mode; the form follows what the server has. Its fields are saved together, but
+  // each has a draft of its own: a colleague's change of one does not touch what was typed into
+  // another. The client, its Name 2 and the lead depend on each other and are one.
+  const saved = formFromProject(project)
+  const draftKey = `project:${project.id}`
+  const drafts = {
+    name: useDraft(saved.name, `${draftKey}:name`, !isAdmin),
+    description: useDraft(saved.description, `${draftKey}:description`, !isAdmin),
+    startDate: useDraft(saved.startDate, `${draftKey}:start`, !isAdmin),
+    endDate: useDraft(saved.endDate, `${draftKey}:end`, !isAdmin),
+    client: useDraft(clientText(saved), `${draftKey}:client`, !isAdmin),
+  }
+  const form: ProjectForm = {
+    ...(JSON.parse(drafts.client.text) as ClientChoice),
+    name: drafts.name.text,
+    description: drafts.description.text,
+    startDate: drafts.startDate.text,
+    endDate: drafts.endDate.text,
+    closed: saved.closed,
+  }
+  const textsOf = (f: ProjectForm) => [
+    [drafts.name, f.name] as const,
+    [drafts.description, f.description] as const,
+    [drafts.startDate, f.startDate] as const,
+    [drafts.endDate, f.endDate] as const,
+    [drafts.client, clientText(f)] as const,
+  ]
+  const setForm = (next: ProjectForm) => textsOf(next).forEach(([draft, text]) => draft.set(text))
   const name2s = clients.find((c) => c.id === form.clientId)?.name2s ?? []
   const [error, setError] = useState("")
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -176,8 +203,11 @@ function ProjectDetailPanel({
       })
       await onUpdated()
     } catch (err) {
-      if (isOutage(err)) draft.keep(JSON.stringify(next))
-      else setError(err instanceof Error ? err.message : t("project.saveFailed"))
+      if (isOutage(err)) textsOf(next).forEach(([draft, text]) => draft.keep(text))
+      else {
+        textsOf(next).forEach(([draft]) => draft.release())
+        setError(err instanceof Error ? err.message : t("project.saveFailed"))
+      }
     }
   }
 
@@ -360,7 +390,10 @@ function ProjectDetailPanel({
           </div>
         </div>
 
-        <DraftNote show={draft.unconfirmed} />
+        {Object.values(drafts).some((d) => d.unconfirmed) && <DraftNote draft={{ unconfirmed: true }} />}
+        {[drafts.name, drafts.description, drafts.startDate, drafts.endDate].map(
+          (d, i) => !d.unconfirmed && <DraftNote key={i} draft={d} />
+        )}
         <FormError>{error}</FormError>
 
         <ProjectLanguagesField project={project} isAdmin={isAdmin} onUpdated={onUpdated} />

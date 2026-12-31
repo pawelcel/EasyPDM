@@ -80,15 +80,16 @@ function ProjectContactsField({
     }
   }
 
-  async function saveRole(id: number, role: string): Promise<boolean> {
+  // Resolves to the error, or null when it was saved.
+  async function saveRole(id: number, role: string): Promise<unknown> {
     setError("")
     try {
       await api.updateProjectContactRole(projectId, id, role)
       await reload()
-      return true
+      return null
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-      return false
+      return err
     }
   }
 

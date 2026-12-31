@@ -39,8 +39,8 @@ function ClientDetailPanel({
   const { t } = useLanguage()
   const editable = useCatalogEditable()
   const [client, setClient] = useState<ClientDetail | null>(null)
-  const name = useDraft(client?.name, `client:${id}`)
-  const location = useDraft(client ? (client.location ?? "") : undefined, `client:${id}:location`)
+  const name = useDraft(client?.name, `client:${id}`, !editable)
+  const location = useDraft(client ? (client.location ?? "") : undefined, `client:${id}:location`, !editable)
   const [nameError, setNameError] = useState("")
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deletingPending, setDeletingPending] = useState(false)
@@ -161,7 +161,8 @@ function ClientDetailPanel({
               </div>
             </>
           )}
-          <DraftNote show={name.unconfirmed || location.unconfirmed} />
+          <DraftNote draft={name} />
+          {!name.unconfirmed && <DraftNote draft={location} />}
           <FormError>{nameError}</FormError>
         </div>
         {editable && (

@@ -112,7 +112,7 @@ function PartSummaryFields({
   const ownerBlocked = user ? !canEditOwnerLocked(item, user.id) : false
   const locked = statusLocked || ownerBlocked
 
-  const name = useDraft(item.fileName, `name:${item.id}`)
+  const name = useDraft(item.fileName, `name:${item.id}`, locked || item.nameLocked)
   const [error, setError] = useState<string | null>(null)
 
   async function saveName() {
@@ -189,7 +189,7 @@ function PartSummaryFields({
           }}
         />
       </div>
-      <DraftNote show={name.unconfirmed} />
+      <DraftNote draft={name} />
 
       {!isAssembly && (rodzaj === "Wykonywana" || rodzaj === "Normalia") && (
         <MaterialField
@@ -438,7 +438,7 @@ function PriceRow({
         </Select>
       </div>
 
-      <DraftNote show={price.unconfirmed} />
+      <DraftNote draft={price} />
       <div className="-mt-1 text-[12.5px] text-muted-foreground">
         {priceDate &&
           (priceBy
@@ -463,12 +463,21 @@ function ProcessesField({
   onSave: (next: ProcessRef[]) => void | Promise<void>
 }) {
   const { t } = useLanguage()
-  const selected = readProcessRefs(item.properties.processes)
+  // Shown until the page has read the item again: the next one is picked on top of these.
+  const [picked, setPicked] = useState<{ itemId: string; next: ProcessRef[] } | null>(null)
+  const selected = picked?.itemId === item.id ? picked.next : readProcessRefs(item.properties.processes)
+
+  async function pick(next: ProcessRef[]) {
+    const mine = { itemId: item.id, next }
+    setPicked(mine)
+    await onSave(next)
+    setPicked((p) => (p === mine ? null : p))
+  }
 
   return (
     <>
       <Label>{t("part.processes")}</Label>
-      <ProcessSelect target={target} value={selected} disabled={disabled} onChange={(next) => void onSave(next)} />
+      <ProcessSelect target={target} value={selected} disabled={disabled} onChange={(next) => void pick(next)} />
     </>
   )
 }

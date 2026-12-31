@@ -126,7 +126,7 @@ function PropertyRow({
   onDelete: () => void
 }) {
   const { t } = useLanguage()
-  const draft = useDraft(value, `prop:${itemId}:${propKey}`)
+  const draft = useDraft(value, `prop:${itemId}:${propKey}`, disabled)
 
   return (
     <TableRow>
@@ -145,7 +145,7 @@ function PropertyRow({
           }}
           className="h-7 text-[13px]"
         />
-        <DraftNote show={draft.unconfirmed} />
+        <DraftNote draft={draft} />
       </TableCell>
       <TableCell className="w-8">
         <Button

@@ -171,6 +171,24 @@ try {
     await page.reload()
     await page.waitForFunction(() => document.querySelector("#part-prop-notes")?.value === "saved, not confirmed")
   })
+  await step("a second change made before the page has read the first is not taken for a colleague's", async () => {
+    const slow = async (route) => {
+      await new Promise((done) => setTimeout(done, 1000))
+      await route.continue()
+    }
+    await page.route(/\/api\/items\?/, slow)
+    const currency = page.locator("#part-price ~ [role=combobox], #part-price ~ button").first()
+    for (const name of ["EUR", "USD"]) {
+      const saved = page.waitForResponse((r) => r.url().endsWith("/properties") && r.request().method() === "PATCH")
+      await currency.click()
+      await page.getByRole("option", { name }).click()
+      assert.equal((await saved).status(), 200)
+    }
+    await page.waitForLoadState("networkidle")
+    await page.unroute(/\/api\/items\?/, slow)
+    const item = new URL(page.url()).searchParams.get("item")
+    assert.equal(await page.evaluate(async (id) => (await (await fetch(`/api/items/${id}`)).json()).properties.currency, item), "USD")
+  })
   await step("the bar over the list holds its buttons, in German at 200% too", async () => {
     await page.setViewportSize({ width: 800, height: 500 })
     const german = await context.newPage()

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
@@ -35,6 +35,8 @@ function ProjectMilestonesCard({
   const [data, setData] = useState<ProjectMilestones | null>(null)
   const [draft, setDraft] = useState("")
   const [error, setError] = useState("")
+  // In state only after the next render, too late for a double click.
+  const adding = useRef(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
   useEffect(() => {
@@ -42,15 +44,16 @@ function ProjectMilestonesCard({
   }, [projectId, reloadKey])
   useReconnected(() => api.getProjectMilestones(projectId).then(setData))
 
+  // Resolves to the error, or null when it was saved.
   async function run(action: () => Promise<ProjectMilestones>) {
     setError("")
     try {
       setData(await action())
       onChanged()
-      return true
+      return null
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-      return false
+      return err
     }
   }
 
@@ -63,15 +66,20 @@ function ProjectMilestonesCard({
     const reordered = arrayMove(data.milestones, ids.indexOf(Number(event.active.id)), ids.indexOf(Number(event.over.id)))
     // Shown in the new order at once; the server's answer confirms it (or puts it back on error).
     setData({ ...data, milestones: reordered })
-    void run(() => api.reorderProjectMilestones(projectId, reordered.map((m) => m.id))).then((ok) => {
-      if (!ok) void run(() => api.getProjectMilestones(projectId))
+    void run(() => api.reorderProjectMilestones(projectId, reordered.map((m) => m.id))).then((err) => {
+      if (err) void run(() => api.getProjectMilestones(projectId))
     })
   }
 
   function add() {
     const name = draft.trim()
-    if (!name) return
-    void run(() => api.addProjectMilestone(projectId, name)).then((ok) => ok && setDraft(""))
+    if (!name || adding.current) return
+    adding.current = true
+    void run(() => api.addProjectMilestone(projectId, name)).then((err) => {
+      adding.current = false
+      // Not what was typed in the meantime.
+      if (!err) setDraft((typed) => (typed.trim() === name ? "" : typed))
+    })
   }
 
   const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(language)
@@ -157,13 +165,13 @@ function MilestoneRow({
   number: number | undefined
   canEdit: boolean
   formatDate: (iso: string) => string
-  onRename: (name: string) => Promise<boolean>
+  onRename: (name: string) => Promise<unknown>
   onDueDate: (dueDate: string) => void
   onToggle: (disabled: boolean) => void
   onDelete: () => void
 }) {
   const { t } = useLanguage()
-  const name = useDraft(m.name, `project-milestone:${m.id}`)
+  const name = useDraft(m.name, `project-milestone:${m.id}`, !canEdit)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: m.id, disabled: !canEdit })
 
   // Saved when the field is left, if it changed; an emptied field goes back.
@@ -174,7 +182,7 @@ function MilestoneRow({
       name.reset()
       return
     }
-    void onRename(trimmed).then((ok) => ok || name.keep())
+    void onRename(trimmed).then((err) => err && name.failed(err))
   }
 
   return (

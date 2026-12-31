@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
@@ -34,20 +34,23 @@ function MilestonesSettingsView() {
   const [languages, setLanguages] = useState<ProjectLanguage[]>([])
   const [error, setError] = useState("")
   const [draft, setDraft] = useState("")
+  // In state only after the next render, too late for a double click.
+  const adding = useRef(false)
   const [deleting, setDeleting] = useState<Milestone | null>(null)
   const [translating, setTranslating] = useState<Milestone | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const defaultLanguage = languages.find((l) => l.isDefault)
   const others = languages.filter((l) => !l.isDefault)
 
+  // Resolves to the error, or null when it was saved.
   const run = useCallback(async (action: () => Promise<MilestoneSettings>) => {
     setError("")
     try {
       setSettings(await action())
-      return true
+      return null
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-      return false
+      return err
     }
   }, [])
 
@@ -65,14 +68,20 @@ function MilestonesSettingsView() {
     const reordered = arrayMove(settings.milestones, ids.indexOf(Number(event.active.id)), ids.indexOf(Number(event.over.id)))
     // Shown in the new order at once; the server's answer confirms it (or puts it back on error).
     setSettings({ ...settings, milestones: reordered })
-    void run(() => api.reorderMilestones(reordered.map((m) => m.id))).then((ok) => {
-      if (!ok) void run(() => api.getMilestones())
+    void run(() => api.reorderMilestones(reordered.map((m) => m.id))).then((err) => {
+      if (err) void run(() => api.getMilestones())
     })
   }
 
   function add() {
-    if (!defaultLanguage || draft.trim() === "") return
-    void run(() => api.addMilestone([{ languageId: defaultLanguage.id, name: draft.trim() }])).then((ok) => ok && setDraft(""))
+    if (!defaultLanguage || draft.trim() === "" || adding.current) return
+    const name = draft.trim()
+    adding.current = true
+    void run(() => api.addMilestone([{ languageId: defaultLanguage.id, name }])).then((err) => {
+      adding.current = false
+      // Not what was typed in the meantime.
+      if (!err) setDraft((typed) => (typed.trim() === name ? "" : typed))
+    })
   }
 
   return (
@@ -149,8 +158,8 @@ function MilestonesSettingsView() {
           others={others}
           onClose={() => setTranslating(null)}
           onSave={async (texts) => {
-            const ok = await run(() => api.updateMilestone(translating.id, texts))
-            if (ok) setTranslating(null)
+            const err = await run(() => api.updateMilestone(translating.id, texts))
+            if (!err) setTranslating(null)
           }}
         />
       )}
@@ -186,7 +195,7 @@ function MilestoneRow({
   defaultLanguage: ProjectLanguage
   translated: number
   otherCount: number
-  onRename: (name: string) => Promise<boolean>
+  onRename: (name: string) => Promise<unknown>
   onTranslate: () => void
   onDelete: () => void
 }) {
@@ -204,7 +213,7 @@ function MilestoneRow({
       name.reset()
       return
     }
-    void onRename(trimmed).then((ok) => ok || name.keep())
+    void onRename(trimmed).then((err) => err && name.failed(err))
   }
 
   return (

@@ -16,8 +16,8 @@ function RoleInput({
   autoFocus: boolean
   placeholder: string
   label: string
-  // Resolves to whether it was saved.
-  onSave: (role: string) => Promise<boolean>
+  // Resolves to the error, or null when it was saved.
+  onSave: (role: string) => Promise<unknown>
 }) {
   const draft = useDraft(role, draftKey)
   return (
@@ -31,10 +31,10 @@ function RoleInput({
         onChange={(e) => draft.set(e.target.value)}
         onBlur={() => {
           const next = draft.text.trim()
-          if (next !== role) void onSave(next).then((ok) => ok || draft.keep())
+          if (next !== role) void onSave(next).then((err) => err && draft.failed(err))
         }}
       />
-      <DraftNote show={draft.unconfirmed} />
+      <DraftNote draft={draft} />
     </div>
   )
 }

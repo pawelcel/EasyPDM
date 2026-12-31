@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { api, UNAUTHORIZED_EVENT } from "@/api/client"
 import type { CurrentUser } from "@/api/types"
 import { AuthContext } from "@/features/auth/auth-context"
+import { keepDraftsOf } from "@/hooks/use-draft"
 import { useReconnected } from "@/hooks/use-reconnected"
 
 function AuthProvider({ children }: { children: ReactNode }) {
@@ -11,7 +12,9 @@ function AuthProvider({ children }: { children: ReactNode }) {
 
   async function refetch() {
     try {
-      setUser(await api.getMe())
+      const me = await api.getMe()
+      keepDraftsOf(me.id)
+      setUser(me)
     } catch {
       setUser(null)
     } finally {

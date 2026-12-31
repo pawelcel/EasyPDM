@@ -214,7 +214,7 @@ function ManufacturerDetailPanel({
   const { t } = useLanguage()
   const editable = useCatalogEditable()
   const [manufacturer, setManufacturer] = useState<ManufacturerDetail | null>(null)
-  const name = useDraft(manufacturer?.name, `manufacturer:${id}`)
+  const name = useDraft(manufacturer?.name, `manufacturer:${id}`, !editable)
   const [nameError, setNameError] = useState("")
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deletingPending, setDeletingPending] = useState(false)
@@ -455,7 +455,7 @@ function ManufacturerDetailPanel({
           ) : (
             <div className="py-1.5 text-[15px] font-semibold">{manufacturer.name}</div>
           )}
-          <DraftNote show={name.unconfirmed} />
+          <DraftNote draft={name} />
           <FormError>{nameError}</FormError>
         </div>
         <CatalogHistoryDialog

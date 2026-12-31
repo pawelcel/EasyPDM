@@ -49,7 +49,10 @@ function CompanySettingsView() {
       window.setTimeout(() => setSavedHint(false), 2000)
     } catch (err) {
       if (isOutage(err)) name.keep()
-      else setError(err instanceof Error ? err.message : t("company.saveFailed"))
+      else {
+        name.release()
+        setError(err instanceof Error ? err.message : t("company.saveFailed"))
+      }
     }
   }
 
@@ -101,7 +104,7 @@ function CompanySettingsView() {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur()
             }}
           />
-          <DraftNote show={name.unconfirmed} />
+          <DraftNote draft={name} />
           {savedHint && <Hint>{t("company.saved")}</Hint>}
         </div>
       </div>

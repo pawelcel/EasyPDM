@@ -49,8 +49,8 @@ function ClientName2DetailPanel({
   const [detail, setDetail] = useState<ClientName2Detail | null>(null)
   const [parentClientName, setParentClientName] = useState("")
   const [parentContacts, setParentContacts] = useState<ClientContact[]>([])
-  const name2 = useDraft(detail?.name2, `client-name2:${name2Id}`)
-  const location = useDraft(detail ? (detail.location ?? "") : undefined, `client-name2:${name2Id}:location`)
+  const name2 = useDraft(detail?.name2, `client-name2:${name2Id}`, !editable)
+  const location = useDraft(detail ? (detail.location ?? "") : undefined, `client-name2:${name2Id}:location`, !editable)
   const [nameError, setNameError] = useState("")
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deletingPending, setDeletingPending] = useState(false)
@@ -179,7 +179,8 @@ function ClientName2DetailPanel({
               </div>
             </>
           )}
-          <DraftNote show={name2.unconfirmed || location.unconfirmed} />
+          <DraftNote draft={name2} />
+          {!name2.unconfirmed && <DraftNote draft={location} />}
           <FormError>{nameError}</FormError>
         </div>
         {editable && (

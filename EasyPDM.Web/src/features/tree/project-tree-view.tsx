@@ -1,6 +1,6 @@
 
 import { useEffect, useState, type CSSProperties } from "react"
-import { api } from "@/api/client"
+import { api, ApiError, UsedInApprovedError } from "@/api/client"
 import {
   itemDisplayLabel,
   projectLabel,
@@ -385,8 +385,25 @@ function ProjectTreeView({
     setBulkDeletingPending(true)
     setBulkError(null)
     try {
-      for (const id of selectedIds) {
-        await api.deleteItem(id)
+      // A component is refused while an approved assembly uses it. That one may be selected too, so
+      // the refused ones are tried again after the others, as long as that gets any further.
+      let left = [...selectedIds]
+      while (left.length > 0) {
+        const refused: string[] = []
+        let reason: unknown
+        for (const id of left) {
+          try {
+            await api.deleteItem(id)
+          } catch (err) {
+            // Gone together with the assembly or folder it was in.
+            if (err instanceof ApiError && err.status === 404) continue
+            if (!(err instanceof UsedInApprovedError)) throw err
+            refused.push(id)
+            reason = err
+          }
+        }
+        if (refused.length === left.length) throw reason
+        left = refused
       }
       setConfirmingBulkDelete(false)
       setSelectedIds(new Set())

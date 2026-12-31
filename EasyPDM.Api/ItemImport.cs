@@ -398,7 +398,8 @@ static partial class ItemImport
             error("productType", "ambiguousName", type);
             return;
         }
-        if (match == Match.One)
+        var typeIsKnown = match == Match.One;
+        if (typeIsKnown)
         {
             entry.Fields["productType"] = type = knownType!;
             if (subtype is null)
@@ -414,7 +415,7 @@ static partial class ItemImport
         if (!plan.NewProducts.TryGetValue(maker, out var types))
             plan.NewProducts[maker] = types = new(StringComparer.Ordinal);
         // A type the catalog does not have takes the spelling of its first row.
-        if (knownType is null)
+        if (!typeIsKnown)
             entry.Fields["productType"] = type = types.Keys.FirstOrDefault(t => t.Equals(type, StringComparison.OrdinalIgnoreCase)) ?? type;
         if (!types.TryGetValue(type, out var subtypes))
             types[type] = subtypes = new(StringComparer.OrdinalIgnoreCase);
