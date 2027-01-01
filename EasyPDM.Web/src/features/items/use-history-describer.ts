@@ -66,6 +66,12 @@ export function useHistoryDescriber() {
         return t("history.folderRemoved", { folder: value(entry.oldValue) })
       case "candidate_accepted":
         return t("history.candidateAccepted", { name: value(entry.newValue) })
+      case "drawing_linked":
+        return t("history.drawingLinked", { item: value(entry.key) })
+      case "drawing_unlinked":
+        return t("history.drawingUnlinked", { item: value(entry.key) })
+      case "drawing_checked":
+        return t("history.drawingChecked", { item: value(entry.key), revision: entry.newValue ?? "" })
       case "project":
         return t("history.projectChanged", { from: value(entry.oldValue), to: value(entry.newValue) })
     }

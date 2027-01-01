@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { FilterX, SlidersHorizontal } from "lucide-react"
 
 import { api } from "@/api/client"
-import type { Item, Project } from "@/api/types"
+import { hasLifecycle, type Item, type Project } from "@/api/types"
 import { PhoneBackButton } from "@/components/phone-back-button"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -315,9 +315,8 @@ function ItemList({
       : items.filter((item) => {
           if (recordType === "part" && item.itemType !== "part") return false
           if (recordType === "assembly" && item.itemType !== "assembly") return false
-          if (recordType === "other" && (item.itemType === "part" || item.itemType === "assembly")) {
-            return false
-          }
+          if (recordType === "drawing" && item.itemType !== "drawing") return false
+          if (recordType === "other" && hasLifecycle(item)) return false
           if (!matchesKindFilter(item, partKind)) return false
           if (manufacturer && item.properties.manufacturer !== manufacturer) return false
           if (productType && item.properties.productType !== productType) return false
@@ -497,7 +496,7 @@ function ItemList({
                 {t("item.duplicate")}
               </Button>
             )}
-            {(selectedItem.itemType === "part" || selectedItem.itemType === "assembly") && (
+            {hasLifecycle(selectedItem) && (
               <ItemDocumentationDialog
                 item={selectedItem}
                 trigger={

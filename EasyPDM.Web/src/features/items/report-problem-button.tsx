@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { TriangleAlert } from "lucide-react"
 
-import { itemDisplayLabel, type Item } from "@/api/types"
+import { hasLifecycle, itemDisplayLabel, type Item } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { ReportProblemDialog } from "@/features/items/report-problem-dialog"
 import { useProblemCounts } from "@/features/items/use-problem-counts"
@@ -30,7 +30,7 @@ function ReportProblemButton({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openNow])
 
-  if (item.itemType !== "part" && item.itemType !== "assembly") return null
+  if (!hasLifecycle(item)) return null
 
   return (
     <>

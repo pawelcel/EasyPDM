@@ -17,6 +17,7 @@ import {
   bomPositionLabel,
   canEditOwnerLocked,
   fileTypeLabel,
+  hasLifecycle,
   isLocked,
   itemDisplayLabel,
   itemTypeLabelKey,
@@ -42,6 +43,8 @@ import { AddTagRow } from "@/features/tags/add-tag-row"
 import { AttachmentsPanel } from "@/features/items/attachments-panel"
 import { useAuth } from "@/features/auth/use-auth"
 import { ItemDocumentationDialog } from "@/features/items/documentation-dialog"
+import { DrawingLinksPanel } from "@/features/items/drawing-links-panel"
+import { DrawingPropertyForm } from "@/features/items/drawing-property-form"
 import { CandidatesPanel } from "@/features/items/candidates-panel"
 import { ProblemsPanel } from "@/features/items/problems-panel"
 import { useProblemCounts } from "@/features/items/use-problem-counts"
@@ -128,13 +131,16 @@ function propertyEditorEntries(item: Item): Record<string, unknown> {
 // oba pola w bazie są w ich przypadku puste).
 function ItemNameField({
   item,
+  disabled,
   onChanged,
 }: {
   item: Item
+  // A drawing has a status and an owner; a folder and a file are always open.
+  disabled: boolean
   onChanged: () => void | Promise<void>
 }) {
   const { t } = useLanguage()
-  const name = useDraft(item.fileName, `name:${item.id}`)
+  const name = useDraft(item.fileName, `name:${item.id}`, disabled)
   const [error, setError] = useState<string | null>(null)
 
   async function saveName() {
@@ -154,10 +160,12 @@ function ItemNameField({
 
   return (
     <div className="flex flex-col gap-1.5">
+      {isLocked(item) ? <Hint>{t("part.lockedHint")}</Hint> : disabled && <Hint>{t("item.ownerLockedHint")}</Hint>}
       <Label htmlFor="item-name">{t("common.name")}</Label>
       <Input
         id="item-name"
         value={name.text}
+        disabled={disabled}
         aria-invalid={name.unconfirmed || undefined}
         onChange={(e) => name.set(e.target.value)}
         onBlur={saveName}
@@ -234,7 +242,7 @@ function ItemDetailPanel({
   const problemsRef = useRef<HTMLDivElement>(null)
   const canDuplicate =
     (item.itemType === "part" || item.itemType === "assembly") && onDuplicated !== undefined
-  const canDownloadDocumentation = item.itemType === "part" || item.itemType === "assembly"
+  const canDownloadDocumentation = hasLifecycle(item)
   // Niezależne od isLocked (status 'w_pracy') — dopóki właściciel ma tego elementu
   // zablokowanego, tylko on może edytować (nawet admin nie omija tego).
   const ownerEditable = user ? canEditOwnerLocked(item, user.id) : true
@@ -436,7 +444,7 @@ function ItemDetailPanel({
             </>
           )}
 
-          {(item.itemType === "part" || item.itemType === "assembly") && (
+          {hasLifecycle(item) && (
             <div className="mt-2">
               <StatusControl item={item} disabled={!ownerEditable} onChanged={refreshAfterAction} />
               <OwnerControl item={item} onChanged={refreshAfterAction} />
@@ -449,9 +457,9 @@ function ItemDetailPanel({
             </div>
           )}
 
-          {(item.itemType === "folder" || item.itemType === "file") && (
+          {(item.itemType === "folder" || item.itemType === "file" || item.itemType === "drawing") && (
             <div className="mt-3">
-              <ItemNameField item={item} onChanged={refreshAfterAction} />
+              <ItemNameField item={item} disabled={isLocked(item) || !ownerEditable} onChanged={refreshAfterAction} />
             </div>
           )}
 
@@ -556,6 +564,8 @@ function ItemDetailPanel({
             />
           )}
         </>
+      ) : item.itemType === "drawing" ? (
+        <DrawingPropertyForm item={item} disabled={isLocked(item) || !ownerEditable} onChanged={refreshAfterAction} />
       ) : (
         <PropertyEditor
           itemId={item.id}
@@ -657,6 +667,17 @@ function ItemDetailPanel({
 
       {item.itemType === "assembly" && item.projectId && <AssemblyMilestonesCard itemId={item.id} reloadKey={assigneesVersion} />}
 
+      {hasLifecycle(item) && (
+        <DrawingLinksPanel
+          item={item}
+          editable={!isLocked(item) && ownerEditable}
+          ownerEditable={ownerEditable}
+          refreshSignal={historyRefreshSignal}
+          onOpenItem={onSelectChild && ((id) => onSelectChild(id, undefined))}
+          onChanged={refreshAfterAction}
+        />
+      )}
+
       {(item.itemType === "part" || item.itemType === "assembly") && (
         <CandidatesPanel
           itemId={item.id}
@@ -717,12 +738,13 @@ function ItemDetailPanel({
         </>
       )}
 
-      {(item.itemType === "part" || item.itemType === "assembly" || item.itemType === "file") && (
+      {item.itemType !== "folder" && (
         <>
           <SectionLabel>{t("item.attachments")}</SectionLabel>
           <AttachmentsPanel
             itemId={item.id}
             key={acceptedCandidates}
+            ofDrawing={item.itemType === "drawing"}
             locked={isLocked(item) || !ownerEditable}
             lockedHint={!ownerEditable && !isLocked(item) ? t("item.ownerLockedHint") : undefined}
             onChanged={refreshAfterAction}
@@ -767,7 +789,7 @@ function ItemDetailPanel({
 
     </div>
 
-      {(item.itemType === "part" || item.itemType === "assembly") && (
+      {hasLifecycle(item) && (
         <div ref={problemsRef} className={PANEL_CARD}>
           <ProblemsPanel itemId={item.id} />
         </div>
@@ -779,7 +801,7 @@ function ItemDetailPanel({
         </div>
       )}
 
-      {(item.itemType === "part" || item.itemType === "assembly") && (
+      {hasLifecycle(item) && (
         <div className={PANEL_CARD}>
           <ItemHistoryPanel itemId={item.id} revisionNumber={item.revisionNumber} refreshSignal={historyRefreshSignal + bomVersion} />
         </div>

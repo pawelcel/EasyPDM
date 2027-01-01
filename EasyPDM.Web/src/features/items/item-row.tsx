@@ -1,5 +1,6 @@
 import { fileTypeLabel, itemDisplayLabel, itemTypeLabelKey, type Item } from "@/api/types"
 import { ProblemMark } from "@/features/items/problem-mark"
+import { ToCheckMark } from "@/features/items/to-check-mark"
 import { cn } from "@/lib/utils"
 import { iconColorClass, itemIcon } from "@/lib/item-visuals"
 import { useLanguage } from "@/i18n/use-language"
@@ -34,6 +35,7 @@ function ItemRow({
         <div className="flex items-center gap-1.5">
           <span className="truncate">{itemDisplayLabel(item)}</span>
           <ProblemMark itemId={item.id} />
+          <ToCheckMark item={item} />
         </div>
         <div className="truncate text-[12px] text-muted-foreground">
           {typeLabel}

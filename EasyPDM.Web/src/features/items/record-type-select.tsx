@@ -8,13 +8,14 @@ import {
 import type { TranslationKey } from "@/i18n/translations"
 import { useLanguage } from "@/i18n/use-language"
 
-export type RecordType = "all" | "project" | "part" | "assembly" | "other"
+export type RecordType = "all" | "project" | "part" | "assembly" | "drawing" | "other"
 
 const OPTIONS: { value: RecordType; labelKey: TranslationKey }[] = [
   { value: "all", labelKey: "filter.allTypes" },
   { value: "project", labelKey: "itemType.project" },
   { value: "part", labelKey: "itemType.part" },
   { value: "assembly", labelKey: "itemType.assembly" },
+  { value: "drawing", labelKey: "itemType.drawing" },
   { value: "other", labelKey: "filter.other" },
 ]
 

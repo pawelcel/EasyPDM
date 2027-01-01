@@ -812,7 +812,7 @@ static class SettingsEndpoints
     // osobno — zakupowe i klienta dzielą prefiks z odpowiednim rodzajem Części, więc nie
     // potrzebują tu własnych wpisów. Mapowanie: ItemEndpoints.AssemblyPrefixKind.
     private static readonly string[] ItemNumberPrefixKinds =
-        ["Wykonywana", "Zakupowa", "Normalia", "Klienta", "Zlozenie"];
+        ["Wykonywana", "Zakupowa", "Normalia", "Klienta", "Zlozenie", ItemEndpoints.DrawingPrefixKind];
 
     // Wspólna logika pg_dump + spakowanie magazynu plików w ZIP — używana zarówno przez
     // GET /api/settings/backup (pobranie ręczne, zwraca do przeglądarki), jak i przez

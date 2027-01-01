@@ -234,7 +234,7 @@ static class ItemEndpoints
             return Results.Created($"/api/items/{itemId}", new { id = itemId });
         });
 
-        // POST /api/projects/{projectId}/nodes   body: { "name": "...", "itemType": "folder"|"part"|"file"|"assembly", "properties": {...}, "parentId": "..." }
+        // POST /api/projects/{projectId}/nodes   body: { "name": "...", "itemType": "folder"|"part"|"file"|"assembly"|"drawing", "properties": {...}, "parentId": "..." }
         // Tworzy Folder, Część, Złożenie albo Plik bez zawartości (bez uploadu) — Folder/Część/Złożenie
         // to kontenery bez własnego pliku; "file" utworzony tędy to plik "na razie bez zawartości"
         // (można ją dograć później przez POST /api/projects/{projectId}/items z parentId).
@@ -255,8 +255,8 @@ static class ItemEndpoints
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("A name is required.");
-            if (body.ItemType != "folder" && body.ItemType != "part" && body.ItemType != "file" && body.ItemType != "assembly")
-                return Results.BadRequest("Invalid item type — allowed: 'folder', 'part', 'file', 'assembly'.");
+            if (body.ItemType is not ("folder" or "part" or "file" or "assembly" or "drawing"))
+                return Results.BadRequest("Invalid item type — allowed: 'folder', 'part', 'file', 'assembly', 'drawing'.");
             if (body.Properties is { ValueKind: not System.Text.Json.JsonValueKind.Object })
                 return Results.BadRequest("'properties' must be an object.");
             if (body.Properties.HasValue && ItemPropertyShapes.Validate(body.Properties.Value) is { } shapeError)
@@ -314,9 +314,12 @@ static class ItemEndpoints
                 && rodzajEl.ValueKind == JsonValueKind.String
                 ? rodzajEl.GetString()
                 : null;
-            string? rodzaj = body.ItemType == "assembly"
-                ? AssemblyPrefixKind(propertyRodzaj)
-                : propertyRodzaj;
+            string? rodzaj = body.ItemType switch
+            {
+                "assembly" => AssemblyPrefixKind(propertyRodzaj),
+                "drawing" => DrawingPrefixKind,
+                _ => propertyRodzaj,
+            };
 
             // show_in_tree=false gdy element od razu powstaje jako podelement (parentId podany) —
             // inaczej pokazywałby się PODWÓJNIE: jako korzeń projektu ORAZ zagnieżdżony pod
@@ -325,27 +328,30 @@ static class ItemEndpoints
                 INSERT INTO items (id, project_id, item_type, file_name, properties, item_number, item_number_prefix, item_number_digits, item_number_with_name, revision_in_file_name, status, revision_number, modified_at, root_position, owner_id, owner_locked, created_by, show_in_tree)
                 VALUES (
                     @id, @projectId, @itemType, @name, @props::jsonb,
-                    CASE WHEN @itemType IN ('part', 'assembly')
+                    CASE WHEN @itemType IN ('part', 'assembly', 'drawing')
                          THEN next_item_number((SELECT prefix FROM item_number_prefixes WHERE rodzaj = @rodzaj), {ItemNumbering.NewDigitsSql})
                          ELSE NULL END,
-                    CASE WHEN @itemType IN ('part', 'assembly')
+                    CASE WHEN @itemType IN ('part', 'assembly', 'drawing')
                          THEN (SELECT prefix FROM item_number_prefixes WHERE rodzaj = @rodzaj)
                          ELSE NULL END,
                     -- Zamrażane razem z prefiksem i z tego samego powodu: makro zapisze plik
                     -- pod tą nazwą, a plik na dysku nie przeliczy się po zmianie ustawień.
-                    CASE WHEN @itemType IN ('part', 'assembly')
+                    CASE WHEN @itemType IN ('part', 'assembly', 'drawing')
                          THEN {ItemNumbering.NewDigitsSql}
                          ELSE NULL END,
-                    CASE WHEN @itemType IN ('part', 'assembly')
+                    CASE WHEN @itemType IN ('part', 'assembly', 'drawing')
                          THEN (SELECT item_number_with_name FROM system_state WHERE id)
                          ELSE NULL END,
-                    CASE WHEN @itemType IN ('part', 'assembly') THEN {ItemNumbering.NewRevisionInFileNameSql} ELSE NULL END,
-                    CASE WHEN @itemType IN ('part', 'assembly') THEN 'w_pracy' ELSE NULL END,
-                    CASE WHEN @itemType IN ('part', 'assembly') THEN 1 ELSE NULL END,
+                    -- The files of a drawing are added under their own names, which need not tell the revision:
+                    -- with false here the file of an earlier revision is told apart by its revision.
+                    CASE WHEN @itemType IN ('part', 'assembly') THEN {ItemNumbering.NewRevisionInFileNameSql}
+                         WHEN @itemType = 'drawing' THEN false ELSE NULL END,
+                    CASE WHEN @itemType IN ('part', 'assembly', 'drawing') THEN 'w_pracy' ELSE NULL END,
+                    CASE WHEN @itemType IN ('part', 'assembly', 'drawing') THEN 1 ELSE NULL END,
                     now(),
                     COALESCE((SELECT MAX(root_position) FROM items WHERE project_id = @projectId), 0) + 1,
-                    CASE WHEN @itemType IN ('part', 'assembly') THEN @ownerId ELSE NULL END,
-                    @itemType IN ('part', 'assembly'),
+                    CASE WHEN @itemType IN ('part', 'assembly', 'drawing') THEN @ownerId ELSE NULL END,
+                    @itemType IN ('part', 'assembly', 'drawing'),
                     @ownerId,
                     @showInTree
                 )
@@ -665,7 +671,8 @@ static class ItemEndpoints
                                WHERE ia.item_id = i.id AND ia.preview_role IS NOT NULL) AS kind_locked,
                        i.item_number_with_name,
                        EXISTS (SELECT 1 FROM item_relations r WHERE r.child_id = i.id) AS has_parent,
-                       i.revision_in_file_name
+                       i.revision_in_file_name,
+                       i.item_type = 'drawing' AND {{DrawingEndpoints.ToCheckSql}} AS to_check
                 FROM items i
                 LEFT JOIN users u ON u.id = i.owner_id
                 -- search_text (migration 097): the name, the number as typed and as shown, and the
@@ -732,7 +739,7 @@ static class ItemEndpoints
                         ["kindLocked"] = reader.GetBoolean(18),
                     // Nazwy też nie: wchodzi do nazwy tych plików, chyba że element powstał bez
                     // nazwy w nazwie rekordu (zob. PATCH /name).
-                    ["nameLocked"] = reader.GetBoolean(18) && (reader.IsDBNull(19) || reader.GetBoolean(19)),
+                    ["nameLocked"] = reader.GetString(7) != "drawing" && reader.GetBoolean(18) && (reader.IsDBNull(19) || reader.GetBoolean(19)),
                         // Pełna nazwa rekordu z serwera: numer i -- zależnie od ustawienia zamrożonego
                         // na elemencie -- nazwa w nawiasie. Klienci jej nie składają (zob. ItemNumbering).
                         ["revisionInFileName"] = ItemNumbering.RevisionInFileName(reader),
@@ -748,6 +755,8 @@ static class ItemEndpoints
                         // ukryty w korzeniu przez "Usuń ze struktury", jak i ten, który stoi w
                         // folderze. Razem odróżniają element odłożony od wstawionego gdzieś.
                         ["hasParent"] = reader.GetBoolean(20),
+                        // A drawing of an item that has got a new revision since (DrawingEndpoints.cs).
+                        ["toCheck"] = reader.GetBoolean(22),
                         ["status"] = reader.IsDBNull(11) ? null : reader.GetString(11),
                         ["isLocked"] = IsLocked(reader.GetString(7), reader.IsDBNull(11) ? null : reader.GetString(11)),
                         ["revisionNumber"] = reader.IsDBNull(12) ? null : reader.GetInt32(12),
@@ -850,7 +859,7 @@ static class ItemEndpoints
                     ["kindLocked"] = reader.GetBoolean(18),
                     // Nazwy też nie: wchodzi do nazwy tych plików, chyba że element powstał bez
                     // nazwy w nazwie rekordu (zob. PATCH /name).
-                    ["nameLocked"] = reader.GetBoolean(18) && (reader.IsDBNull(19) || reader.GetBoolean(19)),
+                    ["nameLocked"] = reader.GetString(7) != "drawing" && reader.GetBoolean(18) && (reader.IsDBNull(19) || reader.GetBoolean(19)),
                     // Pełna nazwa rekordu z serwera: numer i -- zależnie od ustawienia zamrożonego
                     // na elemencie -- nazwa w nawiasie. Klienci jej nie składają (zob. ItemNumbering).
                     ["revisionInFileName"] = ItemNumbering.RevisionInFileName(reader),
@@ -929,7 +938,7 @@ static class ItemEndpoints
                     ["kindLocked"] = reader.GetBoolean(18),
                     // Nazwy też nie: wchodzi do nazwy tych plików, chyba że element powstał bez
                     // nazwy w nazwie rekordu (zob. PATCH /name).
-                    ["nameLocked"] = reader.GetBoolean(18) && (reader.IsDBNull(19) || reader.GetBoolean(19)),
+                    ["nameLocked"] = reader.GetString(7) != "drawing" && reader.GetBoolean(18) && (reader.IsDBNull(19) || reader.GetBoolean(19)),
                     // Pełna nazwa rekordu z serwera: numer i -- zależnie od ustawienia zamrożonego
                     // na elemencie -- nazwa w nawiasie. Klienci jej nie składają (zob. ItemNumbering).
                     ["revisionInFileName"] = ItemNumbering.RevisionInFileName(reader),
@@ -1114,8 +1123,8 @@ static class ItemEndpoints
             var itemType = info.Value.ItemType;
             var currentStatus = info.Value.Status;
 
-            if (itemType != "part" && itemType != "assembly")
-                return Results.BadRequest("Only parts and assemblies have a status.");
+            if (!HasLifecycle(itemType))
+                return Results.BadRequest("Only parts, assemblies and drawings have a status.");
 
             var user = (CurrentUser)ctx.Items["CurrentUser"]!;
             // Jedyne miejsce w API, gdzie admin OMIJA blokadę właściciela (w odróżnieniu od
@@ -1412,8 +1421,8 @@ static class ItemEndpoints
             if (!await HasProjectAccessAsync(conn, ctx, info.Value.ProjectId))
                 return ProjectAccessForbidden();
 
-            if (info.Value.ItemType != "part" && info.Value.ItemType != "assembly")
-                return Results.BadRequest("Only parts and assemblies have an owner lock.");
+            if (!HasLifecycle(info.Value.ItemType))
+                return Results.BadRequest("Only parts, assemblies and drawings have an owner lock.");
             if (info.Value.Status == "wydany" || info.Value.Status == "anulowana")
                 return Results.BadRequest("Released or cancelled items cannot be locked — they are always unlocked.");
 
@@ -1455,8 +1464,8 @@ static class ItemEndpoints
             if (!await HasProjectAccessAsync(conn, ctx, info.Value.ProjectId))
                 return ProjectAccessForbidden();
 
-            if (info.Value.ItemType != "part" && info.Value.ItemType != "assembly")
-                return Results.BadRequest("Only parts and assemblies have an owner lock.");
+            if (!HasLifecycle(info.Value.ItemType))
+                return Results.BadRequest("Only parts, assemblies and drawings have an owner lock.");
             if (info.Value.Status == "wydany" || info.Value.Status == "anulowana")
                 return Results.BadRequest("Released and cancelled items are always unlocked.");
             if (!IsOwnerLocked(info.Value.OwnerId, info.Value.OwnerLocked))
@@ -1684,7 +1693,13 @@ static class ItemEndpoints
     // (wyjątek: Cena/waluta/brutto-netto — patrz PropertyEndpoints). Folder/plik nie mają
     // statusu (null), więc nigdy nie są traktowane jako zablokowane.
     internal static bool IsLocked(string itemType, string? status) =>
-        (itemType == "part" || itemType == "assembly") && status != "w_pracy";
+        HasLifecycle(itemType) && status != "w_pracy";
+
+    // A status, revisions and an owner; a folder and a file have none.
+    internal static bool HasLifecycle(string itemType) => itemType is "part" or "assembly" or "drawing";
+
+    // The key of the drawings' number prefix among the kinds (item_number_prefixes).
+    internal const string DrawingPrefixKind = "Rysunek";
 
     // Co wolno podpiąć jako dziecko pod czym w strukturze:
     //   folder    -> wszystko (folder/część/złożenie/plik)

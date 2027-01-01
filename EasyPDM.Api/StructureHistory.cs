@@ -28,7 +28,7 @@ static class StructureHistory
             SELECT c.id, CASE WHEN @before IS NULL THEN 'folder_added' ELSE 'folder_removed' END,
                    NULL, CASE WHEN @after IS NULL THEN p.file_name END, CASE WHEN @before IS NULL THEN p.file_name END, @user
             FROM items_all p, items_all c
-            WHERE p.id = @parent AND c.id = @child AND p.item_type = 'folder' AND c.item_type IN ('part', 'assembly')
+            WHERE p.id = @parent AND c.id = @child AND p.item_type = 'folder' AND c.item_type IN ('part', 'assembly', 'drawing')
               AND (@before IS NULL OR @after IS NULL);
             """, conn, tx);
         cmd.Parameters.AddWithValue("parent", parentId);
@@ -76,7 +76,7 @@ static class StructureHistory
     public const string BrokenLink = """
         ((p.item_type = 'assembly' AND r.child_id = ANY(@ids) AND NOT r.parent_id = ANY(@ids))
           OR (p.item_type = 'folder' AND r.parent_id = ANY(@ids) AND NOT r.child_id = ANY(@ids)
-              AND c.item_type IN ('part', 'assembly')))
+              AND c.item_type IN ('part', 'assembly', 'drawing')))
         """;
 
     // Called before the change, with the items about to be moved.
@@ -88,7 +88,7 @@ static class StructureHistory
             FROM items_all i
             LEFT JOIN projects o ON o.id = i.project_id
             LEFT JOIN projects n ON n.id = @project
-            WHERE i.id = ANY(@ids) AND i.item_type IN ('part', 'assembly') AND i.project_id IS DISTINCT FROM @project;
+            WHERE i.id = ANY(@ids) AND i.item_type IN ('part', 'assembly', 'drawing') AND i.project_id IS DISTINCT FROM @project;
             """, conn, tx);
         cmd.Parameters.AddWithValue("ids", ids.ToArray());
         cmd.Parameters.Add(new NpgsqlParameter("project", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)projectId ?? DBNull.Value });

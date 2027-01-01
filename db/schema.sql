@@ -151,7 +151,7 @@ CREATE TABLE items_all (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id          UUID REFERENCES projects(id) ON DELETE CASCADE, -- NULL = element bez projektu, widoczny tylko przez "Cała baza"
     item_type           TEXT NOT NULL DEFAULT 'file'
-                            CHECK (item_type IN ('folder', 'part', 'file', 'assembly')),
+                            CONSTRAINT items_item_type_check CHECK (item_type IN ('folder', 'part', 'file', 'assembly', 'drawing')),
     item_number         INTEGER,                -- numer nadawany automatycznie Częściom i Złożeniom (item_number_seq)
     item_number_prefix  TEXT,                    -- opcjonalny prefiks-litera, zamrożony przy tworzeniu wg rodzaju + item_number_prefixes
     item_number_digits  INTEGER,                 -- dopełnienie numeru zerami, zamrożone przy tworzeniu wg system_state.item_number_digits; NULL = bez dopełniania; ujemne = zapis szesnastkowy (migracja 102)
@@ -788,7 +788,7 @@ CREATE TABLE item_change_history (
     item_id   UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     change    TEXT NOT NULL CHECK (change IN ('name', 'property_set', 'property_removed', 'tag_added', 'tag_removed',
                                                 'bom_added', 'bom_quantity', 'bom_removed', 'folder_added', 'folder_removed', 'project',
-                                                'candidate_accepted')),
+                                                'candidate_accepted', 'drawing_linked', 'drawing_unlinked', 'drawing_checked')),
     prop_key  TEXT,
     old_value TEXT,
     new_value TEXT,
@@ -797,6 +797,19 @@ CREATE TABLE item_change_history (
 );
 CREATE INDEX idx_item_change_history_item ON item_change_history (item_id);
 GRANT SELECT, INSERT ON item_change_history TO CURRENT_USER;
+
+-- What a drawing (item_type 'drawing') shows (DrawingEndpoints.cs). Not a BOM and never part of one.
+-- checked_revision: the item's revision the drawing was last checked against; the item having a
+-- higher one makes the drawing "to be checked".
+CREATE TABLE item_drawing_links (
+    drawing_id       UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
+    item_id          UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
+    checked_revision INTEGER NOT NULL,
+    PRIMARY KEY (drawing_id, item_id),
+    CHECK (drawing_id <> item_id)
+);
+CREATE INDEX idx_item_drawing_links_item ON item_drawing_links (item_id);
+GRANT SELECT, INSERT, UPDATE, DELETE ON item_drawing_links TO CURRENT_USER;
 
 -- Who changed what in projects, clients, manufacturers, processes and materials (CatalogHistory.cs).
 -- entity_id has no foreign key on purpose: the entry about a deletion must outlive what was deleted,

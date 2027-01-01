@@ -73,7 +73,7 @@ export interface Project {
   languageIds: number[]
 }
 
-export type ItemType = "folder" | "part" | "file" | "assembly"
+export type ItemType = "folder" | "part" | "file" | "assembly" | "drawing"
 
 export type ItemStatus = "w_pracy" | "sprawdzany" | "wydany" | "anulowana"
 
@@ -112,7 +112,12 @@ export const STATUS_LABEL_KEYS: Record<ItemStatus, TranslationKey> = {
 }
 
 export function isLocked(item: Pick<Item, "itemType" | "status">): boolean {
-  return (item.itemType === "part" || item.itemType === "assembly") && item.status !== "w_pracy"
+  return hasLifecycle(item) && item.status !== "w_pracy"
+}
+
+// A status, revisions and an owner; a folder and a file have none.
+export function hasLifecycle(item: Pick<Item, "itemType">): boolean {
+  return item.itemType === "part" || item.itemType === "assembly" || item.itemType === "drawing"
 }
 
 // Folder/Część/Złożenie mają stałe, tłumaczone nazwy (klucz do t()) — Plik pokazuje zamiast
@@ -127,6 +132,8 @@ export function itemTypeLabelKey(
       return "itemType.part"
     case "assembly":
       return "itemType.assembly"
+    case "drawing":
+      return "itemType.drawing"
     case "file":
       return undefined
   }
@@ -207,6 +214,8 @@ export interface Item {
   showInTree: boolean
   // Czy element jest czyimś dzieckiem w strukturze (folder, złożenie) -- zob. GET /api/items.
   hasParent?: boolean
+  // A drawing of an item that has got a new revision since it was last checked.
+  toCheck?: boolean
   status: ItemStatus | null
   revisionNumber: number | null
   revisionLabel: string | null
@@ -215,6 +224,25 @@ export interface Item {
   ownerLocked: boolean
   ownerDisplayName: string | null
   tags: string[]
+}
+
+// GET /api/items/{id}/drawing-links: of a drawing the items it shows, of a part or an assembly its drawings.
+export interface DrawingLink {
+  id: string
+  itemType: ItemType
+  fileName: string
+  itemNumber: number | null
+  itemNumberPrefix: string | null
+  itemNumberLabel: string | null
+  recordName: string | null
+  status: ItemStatus | null
+  revisionLabel: string | null
+  documentNumber: string | null
+  // Of the item shown, whichever side is asked for.
+  shownRevision: number | null
+  shownRevisionLabel: string | null
+  checkedRevisionLabel: string
+  toCheck: boolean
 }
 
 // Właściciel (part/assembly) — dopóki ownerLocked=true, tylko ownerId może edytować
@@ -322,6 +350,9 @@ export type HistoryEventType =
   | "folder_removed"
   | "project"
   | "candidate_accepted"
+  | "drawing_linked"
+  | "drawing_unlinked"
+  | "drawing_checked"
 
 export interface HistoryEntry {
   type: HistoryEventType

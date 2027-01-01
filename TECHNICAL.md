@@ -137,9 +137,10 @@ PostgreSQL 18.
 
 ### Data model — items and structure
 
-Four item types (`item_type`): **Folder** (a plain container), **Part**/**Assembly**
+Five item types (`item_type`): **Folder** (a plain container), **Part**/**Assembly**
 (have a number from the global sequence, a status, a revision, and an owner), **Other
-file** (any file with no structure underneath). The tree/BOM structure is a separate
+file** (any file with no structure underneath), **Drawing** (`drawing`, 109: a drawing with a number,
+status, revision and owner of its own, see below). The tree/BOM structure is a separate
 `item_relations` table (`parent_id`, `child_id`, `quantity`, `position`) — this lets the
 same Part/Assembly be a shared component in several assemblies/projects at once. Folders and
 Files are shared the same way: "Existing item" in the add dialog lists every folder and file
@@ -164,7 +165,7 @@ What's allowed as a child of what (enforced both in the backend and the frontend
 
 | Parent | Allowed children |
 |---|---|
-| Project / Folder | anything (Folder, Part, Assembly, File) |
+| Project / Folder | anything (Folder, Part, Assembly, Drawing, File) |
 | Assembly | only Part and Assembly (BOM) |
 | Part / File | nothing — these are leaves of the structure |
 
@@ -455,10 +456,20 @@ version whatever the setting says. It is refused in review, and while somebody o
 candidate's author holds the item: their unsent work would silently replace the picked file.
 `based_on` is the CAD version the author started from, found by the stamp the add-on sends.
 
-From a Project/Assembly/Part
+A **drawing** (`item_type = 'drawing'`, `DrawingEndpoints.cs`) is for the drawings that do not belong to
+exactly one part: several of one part, one of several parts, a diagram of none. What it shows is in
+`item_drawing_links`, which is not the BOM: no quantity, no cost, and a drawing is never a component.
+`checked_revision` on the link is the revision of the item the drawing was last checked against; while
+the item has a higher one, `GET /api/items` says `toCheck`. "Checked" is allowed in every status, since
+mostly it is a released drawing the new revision has not touched, and the mark stops nothing. The links
+themselves change only while the drawing is in progress. `documentNumber` is an ordinary property, so
+the search finds it; the number prefix has the key `Rysunek`. Drawings sent with a part by the CAD
+add-ons stay attachments of that part. A drawing has no candidates and no Duplicate.
+
+From a Project/Assembly/Part/Drawing
 you can download **documentation** — a ZIP collected from all attachments within a given
 scope (the whole project, or a given Assembly/Part together with its subtree), with a
-choice of which file extensions to include.
+choice of which file extensions to include. The drawings linked to what is in the scope come with it.
 
 The FreeCAD add-on always sends the file over HTTP. A path from `GET /api/config` does not prove the client and the server share a disk: with FreeCAD on Windows and the server in Docker, `os.makedirs` happily created a local `C:\data\storage`, the copy went there, and `/register` failed; when the row already existed, a re-send reported success with nothing sent. The SolidWorks macros still try `/register` first, but they create only the last folder level, so a storage root that does not exist on the client sends them to HTTP. The SolidWorks macro registers a same-name file again after copying it over the old one, with its version stamp (`contentVersion`, see `POST /api/items/cad-versions`), so the server records the new file; a server before 0.7 refuses that, and the copy is then left as it is.
 
@@ -1243,6 +1254,9 @@ somebody else's.
 | POST | `/api/items/{id}/candidates`, `/api/candidates/{id}/files`, `/api/candidates/{id}/submit` | send a candidate: start it / one file, as an ordinary upload (`role` required) / finish it with `{ bom, mass, material, comment, baseVersion, baseHash }` |
 | GET | `/api/items/{id}/candidates`, `/api/candidate-files/{id}/file`, `/api/my-work/candidates` | an item's candidates and whether I may pick / a file of one / items waiting for my decision |
 | POST/DELETE | `/api/candidates/{id}/accept`, `/api/candidates/{id}` | make a candidate the item's file (`{ removeMissing }`: also drop BOM lines it does not have; the project's lead, or an administrator without one) / withdraw or decline it |
+| GET | `/api/items/{id}/drawing-links` | of a drawing the items it shows, of a part or an assembly its drawings, with `toCheck` |
+| POST/DELETE | `/api/items/{id}/shown-items`, `/api/items/{id}/shown-items/{itemId}` | link a drawing to a part or an assembly (`{ itemId }`) / remove the link (drawing in progress) |
+| POST | `/api/items/{id}/shown-items/{itemId}/checked` | the drawing still fits the item's revision (`{ revision }`, the one looked at) |
 | GET | `/api/items/{id}/file-versions`, `/api/file-versions/{id}/file` | earlier versions of CAD files, drawings and ordinary attachments (`role` null): list / download |
 | POST/DELETE | `/api/file-versions/{id}/restore`, `/api/file-versions/{id}` | make a version the current file again (item in progress, same revision) / delete it (administrator) |
 | GET/PATCH/DELETE | `/api/settings/file-versions` | whether versions are kept and how many per file (`{ enabled, limit }`, 0 = all), with their count and size / delete all of them — administrator |
@@ -1254,7 +1268,7 @@ somebody else's.
 | POST | `/api/settings/storage/clear-database` | Settings → File storage → Danger zone: clears the chosen categories (projects and items, materials, processes, manufacturers, clients, company); accounts and server settings stay — **administrator only** |
 | GET/PUT | `/api/settings/upload-rules` | per-extension upload size limits — **administrator only** |
 | GET/PATCH | `/api/settings/backup-schedule` | automatic backup schedule (enable/disable, frequency, day, time, number of kept copies) — **administrator only** |
-| GET/PATCH | `/api/settings/item-number-prefixes[/{rodzaj}]` | item number letter prefixes per kind (the 4 Part kinds plus `Zlozenie` = manufactured assembly; purchased/client assemblies reuse the Part kind's prefix) — **administrator only** |
+| GET/PATCH | `/api/settings/item-number-prefixes[/{rodzaj}]` | item number letter prefixes per kind (the 4 Part kinds plus `Zlozenie` = manufactured assembly and `Rysunek` = drawing; purchased/client assemblies reuse the Part kind's prefix) — **administrator only** |
 | GET/PATCH | `/api/settings/item-number-format` | number format for items created from now on: `digits` (minimum width to zero-pad to, 0 = no padding) and `withName` (whether the item's name is appended in brackets), `hex` and `revisionInFileName`. All optional on PATCH and saved independently, since they are two separate sections in the UI; frozen onto each item as it is created — **administrator only** |
 | GET/PATCH | `/api/settings/release-policy` | whether only administrators can set "released" (`adminOnly`); read by everyone, changed by the administrator |
 | GET/PATCH | `/api/settings/catalog-policy` | whether only administrators can change the catalogs (`adminOnly`); read by everyone, changed by the administrator |

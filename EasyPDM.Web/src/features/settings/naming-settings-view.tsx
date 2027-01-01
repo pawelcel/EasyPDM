@@ -32,6 +32,9 @@ const ASSEMBLY_KIND = {
   labelKey: "naming.assemblyManufacturedLabel" as TranslationKey,
 }
 
+// The key of drawings that are items of their own (ItemEndpoints.DrawingPrefixKind).
+const DRAWING_KIND = "Rysunek"
+
 // Domyślna szerokość proponowana przy WŁĄCZANIU dopełniania — cztery cyfry to typowy
 // wybór i dokładnie ten z przykładu w podpowiedzi.
 const DEFAULT_DIGITS = 4
@@ -263,6 +266,22 @@ function NamingSettingsView() {
             disabled={saving === ASSEMBLY_KIND.rodzaj}
             placeholder={t("naming.prefixPlaceholder")}
             onSave={(value) => save(ASSEMBLY_KIND.rodzaj, value)}
+          />
+        </div>
+
+        <SectionLabel>{t("itemType.drawing")}</SectionLabel>
+        <Hint>{t("naming.drawingHint")}</Hint>
+        <div className="flex flex-col gap-3">
+          <PrefixRow
+            rodzaj={DRAWING_KIND}
+            label={t("itemType.drawing")}
+            value={prefixes ? (prefixes[DRAWING_KIND] ?? "") : undefined}
+            digits={digits}
+            hex={hex}
+            withName={withName}
+            disabled={saving === DRAWING_KIND}
+            placeholder={t("naming.prefixPlaceholder")}
+            onSave={(value) => save(DRAWING_KIND, value)}
           />
         </div>
 

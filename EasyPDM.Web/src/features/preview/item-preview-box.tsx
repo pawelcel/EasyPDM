@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { Image, Rotate3d } from "lucide-react"
 
 import { api } from "@/api/client"
-import type { Item } from "@/api/types"
+import { hasLifecycle, type Item } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { useLanguage } from "@/i18n/use-language"
 import { previewKindOf } from "@/lib/file-preview"
@@ -61,7 +61,7 @@ function usePreviewSources(item: Item, refreshSignal: number): PreviewSources {
       setAttachmentSources({ pdf: null, image: null, mesh: null })
       prevItemIdRef.current = item.id
     }
-    if (item.itemType !== "part" && item.itemType !== "assembly") return
+    if (!hasLifecycle(item)) return
     let cancelled = false
     api.getAttachments(item.id).then((attachments) => {
       if (cancelled) return
@@ -117,7 +117,10 @@ function ItemPreviewBox({ item, refreshSignal = 0 }: { item: Item; refreshSignal
   const { pdf, image } = sources
   // Switched off in Settings -> Appearance on a weak computer: the picture only, no 3D.
   const mesh = useModelViewerEnabled() ? sources.mesh : null
-  const [mode, setMode] = useState<"2d" | "3d">("3d")
+  // A drawing has no model, only its PDF.
+  const onlyPdf = item.itemType === "drawing"
+  const [picked, setMode] = useState<"2d" | "3d">("3d")
+  const mode = onlyPdf ? "2d" : picked
   const [turning, setTurning] = useState(false)
 
   useEffect(() => {
@@ -125,7 +128,7 @@ function ItemPreviewBox({ item, refreshSignal = 0 }: { item: Item; refreshSignal
     setTurning(false)
   }, [item.id])
 
-  const isAttachmentDriven = item.itemType === "part" || item.itemType === "assembly"
+  const isAttachmentDriven = hasLifecycle(item)
   if (!isAttachmentDriven && !pdf && !image) return null
 
   const active = mode === "2d" ? pdf : image
@@ -165,7 +168,7 @@ function ItemPreviewBox({ item, refreshSignal = 0 }: { item: Item; refreshSignal
           </Button>
         )}
       </div>
-      {isAttachmentDriven && (
+      {isAttachmentDriven && !onlyPdf && (
         <div className="flex justify-center gap-1.5">
           <Button size="sm" variant={mode === "2d" ? "secondary" : "outline"} onClick={() => setMode("2d")}>
             2D

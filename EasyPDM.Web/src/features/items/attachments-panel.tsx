@@ -121,10 +121,13 @@ function AttachmentsPanel({
   itemId,
   locked = false,
   lockedHint,
+  ofDrawing = false,
   onChanged,
 }: {
   itemId: string
   locked?: boolean
+  // A drawing that is an item of its own has no model: only the drawing file and its PDF.
+  ofDrawing?: boolean
   lockedHint?: string
   onChanged?: () => void | Promise<void>
 }) {
@@ -244,6 +247,7 @@ function AttachmentsPanel({
           "kompletu" dokumentacji Części/Złożenia (model + jego rysunek techniczny), więc
           mają sens porównywane w jednym rzędzie, tak samo jak PDF/3D niżej. */}
       <div className="mb-3 flex gap-2 max-md:flex-col">
+        {!ofDrawing && (
         <div className="min-w-0 flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span className="text-[12.5px] font-medium text-muted-foreground uppercase">
@@ -315,11 +319,12 @@ function AttachmentsPanel({
             <Hint>{t("item.noFile")}</Hint>
           )}
         </div>
+        )}
 
         <div className="min-w-0 flex-1 rounded-lg bg-muted/30 p-2 ring-1 ring-foreground/10">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span className="text-[12.5px] font-medium text-muted-foreground uppercase">
-              {t("item.drawingAttachments")}
+              {t(ofDrawing ? "drawing.file" : "item.drawingAttachments")}
             </span>
             <input
               ref={drawingInputRef}
@@ -401,14 +406,16 @@ function AttachmentsPanel({
 
       {/* STEP pod plikami CAD, PDF pod rysunkami: każdy eksport stoi pod tym, z czego powstaje. */}
       <div className="mb-3 flex gap-2 max-md:flex-col">
-        <RoleSlot
-          role="step"
-          attachment={stepAttachment}
-          onUpload={(file) => handleRoleUpload("step", file)}
-          onDelete={() => stepAttachment && handleDelete(stepAttachment)}
-          onPreview={() => stepAttachment && setPreviewing(stepAttachment)}
-          disabled={locked || uploading}
-        />
+        {!ofDrawing && (
+          <RoleSlot
+            role="step"
+            attachment={stepAttachment}
+            onUpload={(file) => handleRoleUpload("step", file)}
+            onDelete={() => stepAttachment && handleDelete(stepAttachment)}
+            onPreview={() => stepAttachment && setPreviewing(stepAttachment)}
+            disabled={locked || uploading}
+          />
+        )}
         <RoleSlot
           role="pdf"
           attachment={pdfAttachment}

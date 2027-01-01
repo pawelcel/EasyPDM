@@ -18,6 +18,7 @@ const PROPERTY_LABELS: Record<string, TranslationKey> = {
   productSubtype: "part.productSubtype",
   orderNumber: "part.orderNumber",
   orderNumber2: "part.orderNumber2",
+  documentNumber: "drawing.documentNumber",
   client: "part.client",
   clientName2: "part.clientName2",
   price: "part.price",

@@ -147,8 +147,8 @@ static class ProblemEndpoints
             var info = await ItemEndpoints.GetItemTypeAndStatus(connectionString, itemId);
             if (info is null)
                 return Results.NotFound("The item does not exist.");
-            if (info.Value.ItemType is not ("part" or "assembly"))
-                return Results.BadRequest("Problems can only be reported on parts and assemblies.");
+            if (!ItemEndpoints.HasLifecycle(info.Value.ItemType))
+                return Results.BadRequest("Problems can only be reported on parts, assemblies and drawings.");
 
             var files = form.Files.GetFiles("files").Where(f => f.Length > 0).ToList();
             foreach (var file in files)

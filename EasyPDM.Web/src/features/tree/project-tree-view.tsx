@@ -2,6 +2,7 @@
 import { useEffect, useState, type CSSProperties } from "react"
 import { api, ApiError, UsedInApprovedError } from "@/api/client"
 import {
+  hasLifecycle,
   itemDisplayLabel,
   projectLabel,
   STATUS_LABEL_KEYS,
@@ -211,7 +212,7 @@ function ProjectTreeView({
   // "Wydany" podnosi rewizję i normalnie wymaga potwierdzenia (z opcjonalnym komentarzem do
   // rewizji); w trybie masowym nie ma jak tego potwierdzić, więc taka zmiana jest tu zablokowana.
   const eligibleForStatus = selectedForBulk.some(
-    (i) => (i.itemType === "part" || i.itemType === "assembly") && i.status !== "wydany"
+    (i) => hasLifecycle(i) && i.status !== "wydany"
   )
 
   // Ctrl+klik w wiersz drzewa. Włącza tryb zaznaczania sam, bo inaczej pierwszy taki klik
@@ -326,7 +327,7 @@ function ProjectTreeView({
     let skippedReleased = 0
     for (const id of selectedIds) {
       const item = tree.itemsById.get(id)
-      if (!item || (item.itemType !== "part" && item.itemType !== "assembly")) continue
+      if (!item || !hasLifecycle(item)) continue
       // Zmiana statusu z "Wydany" podnosi rewizję i normalnie wymaga potwierdzenia — w trybie
       // masowym nie ma jak go zebrać, więc takie elementy są pomijane, nie tylko wysyłane
       // "na ślepo" do backendu.
@@ -581,7 +582,7 @@ function ProjectTreeView({
                 {t("clientVerification.button")}
               </Button>
             )}
-            {(selectedItem.itemType === "part" || selectedItem.itemType === "assembly") && (
+            {hasLifecycle(selectedItem) && (
               <ItemDocumentationDialog
                 item={selectedItem}
                 trigger={

@@ -17,7 +17,7 @@ export interface DatabaseFilters {
   client: string
 }
 
-const RECORD_TYPES: RecordType[] = ["all", "project", "part", "assembly", "other"]
+const RECORD_TYPES: RecordType[] = ["all", "project", "part", "assembly", "drawing", "other"]
 const PART_KINDS: KindFilter[] = ["all", "manufactured", "purchased", "standard", "client"]
 
 // Napis properties.rodzaj -> pojęcie, osobno dla każdego typu elementu. "standard"

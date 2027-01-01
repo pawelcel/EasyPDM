@@ -6,6 +6,7 @@ import type {
   CatalogHistoryEntry,
   Attachment,
   Candidate,
+  DrawingLink,
   FileVersion,
   FileVersionsSetting,
   BackupSchedule,
@@ -1389,6 +1390,27 @@ export const api = {
     fetch(`${BASE}/attachments/${attachmentId}`, { method: "DELETE" }).then((r) =>
       handleResponse<void>(r)
     ),
+
+  getDrawingLinks: (itemId: string) =>
+    fetch(`${BASE}/items/${itemId}/drawing-links`).then((r) => handleResponse<DrawingLink[]>(r)),
+
+  addShownItem: (drawingId: string, itemId: string) =>
+    fetch(`${BASE}/items/${drawingId}/shown-items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ itemId }),
+    }).then((r) => handleResponse<void>(r)),
+
+  removeShownItem: (drawingId: string, itemId: string) =>
+    fetch(`${BASE}/items/${drawingId}/shown-items/${itemId}`, { method: "DELETE" }).then((r) => handleResponse<void>(r)),
+
+  // `revision` is the one on the screen: a still newer one is not taken as checked.
+  checkShownItem: (drawingId: string, itemId: string, revision: number) =>
+    fetch(`${BASE}/items/${drawingId}/shown-items/${itemId}/checked`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revision }),
+    }).then((r) => handleResponse<void>(r)),
 
   getCandidates: (itemId: string) =>
     fetch(`${BASE}/items/${itemId}/candidates`).then((r) => handleResponse<{ canPick: boolean; candidates: Candidate[] }>(r)),

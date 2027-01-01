@@ -1,12 +1,13 @@
-import { Bolt, Box, Boxes, Circle, File, Folder, Lock, LockOpen, ShoppingCart, type LucideIcon } from "lucide-react"
+import { Bolt, Box, Boxes, Circle, DraftingCompass, File, Folder, Lock, LockOpen, ShoppingCart, type LucideIcon } from "lucide-react"
 
-import { isOwnerLocked, type Item, type ItemStatus } from "@/api/types"
+import { hasLifecycle, isOwnerLocked, type Item, type ItemStatus } from "@/api/types"
 
 const TYPE_ICON: Record<Item["itemType"], LucideIcon> = {
   folder: Folder,
   part: Box,
   assembly: Boxes,
   file: File,
+  drawing: DraftingCompass,
 }
 
 const STATUS_ICON_COLOR: Record<ItemStatus, string> = {
@@ -29,7 +30,7 @@ export function itemIcon(item: Item): LucideIcon {
 }
 
 export function iconColorClass(item: Item): string {
-  if (item.itemType !== "part" && item.itemType !== "assembly") return "text-muted-foreground"
+  if (!hasLifecycle(item)) return "text-muted-foreground"
   return STATUS_ICON_COLOR[item.status ?? "w_pracy"]
 }
 
@@ -41,7 +42,7 @@ export function ownerLockVisual(
   item: Item,
   currentUserId: string | undefined
 ): { Icon: LucideIcon; colorClass: string } | null {
-  if (item.itemType !== "part" && item.itemType !== "assembly") return null
+  if (!hasLifecycle(item)) return null
   if (item.status !== "w_pracy" && item.status !== "sprawdzany") return null
 
   if (!isOwnerLocked(item)) return { Icon: LockOpen, colorClass: "text-muted-foreground" }

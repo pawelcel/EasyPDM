@@ -209,7 +209,12 @@ static class DocumentationEndpoints
                 SELECT ir.child_id FROM item_relations ir
                 JOIN descendants d ON ir.parent_id = d.item_id
             )
-            SELECT item_id FROM descendants;
+            SELECT item_id FROM descendants
+            UNION
+            -- The drawings of their own that show any of these; not one in the recycle bin.
+            SELECT l.drawing_id FROM item_drawing_links l
+            JOIN descendants d ON d.item_id = l.item_id
+            JOIN items i ON i.id = l.drawing_id;
             """;
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", id);
@@ -278,7 +283,7 @@ static class DocumentationEndpoints
     {
         await using var cmd = new NpgsqlCommand($"""
             SELECT i.id, {UnreleasedColumns} FROM items i
-            WHERE i.id = ANY(@ids) AND i.item_type IN ('part', 'assembly') AND i.status <> 'wydany'
+            WHERE i.id = ANY(@ids) AND i.item_type IN ('part', 'assembly', 'drawing') AND i.status <> 'wydany'
               AND EXISTS (SELECT 1 FROM item_attachments ia WHERE ia.item_id = i.id)
             ORDER BY i.item_number NULLS LAST, i.file_name;
             """, conn);

@@ -61,6 +61,7 @@ const MODE_LABEL_KEYS: Record<Mode, TranslationKey> = {
   folder: "itemType.folder",
   part: "itemType.part",
   assembly: "itemType.assembly",
+  drawing: "itemType.drawing",
   file: "addNode.modeFile",
   existing: "addNode.modeExisting",
 }
@@ -76,7 +77,7 @@ function candidateLabel(item: Item | undefined): string | undefined {
 //   część / plik                    -> nic (są liśćmi struktury)
 function modesForParent(parentType: ItemType | null): Mode[] {
   if (parentType === null || parentType === "folder")
-    return ["folder", "part", "assembly", "file", "existing"]
+    return ["folder", "part", "assembly", "drawing", "file", "existing"]
   if (parentType === "assembly") return ["part", "assembly", "existing"]
   return []
 }
@@ -256,7 +257,7 @@ function AddNodeDialog({
   // element do BOM-u rodzica osobnym wywołaniem PO utworzeniu (niezależnie od project_id),
   // więc odznaczenie tego dla komponentów pozwala uniknąć zaśmiecania drzewa projektu każdym
   // z osobna — widoczne będą TYLKO jako pozycje BOM złożenia, nie jako korzenie projektu.
-  const projectOptional = mode === "part" || mode === "assembly"
+  const projectOptional = mode === "part" || mode === "assembly" || mode === "drawing"
   const skipProject = assemblyComponent || (needsProjectPicker && projectOptional && !addToProject)
   // Zmiana wybranego rodzica (albo projektu, co czyści rodzica) może uczynić bieżący "mode"
   // niedostępnym pod nowym rodzicem (np. Złożenie nie przyjmuje Folderu) — bez tego
@@ -364,7 +365,7 @@ function AddNodeDialog({
   // folderu czy pliku po "Usuń ze struktury" nie dało się nigdzie wstawić z powrotem.
   // Wstawienie folderu do jego własnego podfolderu serwer odrzuca jako cykl.
   const existingTypes: ItemType[] =
-    parentType === "assembly" ? ["part", "assembly"] : ["part", "assembly", "folder", "file"]
+    parentType === "assembly" ? ["part", "assembly"] : ["part", "assembly", "drawing", "folder", "file"]
 
   // Dowolna Część/Złożenie z całej bazy (poza samym sobą, gdy dodajemy pod konkretnym
   // rodzicem) — ten sam komponent można wykorzystać w wielu złożeniach/projektach.
@@ -399,7 +400,7 @@ function AddNodeDialog({
     }
   }
 
-  async function handleCreateContainer(itemType: "folder" | "part" | "assembly", nameConfirmed = false) {
+  async function handleCreateContainer(itemType: "folder" | "part" | "assembly" | "drawing", nameConfirmed = false) {
     // Brak projektu jest tu poprawnym, świadomym wyborem, gdy skipProject (checkbox "Dodaj
     // do projektu" odznaczony) -- błąd walidacji ma sens tylko, gdy projekt jest faktycznie
     // wymagany, a po prostu nie został jeszcze wybrany.
@@ -448,12 +449,15 @@ function AddNodeDialog({
       properties.rodzaj = rodzaj
       if (rodzaj === "Zakupowa" && mass.trim()) properties.mass = mass.trim()
       for (const [key, value] of Object.entries(extraProps)) {
-        if (value.trim()) properties[key] = value.trim()
+        if (value.trim() && key !== "documentNumber") properties[key] = value.trim()
       }
       if (rodzaj === "Wykonywana" && processes.length > 0) properties.processes = processes
     }
     if ((itemType === "part" || itemType === "assembly") && matchedName) {
       properties.nameTexts = matchedName.texts
+    }
+    if (itemType === "drawing" && extraProps.documentNumber?.trim()) {
+      properties.documentNumber = extraProps.documentNumber.trim()
     }
     if (itemType === "assembly") {
       properties.rodzaj = rodzaj
@@ -583,7 +587,7 @@ function AddNodeDialog({
   }
 
   function handleSubmit() {
-    if (mode === "folder" || mode === "part" || mode === "assembly")
+    if (mode === "folder" || mode === "part" || mode === "assembly" || mode === "drawing")
       return handleCreateContainer(mode)
     if (mode === "file") return handleUploadFile()
     return handleLinkExisting()
@@ -887,7 +891,7 @@ function AddNodeDialog({
           </div>
         )}
 
-        {(!needsProjectPicker || projectId || skipProject) && (mode === "folder" || mode === "assembly") && (
+        {(!needsProjectPicker || projectId || skipProject) && (mode === "folder" || mode === "assembly" || mode === "drawing") && (
           <div className="flex flex-col gap-2">
             {mode === "assembly" && (
               <>
@@ -931,6 +935,15 @@ function AddNodeDialog({
             />
             {inheritedTranslations.length > 0 && (
               <Hint>{t("addNode.inheritsTranslations", { list: inheritedTranslations.join(", ") })}</Hint>
+            )}
+
+            {mode === "drawing" && (
+              <PropField
+                label={t("drawing.documentNumber")}
+                propKey="documentNumber"
+                value={extraProps.documentNumber ?? ""}
+                onSave={setExtraField}
+              />
             )}
 
             {mode === "assembly" && rodzaj === "Wykonywane" && (

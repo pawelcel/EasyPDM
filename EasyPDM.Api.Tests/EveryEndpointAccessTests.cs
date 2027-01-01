@@ -97,7 +97,7 @@ public partial class EveryEndpointAccessTests
         "PATCH /api/clients/{id}/nodes/{nodeId}", "GET /api/clients/{id}/nodes/{nodeId}/file",
         "GET /api/config",
         "GET /api/create-tickets/{ticket}",
-        "GET /api/candidate-files/{id}/file", "GET /api/items/{itemId}/candidates", "GET /api/my-work/candidates",
+        "GET /api/candidate-files/{id}/file", "GET /api/items/{itemId}/candidates", "GET /api/items/{id}/drawing-links", "GET /api/my-work/candidates",
         "GET /api/file-versions/{id}/file", "GET /api/items/{id}/file-versions",
         "GET /api/document-labels/{languageId}",
         "GET /api/drawing-tickets/{ticket}",
@@ -196,7 +196,7 @@ public partial class EveryEndpointAccessTests
 
         var ids = new Dictionary<string, string>
         {
-            ["items"] = part.ToString(), ["projects"] = project.ToString(), ["users"] = member.ToString(), ["children"] = part.ToString(), ["assignees"] = member.ToString(),
+            ["items"] = part.ToString(), ["projects"] = project.ToString(), ["users"] = member.ToString(), ["children"] = part.ToString(), ["shown-items"] = part.ToString(), ["assignees"] = member.ToString(),
             ["attachments"] = await One($"SELECT id FROM item_attachments WHERE item_id = '{part}'"),
             ["candidates"] = candidate.ToString(), ["candidate-files"] = await One($"SELECT id FROM item_candidate_files WHERE candidate_id = '{candidate}'"),
             ["file-versions"] = await One($"SELECT id FROM item_file_versions WHERE item_id = '{part}'"),
