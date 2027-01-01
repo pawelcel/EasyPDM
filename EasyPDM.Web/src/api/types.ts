@@ -938,6 +938,7 @@ export interface CandidateBom {
   added: { item: string; quantity: number }[]
   changed: { item: string; from: number; to: number }[]
   missing: { item: string; quantity: number }[]
+  unchanged: number
   gone: number
 }
 

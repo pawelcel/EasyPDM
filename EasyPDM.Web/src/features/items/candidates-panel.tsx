@@ -1,4 +1,4 @@
-import { Check, Trash2 } from "lucide-react"
+import { Check, Image, Rotate3d, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { api } from "@/api/client"
@@ -10,6 +10,8 @@ import { PANEL_CARD } from "@/components/ui/panel-card"
 import { SectionLabel } from "@/components/ui/section-label"
 import { useLanguage } from "@/i18n/use-language"
 import { formatSize, formatUploadedAt } from "@/lib/file-meta"
+
+import { CandidatePreviewDialog, useCandidateViews } from "@/features/items/candidate-preview-dialog"
 
 // Files of colleagues waiting beside the valid one until the project's lead picks one of them
 // (CandidateEndpoints.cs). A card of its own in the item's panel, not there at all while there are none.
@@ -31,6 +33,8 @@ function CandidatesPanel({
   const [removeMissing, setRemoveMissing] = useState(true)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
+  const [viewing, setViewing] = useState<Candidate | null>(null)
+  const viewsOf = useCandidateViews()
 
   useEffect(() => {
     let cancelled = false
@@ -88,7 +92,7 @@ function CandidatesPanel({
       <ul className="mt-1 flex flex-col gap-2">
         {candidates.map((c) => (
           <li key={c.id} className="flex items-start justify-between gap-2 rounded-lg bg-muted/30 p-2 text-[13px] ring-1 ring-foreground/10 max-md:flex-wrap">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 max-md:basis-full">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{c.createdBy ?? "—"}</span>
                 <span className="text-muted-foreground">{formatUploadedAt(c.submittedAt, language)}</span>
@@ -116,11 +120,18 @@ function CandidatesPanel({
               </div>
               {c.bom && bomLines(c.bom).length > 0 && (
                 <div className="text-muted-foreground">
-                  BOM: {bomLines(c.bom).join(", ")}
+                  {t("candidates.bomChanges", { changes: bomLines(c.bom).join(", ") })}
+                  {c.bom.unchanged > 0 && ` (${t("candidates.bomUnchanged", { count: c.bom.unchanged })})`}
                 </div>
               )}
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              {(viewsOf(c).mesh || viewsOf(c).image) && (
+                <Button size="xs" variant="outline" onClick={() => setViewing(c)}>
+                  {viewsOf(c).mesh ? <Rotate3d className="size-3" /> : <Image className="size-3" />}
+                  {t(viewsOf(c).mesh ? "candidates.preview3d" : "candidates.preview")}
+                </Button>
+              )}
               {canPick && (
                 <Button size="xs" variant="outline" disabled={status === "sprawdzany" || status === "anulowana"}
                   title={status === "sprawdzany" ? t("candidates.inReview") : undefined} onClick={() => ask("accept", c)}>
@@ -136,6 +147,8 @@ function CandidatesPanel({
           </li>
         ))}
       </ul>
+
+      {viewing && <CandidatePreviewDialog candidate={viewing} onClose={() => setViewing(null)} />}
 
       {asking && (
         <ConfirmDialog

@@ -195,6 +195,7 @@ public class CandidateTests
 
         var bom = Assert.Single(await ListAsync(team.Lead, frame)).GetProperty("bom");
         Assert.Equal((1, 1, 1), (bom.GetProperty("added").GetArrayLength(), bom.GetProperty("changed").GetArrayLength(), bom.GetProperty("missing").GetArrayLength()));
+        Assert.Equal(0, bom.GetProperty("unchanged").GetInt32());
         await Ok(team.Lead.PostAsJsonAsync($"/api/candidates/{id}/accept", new { removeMissing }));
         var rows = (await team.Lead.GetFromJsonAsync<JsonElement>($"/api/items/{frame}/children")).EnumerateArray()
             .ToDictionary(r => r.GetProperty("item").GetProperty("id").GetGuid(), r => r.GetProperty("quantity").GetDecimal());

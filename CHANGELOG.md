@@ -7,10 +7,12 @@ All notable changes to EasyPDM are documented in this file.
 ### Added
 
 - **Download only the drawing from a CAD program.** When the part or assembly picked in the download window has a drawing, "Download drawing" stands beside "Download": the drawing sent with the item, or a drawing item that shows it. It needs a CAD add-on that opens drawings as files of their own; the next SolidWorks add-in is the first.
+- **Look at a candidate in 3D.** "View in 3D" on the card of a candidate opens the model that was sent, with turning, measuring and sections, before anyone picks it. A candidate sent with a picture only shows the picture.
 
 ### Changed
 
 - **A drawing from a CAD program: attaching comes first.** The window that asks where a drawing goes now offers "Attach to an item" before "New item: drawing". The item of the part the drawing shows is already chosen there when the CAD add-on names it, which the next version of each add-on does.
+- **A candidate's BOM reads as changes.** The card of a candidate lists only what picking it would change in the BOM. It now says so, and gives the number of unchanged lines, so that a component already in the BOM does not look left out.
 
 ## [27.1.2]
 

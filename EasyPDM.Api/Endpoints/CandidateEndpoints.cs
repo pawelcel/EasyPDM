@@ -543,6 +543,8 @@ static class CandidateEndpoints
             changed = lines.Where(l => now.TryGetValue(l.ItemId, out var was) && was.Quantity != l.Quantity)
                 .Select(l => new { item = now[l.ItemId].Label, from = now[l.ItemId].Quantity, to = l.Quantity }),
             missing = now.Where(n => lines.All(l => l.ItemId != n.Key)).Select(n => new { item = n.Value.Label, quantity = n.Value.Quantity }),
+            // Counted, so that a list of changes does not read as a BOM with lines missing.
+            unchanged = lines.Count(l => now.TryGetValue(l.ItemId, out var was) && was.Quantity == l.Quantity),
             // Deleted from EasyPDM since; picking leaves them out.
             gone = lines.Count(l => !labels.ContainsKey(l.ItemId)),
         };
