@@ -187,4 +187,41 @@ public class DrawingItemTests
         await Ok(admin.PostAsync($"/api/recycle-bin/{await admin.RecycleBinEntryAsync(drawing)}/restore", null));
         Assert.Single(await LinksAsync(admin, part));
     }
+
+    // What a CAD add-on relies on when it sends a document that is only a drawing.
+    [Fact]
+    public async Task A_cad_program_can_send_a_drawing_to_a_new_drawing_item_and_to_an_existing_item()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var admin = factory.CreateClient();
+        await admin.LoginAsync("admin", "admin");
+        Assert.True((await admin.GetFromJsonAsync<JsonElement>("/api/config")).GetProperty("drawingItems").GetBoolean());
+        var project = await admin.CreateProjectAsync("CAD drawings " + Guid.NewGuid());
+
+        var ticket = Guid.NewGuid();
+        var drawing = (await Ok(admin.PostAsJsonAsync($"/api/projects/{project}/nodes", new { name = "Layout", itemType = "drawing", ticket }))).GetProperty("id").GetGuid();
+        var answer = await admin.GetFromJsonAsync<JsonElement>($"/api/create-tickets/{ticket}");
+        Assert.Equal("drawing", answer.GetProperty("itemType").GetString());
+        Assert.False(answer.GetProperty("revisionInFileName").GetBoolean());
+
+        var again = Guid.NewGuid();
+        await Ok(admin.PostAsJsonAsync($"/api/create-tickets/{again}/attach-existing", new { itemId = drawing }));
+        answer = await admin.GetFromJsonAsync<JsonElement>($"/api/create-tickets/{again}");
+        Assert.True(answer.GetProperty("existing").GetBoolean());
+        Assert.Equal("drawing", answer.GetProperty("itemType").GetString());
+
+        Assert.Equal("Layout", (await admin.GetFromJsonAsync<JsonElement>($"/api/items/{drawing}/title-block")).GetProperty("name").GetString());
+
+        // The server tells an older copy of the drawing from the current one, as it does for a model.
+        async Task SendAsync(string version) => await Ok(admin.PostAsync($"/api/items/{drawing}/attachments", new MultipartFormDataContent
+        {
+            { new ByteArrayContent(Encoding.UTF8.GetBytes(version)), "file", "Layout.FCStd" }, { new StringContent("drawing"), "role" }, { new StringContent(version), "contentVersion" },
+        }));
+        async Task<string?> LocalAsync(string version) =>
+            (await Ok(admin.PostAsJsonAsync("/api/items/cad-versions", new { components = new[] { new { itemId = drawing, contentVersion = version } } })))[0].GetProperty("local").GetString();
+        await SendAsync("first");
+        await SendAsync("second");
+        Assert.Equal("older", await LocalAsync("first"));
+        Assert.Equal("current", await LocalAsync("second"));
+    }
 }

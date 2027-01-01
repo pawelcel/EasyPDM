@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react"
 
 import { api } from "@/api/client"
 import { showCadFormNotice } from "@/features/items/cad-form-notice"
-import { acceptPendingCreateTicket, currentRunId, hasPendingCreateTicket, tabId } from "@/features/items/pending-create-ticket"
+import { asCadItemType, acceptPendingCreateTicket, currentRunId, hasPendingCreateTicket, mayBeDrawing, tabId } from "@/features/items/pending-create-ticket"
 import { useLanguage } from "@/i18n/use-language"
 
 // Podejmowanie próśb, które makro CAD zostawia na serwerze zamiast otwierać nową kartę.
@@ -75,7 +75,8 @@ export function useCadRequests() {
           ticket: request.ticket,
           mode: request.mode === "download" ? "download" : "create",
           name: request.name ?? undefined,
-          cadItemType: request.itemType === "assembly" || request.itemType === "part" ? request.itemType : undefined,
+          cadItemType: asCadItemType(request.itemType),
+          mayBeDrawing: mayBeDrawing(request.itemType),
           material: request.material ?? undefined,
           documentSize: request.documentSize ?? undefined,
           suggestedItemNumber: request.suggestedItemNumber ?? undefined,

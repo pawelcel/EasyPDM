@@ -469,6 +469,10 @@ const pl = {
   "app.pendingTicketCreateNewButton": "Nowy element",
   "app.pendingTicketDuplicateButton": "Duplikuj",
   "app.pendingDownloadTicketHint": "Wybierz Część albo Złożenie do pobrania.",
+  "app.pendingDownloadDrawingHint": "Wybierz część, złożenie albo rysunek do pobrania.",
+  "app.pendingDrawingFileHint": "Dołączyć rysunek do elementu czy dodać jako nowy element?",
+  "app.pendingDrawingFileNewButton": "Nowy element: rysunek",
+  "app.pendingDrawingFileAttachButton": "Dołącz do elementu",
   "app.searchPlaceholder": "Szukaj po nazwie lub właściwościach…",
 
   "tag.allTags": "Wszystkie tagi",
@@ -1901,6 +1905,10 @@ const en: Record<TranslationKey, string> = {
   "app.pendingTicketCreateNewButton": "New item",
   "app.pendingTicketDuplicateButton": "Duplicate",
   "app.pendingDownloadTicketHint": "Pick a Part or Assembly to download.",
+  "app.pendingDownloadDrawingHint": "Pick a part, assembly or drawing to download.",
+  "app.pendingDrawingFileHint": "Attach the drawing to an item, or add it as a new one?",
+  "app.pendingDrawingFileNewButton": "New item: drawing",
+  "app.pendingDrawingFileAttachButton": "Attach to an item",
   "app.searchPlaceholder": "Search by name or properties…",
 
   "tag.allTags": "All tags",
@@ -3330,6 +3338,10 @@ const de: Record<TranslationKey, string> = {
   "app.pendingTicketCreateNewButton": "Neues Element",
   "app.pendingTicketDuplicateButton": "Duplizieren",
   "app.pendingDownloadTicketHint": "Wählen Sie ein Teil oder eine Baugruppe zum Herunterladen.",
+  "app.pendingDownloadDrawingHint": "Wählen Sie ein Teil, eine Baugruppe oder eine Zeichnung zum Herunterladen.",
+  "app.pendingDrawingFileHint": "Die Zeichnung an ein Element anhängen oder als neues Element anlegen?",
+  "app.pendingDrawingFileNewButton": "Neues Element: Zeichnung",
+  "app.pendingDrawingFileAttachButton": "An Element anhängen",
   "app.searchPlaceholder": "Suche nach Name oder Eigenschaften…",
 
   "tag.allTags": "Alle Tags",
@@ -4759,6 +4771,10 @@ const fr: Record<TranslationKey, string> = {
   "app.pendingTicketCreateNewButton": "Nouvel élément",
   "app.pendingTicketDuplicateButton": "Dupliquer",
   "app.pendingDownloadTicketHint": "Choisissez une pièce ou un assemblage à télécharger.",
+  "app.pendingDownloadDrawingHint": "Choisissez une pièce, un assemblage ou un plan à télécharger.",
+  "app.pendingDrawingFileHint": "Rattacher le plan à un élément ou l’ajouter comme nouvel élément ?",
+  "app.pendingDrawingFileNewButton": "Nouvel élément : plan",
+  "app.pendingDrawingFileAttachButton": "Rattacher à un élément",
   "app.searchPlaceholder": "Rechercher par nom ou propriétés…",
 
   "tag.allTags": "Toutes les étiquettes",

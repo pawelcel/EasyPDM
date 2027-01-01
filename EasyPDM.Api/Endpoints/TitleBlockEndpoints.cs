@@ -96,8 +96,8 @@ static class TitleBlockEndpoints
                 multilingual = projectId is not null && r.GetBoolean(12);
             }
 
-            if (itemType != "part" && itemType != "assembly")
-                return Results.BadRequest("Only parts and assemblies have a title block.");
+            if (!ItemEndpoints.HasLifecycle(itemType))
+                return Results.BadRequest("Only parts, assemblies and drawings have a title block.");
 
             // Other languages of a multilingual project, in the order they were added (English and
             // Polish come built in, others follow), so translations read "EN: Cube · DE: Würfel".

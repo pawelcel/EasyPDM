@@ -21,7 +21,10 @@ static class ConfigEndpoints
                 SELECT NOT EXISTS (SELECT 1 FROM system_state WHERE keep_file_versions OR NOT revision_in_file_name)
                    AND NOT EXISTS (SELECT 1 FROM items_all WHERE revision_in_file_name = false);
                 """, conn);
-            return Results.Ok(new { storageRoot = await cmd.ExecuteScalarAsync() is true ? storage.Path : "" });
+            return Results.Ok(new { storageRoot = await cmd.ExecuteScalarAsync() is true ? storage.Path : "",
+                // Drawings can be items of their own, and a CAD request may say itemType "drawing": an
+                // add-on asks before offering it, since an older server would make a part of the file.
+                drawingItems = true });
         });
     }
 }

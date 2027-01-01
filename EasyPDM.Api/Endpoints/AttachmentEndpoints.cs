@@ -114,13 +114,15 @@ static class AttachmentEndpoints
             if (role != "pdf" || !DrawingStamp.IsKnownLayout(sheetLayout))
                 sheetLayout = null;
 
-            // The version stamp a CAD client wrote into the file it sends (CadVersionEndpoints.cs);
-            // kept only on a "cad" file and only in a plain form, anything else is ignored.
-            var contentVersion = CadVersionEndpoints.CleanContentVersion(role, form["contentVersion"].ToString());
-
             var info = await ItemEndpoints.GetItemTypeAndStatus(connectionString, itemId);
             if (info is null)
                 return Results.NotFound("The item does not exist.");
+
+            // The file the item is about: the model, or of a drawing that is an item the drawing itself.
+            // Its versions are recorded, with the stamp a CAD client wrote into the file
+            // (CadVersionEndpoints.cs); the stamp is kept only in a plain form.
+            var isMainFile = role == "cad" || (role == "drawing" && info.Value.ItemType == "drawing");
+            var contentVersion = isMainFile ? CadVersionEndpoints.CleanContentVersion("cad", form["contentVersion"].ToString()) : null;
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
@@ -186,7 +188,7 @@ static class AttachmentEndpoints
                 insertCmd.Parameters.AddWithValue("sheetLayout", (object?)sheetLayout ?? DBNull.Value);
                 insertCmd.Parameters.AddWithValue("contentVersion", (object?)contentVersion ?? DBNull.Value);
                 await insertCmd.ExecuteNonQueryAsync();
-                if (role == "cad")
+                if (isMainFile)
                     await CadVersionEndpoints.RecordAsync(conn, tx, itemId, attachmentId, FilenameSanitizing.Leaf(file.FileName), contentVersion, hash, revisionNumber, user.Id);
                 await LogAttachmentHistoryAsync(conn, tx, itemId, storedFileName, "added", user.Id);
                 await tx.CommitAsync();

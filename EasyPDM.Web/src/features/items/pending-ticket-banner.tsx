@@ -40,6 +40,8 @@ function PendingTicketBanner() {
   const { t } = useLanguage()
   const pendingTicket = usePendingCreateTicket()
   const isDownload = pendingTicket?.mode === "download"
+  const ofDrawing = pendingTicket?.cadItemType === "drawing"
+  const isDrawing = ofDrawing && !isDownload
   const [screen, setScreen] = useState<Screen>("choice")
   const [creating, setCreating] = useState(false)
   const [duplicateSource, setDuplicateSource] = useState<Item | null>(null)
@@ -100,8 +102,8 @@ function PendingTicketBanner() {
       await api.attachExistingToTicket(
         pendingTicket!.ticket,
         item.id,
-        isDownload ? undefined : exportStep,
-        isDownload ? undefined : exportPdf
+        isDownload || isDrawing ? undefined : exportStep,
+        isDownload || isDrawing ? undefined : exportPdf
       )
       void api.clearCadRequest(pendingTicket!.ticket)
       clearPendingCreateTicket()
@@ -131,7 +133,7 @@ function PendingTicketBanner() {
             </DialogHeader>
 
             <Hint>
-              {t(isDownload ? "app.pendingDownloadTicketHint" : "app.pendingCreateTicketHint")}
+              {t(isDownload ? (ofDrawing ? "app.pendingDownloadDrawingHint" : "app.pendingDownloadTicketHint") : isDrawing ? "app.pendingDrawingFileHint" : "app.pendingCreateTicketHint")}
               {pendingTicket.name ? ` (${pendingTicket.name})` : ""}
             </Hint>
 
@@ -142,13 +144,15 @@ function PendingTicketBanner() {
                     przepływie CAD-owym, a kolejne komponenty tego samego biegu już z tej
                     zgody korzystają. Zob. cad-form-notice.ts. */}
                 <Button size="sm" onClick={() => { askForCadFormNotices(); setCreating(true) }}>
-                  {t("app.pendingTicketCreateNewButton")}
+                  {t(isDrawing ? "app.pendingDrawingFileNewButton" : "app.pendingTicketCreateNewButton")}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => { askForCadFormNotices(); setScreen("duplicate") }}>
-                  {t("app.pendingTicketDuplicateButton")}
-                </Button>
+                {!isDrawing && (
+                  <Button size="sm" variant="outline" onClick={() => { askForCadFormNotices(); setScreen("duplicate") }}>
+                    {t("app.pendingTicketDuplicateButton")}
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" onClick={() => { askForCadFormNotices(); setScreen("attach") }}>
-                  {t("app.pendingTicketAttachExistingButton")}
+                  {t(isDrawing ? "app.pendingDrawingFileAttachButton" : "app.pendingTicketAttachExistingButton")}
                 </Button>
               </div>
             )}
@@ -157,9 +161,9 @@ function PendingTicketBanner() {
               <div className="flex flex-col gap-2">
                 {screen === "duplicate" && <Hint>{t("addNode.duplicateSourceHint")}</Hint>}
 
-                <ItemPicker itemTypes={["part", "assembly"]} value={item} onChange={pickItem} />
+                <ItemPicker itemTypes={ofDrawing || (pendingTicket.mayBeDrawing && screen === "attach") ? ["part", "assembly", "drawing"] : ["part", "assembly"]} value={item} onChange={pickItem} />
 
-                {screen === "attach" && !isDownload && (
+                {screen === "attach" && !isDownload && !isDrawing && (
                   <>
                     <label className="flex cursor-pointer items-center gap-2 text-sm">
                       <input
@@ -223,6 +227,8 @@ function PendingTicketBanner() {
           // Duplikat dziedziczy typ po źródle; nowy element bierze typ rozpoznany przez makro
           // z samego pliku CAD — inaczej okno startuje bez wyboru i złożenie łatwo powstaje
           // jako Część, przez co struktura BOM nie ma się do czego podpiąć.
+          lockMode={isDrawing ? "drawing" : undefined}
+          offerDrawing={pendingTicket.mayBeDrawing && !duplicateSource}
           initialMode={
             duplicateSource?.itemType === "assembly"
               ? "assembly"

@@ -32,6 +32,8 @@ static class ItemEndpoints
                 exportStep = state.ExportStep,
                 exportPdf = state.ExportPdf,
                 existing = state.Existing,
+                // What the file is to be sent as: a drawing has no model, only its file and PDF.
+                itemType = state.ItemType,
             });
         });
 
@@ -48,8 +50,8 @@ static class ItemEndpoints
             var info = await GetItemTypeAndStatus(connectionString, body.ItemId);
             if (info is null)
                 return Results.NotFound("The item does not exist.");
-            if (info.Value.ItemType != "part" && info.Value.ItemType != "assembly")
-                return Results.BadRequest("A file can only be added to a part or an assembly.");
+            if (!HasLifecycle(info.Value.ItemType))
+                return Results.BadRequest("A file can only be added to a part, an assembly or a drawing.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
@@ -68,7 +70,7 @@ static class ItemEndpoints
             var itemNumberDigits = reader.IsDBNull(3) ? (int?)null : reader.GetInt32(3);
             var itemNumberWithName = reader.IsDBNull(4) ? (bool?)null : reader.GetBoolean(4);
 
-            createTicketStore.Complete(ticket, body.ItemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, ItemNumbering.RevisionInFileName(reader), fileName, body.ExportStep, body.ExportPdf, existing: true);
+            createTicketStore.Complete(ticket, body.ItemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, ItemNumbering.RevisionInFileName(reader), fileName, info.Value.ItemType, body.ExportStep, body.ExportPdf, existing: true);
             return Results.Ok();
         });
 
@@ -421,7 +423,7 @@ static class ItemEndpoints
             // GET /create-tickets/{ticket} — zob. CreateTicketStore.cs. Czysto addytywne,
             // zero zmiany zachowania dla wywołań bez ticketu (czyli normalnego webowego UI).
             if (body.Ticket is not null)
-                createTicketStore.Complete(body.Ticket.Value, itemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, revisionInFileName, body.Name.Trim(), body.ExportStep, body.ExportPdf, existing: false);
+                createTicketStore.Complete(body.Ticket.Value, itemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, revisionInFileName, body.Name.Trim(), body.ItemType, body.ExportStep, body.ExportPdf, existing: false);
 
             return Results.Created($"/api/items/{itemId}", new
             {

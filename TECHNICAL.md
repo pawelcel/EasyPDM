@@ -1244,13 +1244,13 @@ somebody else's.
 | GET/POST/DELETE | `/api/saved-filters[/{id}]` | saved filter sets for the "Whole database" view (private per user) |
 | GET/POST/DELETE | `/api/notifications[/{id}]`, `/{id}/read`, `/read-all` | notification list / mark read (one or all) / delete — for the logged-in user |
 | GET/PATCH | `/api/notification-preferences` | per-type notification opt-out for the logged-in user |
-| GET/POST | `/api/create-tickets/{ticket}`, `/attach-existing` | CAD macro ↔ browser correlation (see the FreeCAD add-on's `docs/DEVELOPMENT.md`) |
+| GET/POST | `/api/create-tickets/{ticket}`, `/attach-existing` | CAD macro ↔ browser correlation (see the FreeCAD add-on's `docs/DEVELOPMENT.md`). The answer names the item and its `itemType`. A page opened with `itemType=drawing` asks one thing: attach the file to an item, or add a new drawing item; the add-on tells the two apart by the `itemType` of the answer. `itemType=assembly,drawing` opens the usual form with Drawing offered as well, for a file that could be either |
 | GET/POST | `/api/drawing-tickets/{ticket}`, `/resolve` | SolidWorks macro ↔ browser correlation for "which item does this Drawing belong to" when its views reference more than one already-linked item |
 | PUT/GET/DELETE | `/api/cad-requests` | a CAD program leaves a form request for the open browser tab instead of opening a new one / the tab polls for it / handled or abandoned |
 | POST/GET | `/api/cad-requests/take` \| `/taken` | the tab claims a request (`{ ticket, tab }`: the first tab gets it and may ask again) / the CAD program asks whether it was claimed (flat `1`/`0`) |
 | PUT/PATCH/GET/DELETE | `/api/progress` | the transfer list: a CAD program declares its files / marks them off / the browser polls / the person closes the list |
 | POST/GET | `/api/progress/finish` \| `/cancel` \| `/cancelled` | the run ended (leaves the report in notifications) / the person asks to stop / the CAD program asks whether to stop (flat `1`/`0`) |
-| GET | `/api/config` | file storage location (used by the SolidWorks macros); empty while earlier file versions are kept |
+| GET | `/api/config` | file storage location (used by the SolidWorks macros); empty while earlier file versions are kept. `drawingItems: true` tells an add-on that drawings can be items of their own |
 | POST | `/api/items/{id}/candidates`, `/api/candidates/{id}/files`, `/api/candidates/{id}/submit` | send a candidate: start it / one file, as an ordinary upload (`role` required) / finish it with `{ bom, mass, material, comment, baseVersion, baseHash }` |
 | GET | `/api/items/{id}/candidates`, `/api/candidate-files/{id}/file`, `/api/my-work/candidates` | an item's candidates and whether I may pick / a file of one / items waiting for my decision |
 | POST/DELETE | `/api/candidates/{id}/accept`, `/api/candidates/{id}` | make a candidate the item's file (`{ removeMissing }`: also drop BOM lines it does not have; the project's lead, or an administrator without one) / withdraw or decline it |

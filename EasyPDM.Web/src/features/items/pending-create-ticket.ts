@@ -13,6 +13,18 @@ import { useSyncExternalStore } from "react"
 
 type PendingTicketMode = "create" | "download"
 
+type CadItemType = "part" | "assembly" | "drawing"
+
+function asCadItemType(value: string | null | undefined): CadItemType | undefined {
+  // "assembly,drawing": the file holds several linked models and a drawing, so it can be either.
+  const first = value?.split(",")[0]
+  return first === "part" || first === "assembly" || first === "drawing" ? first : undefined
+}
+
+function mayBeDrawing(value: string | null | undefined): true | undefined {
+  return value?.split(",").includes("drawing") || undefined
+}
+
 type PendingTicket = {
   ticket: string
   // "create" (domyślny, brak parametru = wsteczna zgodność z istniejącymi linkami) — z
@@ -31,7 +43,12 @@ type PendingTicket = {
   // powstało jako Część — a do Części nie da się nic podpiąć w strukturze (IsChildTypeAllowed),
   // więc makro zaraz potem dostawało 400 i cała struktura BOM nie powstawała. Zgłoszone z
   // praktyki: "nie zbudował struktury, tylko wszystko zapisał osobno".
-  cadItemType?: "part" | "assembly"
+  //
+  // "drawing": a document that is only a drawing. The window then asks one thing, whether it goes to
+  // an item or is a new drawing. In a download: the program can open drawings too.
+  cadItemType?: CadItemType
+  // The form offers Drawing beside Part and Assembly.
+  mayBeDrawing?: true
   // Materiał odczytany z dokumentu CAD, podstawiany jako wartość pola Materiał w oknie
   // dodawania (tylko do odczytu — zob. MaterialField). Bez tego pole startuje puste, nie
   // wiadomo co wpisać, a po wysyłce materiał z CAD-a i tak się pojawia — jakby znikąd.
@@ -65,8 +82,7 @@ function readFromUrl(): PendingTicket {
   // komuś zupełnie innemu (zgłoszone z praktyki).
   const runId = params.get("runId")
   if (runId) rememberRunId(runId)
-  const cadItemTypeRaw = params.get("itemType")
-  const cadItemType = cadItemTypeRaw === "assembly" || cadItemTypeRaw === "part" ? cadItemTypeRaw : undefined
+  const cadItemType = asCadItemType(params.get("itemType"))
   const material = params.get("material") ?? undefined
   const documentSizeRaw = params.get("documentSize")
   const documentSize = documentSizeRaw ? Number(documentSizeRaw) : undefined
@@ -78,6 +94,7 @@ function readFromUrl(): PendingTicket {
     name,
     suggestedItemNumber: Number.isFinite(suggestedItemNumber) ? suggestedItemNumber : undefined,
     cadItemType,
+    mayBeDrawing: mayBeDrawing(params.get("itemType")),
     material: material || undefined,
     documentSize: Number.isFinite(documentSize) && documentSize! > 0 ? documentSize : undefined,
     component: component || undefined,
@@ -182,5 +199,5 @@ function usePendingCreateTicket(): PendingTicket {
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
-export { acceptPendingCreateTicket, clearPendingCreateTicket, currentRunId, hasPendingCreateTicket, tabId, usePendingCreateTicket }
+export { acceptPendingCreateTicket, asCadItemType, clearPendingCreateTicket, currentRunId, hasPendingCreateTicket, mayBeDrawing, tabId, usePendingCreateTicket }
 export type { PendingTicket }

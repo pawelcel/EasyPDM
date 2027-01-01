@@ -88,6 +88,7 @@ function AddNodeDialog({
   parentId: fixedParentId,
   parentType: fixedParentType,
   lockMode,
+  offerDrawing,
   initialOpen,
   initialName,
   cadFileName,
@@ -110,6 +111,8 @@ function AddNodeDialog({
   parentId?: string | null
   parentType?: ItemType | null
   lockMode?: ItemType
+  // With a ticket: the CAD file can be a drawing as well as an assembly.
+  offerDrawing?: boolean
   // Wymusza otwarcie od razu po zamontowaniu — używane przez PendingTicketBanner, które
   // montuje tę instancję dopiero po kliknięciu "Nowy element", z ukrytym triggerem.
   initialOpen?: boolean
@@ -244,7 +247,9 @@ function AddNodeDialog({
   // Część/Złożenie).
   const rawAvailableModes = modesForParent(parentType)
   const availableModes = ticket
-    ? rawAvailableModes.filter((m): m is "part" | "assembly" => m === "part" || m === "assembly")
+    ? lockMode === "drawing"
+      ? (["drawing"] as Mode[])
+      : rawAvailableModes.filter((m) => m === "part" || m === "assembly" || (m === "drawing" && offerDrawing))
     : rawAvailableModes
   const [mode, setMode] = useState<Mode>(initialMode ?? lockMode ?? availableModes[0] ?? "folder")
   // Checkbox "Dodaj do projektu" ograniczony do Część/Złożenie -- Folder bez projektu nie
