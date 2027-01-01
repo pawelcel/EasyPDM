@@ -144,21 +144,13 @@ static class AttachmentEndpoints
 
             using var incoming = await IncomingFile.ReceiveAsync(storage, file);
 
-            // An STL mesh becomes a GLB of the same name, stored and listed as .glb.
-            if (role == "mesh" && StlToGlb.LooksLikeStl(storedFileName))
+            if (role == "mesh")
             {
-                var glb = StlToGlb.Convert(await incoming.ReadAllBytesAsync());
-                if (glb is null)
+                if (await PrepareMeshAsync(incoming, storedFileName) is not { } meshName)
                     return Results.BadRequest("The STL file holds no triangles that could be read.");
+                storedFileName = meshName;
                 storedPath = Path.ChangeExtension(storedPath, ".glb");
-                storedFileName = Path.ChangeExtension(storedFileName, ".glb");
-                await incoming.ReplaceAsync(glb);
             }
-
-            // The mesh of the 3D view is made smaller once, here, rather than by every add-on
-            // (GlbQuantizer.cs); a file it cannot improve is kept as sent.
-            if (role == "mesh" && GlbQuantizer.TryQuantize(await incoming.ReadAllBytesAsync()) is { } smaller)
-                await incoming.ReplaceAsync(smaller);
             var storedSize = incoming.Length;
             var hash = await incoming.HashAsync();
 
@@ -493,7 +485,23 @@ static class AttachmentEndpoints
     private static IResult AddOnlyInProgress() => Results.BadRequest("Attachments can only be added while the item is In progress.");
     private static IResult RemoveOnlyInProgress() => Results.BadRequest("Attachments can only be removed while the item is In progress.");
 
-    private static bool IsGlb(string fileName) =>
+    // An STL mesh becomes a GLB of the same name. The mesh of the 3D view is also made smaller once,
+    // here, rather than by every add-on (GlbQuantizer.cs); a file it cannot improve is kept as sent.
+    // Returns the name to store it under, null when the STL cannot be read.
+    internal static async Task<string?> PrepareMeshAsync(IncomingFile incoming, string fileName)
+    {
+        if (StlToGlb.LooksLikeStl(fileName))
+        {
+            if (StlToGlb.Convert(await incoming.ReadAllBytesAsync()) is not { } glb)
+                return null;
+            await incoming.ReplaceAsync(glb);
+        }
+        if (GlbQuantizer.TryQuantize(await incoming.ReadAllBytesAsync()) is { } smaller)
+            await incoming.ReplaceAsync(smaller);
+        return Path.ChangeExtension(fileName, ".glb");
+    }
+
+    internal static bool IsGlb(string fileName) =>
         string.Equals(Path.GetExtension(fileName), ".glb", StringComparison.OrdinalIgnoreCase);
 
     // Removes the item's attachments of one role -- those of one name when `fileName` is given, and of

@@ -555,7 +555,9 @@ CREATE TABLE notifications (
         -- Prowadzący ocenił wpis postępu (item_progress, migracja 086).
         'progress_reviewed',
         -- A problem reported on an item, and the answer to it (item_problems, migration 094).
-        'problem_reported', 'problem_decided'
+        'problem_reported', 'problem_decided',
+        -- A candidate waiting for the decision, and the decision (item_candidates, migration 107).
+        'candidate_sent', 'candidate_decided'
     )),
     -- Dane do wyrenderowania treści PO STRONIE FRONTU (i18n, 3 języki) -- ten sam
     -- wzorzec co HistoryEntry/ItemHistoryPanel: zapisujemy surowe dane (nazwy/numery
@@ -666,6 +668,39 @@ CREATE TABLE item_cad_versions (
 
 CREATE INDEX idx_item_cad_versions_item ON item_cad_versions (item_id);
 
+-- Candidates: a person's own version of an item's CAD file, waiting for the project's lead
+-- (migration 107, CandidateEndpoints.cs).
+CREATE TABLE item_candidates (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    item_id         UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
+    created_by      UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    submitted_at    TIMESTAMPTZ,
+    revision_number INTEGER,
+    based_on        UUID,
+    comment         TEXT,
+    bom             JSONB,
+    properties      JSONB NOT NULL DEFAULT '{}'
+);
+CREATE INDEX idx_item_candidates_item ON item_candidates (item_id);
+
+CREATE TABLE item_candidate_files (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    candidate_id    UUID NOT NULL REFERENCES item_candidates(id) ON DELETE CASCADE,
+    preview_role    TEXT NOT NULL CHECK (preview_role IN ('cad', 'drawing', 'pdf', 'step', 'image', 'mesh')),
+    file_name       TEXT NOT NULL,
+    file_path       TEXT NOT NULL UNIQUE,
+    file_hash       TEXT,
+    file_size       BIGINT,
+    content_version TEXT,
+    sheet_layout    TEXT
+);
+CREATE INDEX idx_item_candidate_files_candidate ON item_candidate_files (candidate_id);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON item_candidates TO CURRENT_USER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON item_candidate_files TO CURRENT_USER;
+
+
 -- CAD and drawing files that a new upload of the same revision replaced, or that were removed, kept
 -- when system_state.keep_file_versions is on (migration 101, FileVersions.cs).
 CREATE TABLE item_file_versions (
@@ -752,7 +787,8 @@ CREATE TABLE item_change_history (
     id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     item_id   UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
     change    TEXT NOT NULL CHECK (change IN ('name', 'property_set', 'property_removed', 'tag_added', 'tag_removed',
-                                                'bom_added', 'bom_quantity', 'bom_removed', 'folder_added', 'folder_removed', 'project')),
+                                                'bom_added', 'bom_quantity', 'bom_removed', 'folder_added', 'folder_removed', 'project',
+                                                'candidate_accepted')),
     prop_key  TEXT,
     old_value TEXT,
     new_value TEXT,

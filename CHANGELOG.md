@@ -5,6 +5,7 @@ All notable changes to EasyPDM are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Candidates: several people on one item without waiting.** With the Candidate switch of a CAD add-on, a file is sent beside the valid one, with its author's name. Nothing on the item changes, so it works also while a colleague holds the item or it is released. The project's lead sees the candidates on the item and in My information, with what each would do to the BOM and whether the valid file has changed since, and picks one. Only then does it become the item's file, with its BOM, mass and material; the previous CAD file stays among the earlier versions, and a released item gets a new revision. In a project without a lead an administrator picks. Candidates are not merged: one is taken whole.
 - **CAD files can keep one name for good.** Settings → Numbering → Revision in the CAD file name, on by default. Switched off, the model and drawing files of items created from then on are called `C0001.SLDPRT` instead of `C0001.A.SLDPRT`, so assemblies and drawings need no repointing after a new revision. The server keeps the file of every revision and the attachment list says which is which; PDF and STEP files still carry the revision. It needs the CAD add-ons released after 27.1.1; older ones go on adding the revision, which does no harm.
 
 ## [27.1.1]

@@ -62,7 +62,7 @@ public partial class EveryEndpointAccessTests
         return await client.SendAsync(request);
     }
 
-    [GeneratedRegex("attachments$|/problems$|client-verifications$|nodes/file$|/items$|company/logo$|settings/restore$")]
+    [GeneratedRegex("attachments$|candidates/{id}/files$|/problems$|client-verifications$|nodes/file$|/items$|company/logo$|settings/restore$")]
     private static partial Regex TakesForm();
 
     // The ways in. Everything else asks who is there.
@@ -97,6 +97,7 @@ public partial class EveryEndpointAccessTests
         "PATCH /api/clients/{id}/nodes/{nodeId}", "GET /api/clients/{id}/nodes/{nodeId}/file",
         "GET /api/config",
         "GET /api/create-tickets/{ticket}",
+        "GET /api/candidate-files/{id}/file", "GET /api/items/{itemId}/candidates", "GET /api/my-work/candidates",
         "GET /api/file-versions/{id}/file", "GET /api/items/{id}/file-versions",
         "GET /api/document-labels/{languageId}",
         "GET /api/drawing-tickets/{ticket}",
@@ -189,10 +190,15 @@ public partial class EveryEndpointAccessTests
 
         await One($"INSERT INTO item_file_versions (item_id, preview_role, file_name, file_path, revision_number) VALUES ('{part}', 'cad', 'x.sldprt', '/nowhere/{part}', 1);");
 
+        var candidate = (await (await admin.PostAsync($"/api/items/{part}/candidates", null)).Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("id").GetGuid();
+        await Ok(admin.PostAsync($"/api/candidates/{candidate}/files", File("file", ("role", "cad"))));
+        await Ok(admin.PostAsJsonAsync($"/api/candidates/{candidate}/submit", new { }));
+
         var ids = new Dictionary<string, string>
         {
             ["items"] = part.ToString(), ["projects"] = project.ToString(), ["users"] = member.ToString(), ["children"] = part.ToString(), ["assignees"] = member.ToString(),
             ["attachments"] = await One($"SELECT id FROM item_attachments WHERE item_id = '{part}'"),
+            ["candidates"] = candidate.ToString(), ["candidate-files"] = await One($"SELECT id FROM item_candidate_files WHERE candidate_id = '{candidate}'"),
             ["file-versions"] = await One($"SELECT id FROM item_file_versions WHERE item_id = '{part}'"),
             ["project-attachments"] = await One($"SELECT id FROM project_attachments WHERE project_id = '{project}'"),
             ["problems"] = await One($"SELECT id FROM item_problems WHERE item_id = '{part}'"),

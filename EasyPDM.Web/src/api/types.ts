@@ -321,6 +321,7 @@ export type HistoryEventType =
   | "folder_added"
   | "folder_removed"
   | "project"
+  | "candidate_accepted"
 
 export interface HistoryEntry {
   type: HistoryEventType
@@ -441,6 +442,8 @@ export type NotificationType =
   // decided (data: itemLabel, status, decidedBy).
   | "problem_reported"
   | "problem_decided"
+  | "candidate_sent"
+  | "candidate_decided"
 
 // "data" niesie surowe dane zapisane w momencie zdarzenia (np. itemLabel, projectName) —
 // treść jest renderowana po stronie frontu (i18n), zob. describe() w notification-bell.tsx.
@@ -897,6 +900,35 @@ export interface ItemProblem {
   canDecide: boolean
   canWithdraw: boolean
   attachments: { id: string; fileName: string; fileSize: number | null }[]
+}
+
+// Somebody's own version of an item's CAD file, waiting for the project's lead (CandidateEndpoints.cs).
+export interface CandidateBom {
+  added: { item: string; quantity: number }[]
+  changed: { item: string; from: number; to: number }[]
+  missing: { item: string; quantity: number }[]
+  gone: number
+}
+
+export interface Candidate {
+  id: string
+  createdBy: string | null
+  submittedAt: string
+  revisionLabel: string | null
+  comment: string | null
+  // Against the item's present CAD file.
+  basedOn: "current" | "older" | "unknown"
+  files: { id: string; role: string; fileName: string; fileSize: number | null }[]
+  bom: CandidateBom | null
+  canDelete: boolean
+}
+
+export interface MyCandidates {
+  itemId: string
+  itemLabel: string
+  projectName: string | null
+  count: number
+  lastAt: string
 }
 
 export interface MyProblem {

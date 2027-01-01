@@ -20,7 +20,8 @@ static class NotificationEndpoints
         "password_changed", "low_disk_space", "backup_incomplete", "backup_failed", "sample_project",
         "client_verification_needs_work", "client_verification_verified",
         "assembly_assigned", "progress_reviewed",
-        "problem_reported", "problem_decided"
+        "problem_reported", "problem_decided",
+        "candidate_sent", "candidate_decided"
     ];
 
     public static void MapNotificationEndpoints(this WebApplication app, string connectionString)

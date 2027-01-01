@@ -15,6 +15,8 @@ const ITEM_TYPES: { type: NotificationType; labelKey: TranslationKey }[] = [
   { type: "new_revision", labelKey: "notifications.pref.newRevision" },
   { type: "problem_reported", labelKey: "notifications.pref.problemReported" },
   { type: "problem_decided", labelKey: "notifications.pref.problemDecided" },
+  { type: "candidate_sent", labelKey: "notifications.pref.candidateSent" },
+  { type: "candidate_decided", labelKey: "notifications.pref.candidateDecided" },
   { type: "client_verification_needs_work", labelKey: "notifications.pref.clientVerificationNeedsWork" },
   { type: "client_verification_verified", labelKey: "notifications.pref.clientVerificationVerified" },
 ]

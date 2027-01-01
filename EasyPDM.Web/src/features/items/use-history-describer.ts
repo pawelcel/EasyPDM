@@ -64,6 +64,8 @@ export function useHistoryDescriber() {
         return t("history.folderAdded", { folder: value(entry.newValue) })
       case "folder_removed":
         return t("history.folderRemoved", { folder: value(entry.oldValue) })
+      case "candidate_accepted":
+        return t("history.candidateAccepted", { name: value(entry.newValue) })
       case "project":
         return t("history.projectChanged", { from: value(entry.oldValue), to: value(entry.newValue) })
     }

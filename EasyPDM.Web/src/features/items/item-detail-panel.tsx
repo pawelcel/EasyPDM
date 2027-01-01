@@ -42,6 +42,7 @@ import { AddTagRow } from "@/features/tags/add-tag-row"
 import { AttachmentsPanel } from "@/features/items/attachments-panel"
 import { useAuth } from "@/features/auth/use-auth"
 import { ItemDocumentationDialog } from "@/features/items/documentation-dialog"
+import { CandidatesPanel } from "@/features/items/candidates-panel"
 import { ProblemsPanel } from "@/features/items/problems-panel"
 import { useProblemCounts } from "@/features/items/use-problem-counts"
 import { ItemHistoryPanel } from "@/features/items/item-history-panel"
@@ -244,6 +245,8 @@ function ItemDetailPanel({
   // Ten licznik przekazywany jest do ItemHistoryPanel jako dodatkowa zależność, żeby po
   // każdej takiej akcji faktycznie doczytał świeże dane zamiast czekać na ponowne zaznaczenie.
   const [historyRefreshSignal, setHistoryRefreshSignal] = useState(0)
+  // Picking a candidate brings files and BOM lines that the other cards have to read anew.
+  const [acceptedCandidates, setAcceptedCandidates] = useState(0)
   const [assigneesVersion, setAssigneesVersion] = useState(0)
   const hiddenColumns = useHiddenBomColumns()
   const [previewingMainFile, setPreviewingMainFile] = useState(false)
@@ -654,6 +657,19 @@ function ItemDetailPanel({
 
       {item.itemType === "assembly" && item.projectId && <AssemblyMilestonesCard itemId={item.id} reloadKey={assigneesVersion} />}
 
+      {(item.itemType === "part" || item.itemType === "assembly") && (
+        <CandidatesPanel
+          itemId={item.id}
+          status={item.status}
+          refreshSignal={historyRefreshSignal}
+          onAccepted={async () => {
+            setAcceptedCandidates((n) => n + 1)
+            setBomVersion((v) => v + 1)
+            await refreshAfterAction()
+          }}
+        />
+      )}
+
     <div className={PANEL_CARD}>
       {item.itemType === "folder" && (
         <>
@@ -706,6 +722,7 @@ function ItemDetailPanel({
           <SectionLabel>{t("item.attachments")}</SectionLabel>
           <AttachmentsPanel
             itemId={item.id}
+            key={acceptedCandidates}
             locked={isLocked(item) || !ownerEditable}
             lockedHint={!ownerEditable && !isLocked(item) ? t("item.ownerLockedHint") : undefined}
             onChanged={refreshAfterAction}

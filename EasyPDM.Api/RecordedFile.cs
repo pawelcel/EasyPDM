@@ -17,6 +17,7 @@ public sealed record RecordedFile(string Path, string Name, string? Hash, long? 
             SELECT file_path, file_name, file_hash, file_size FROM items_all WHERE file_path IS NOT NULL
             UNION ALL SELECT file_path, file_name, file_hash, file_size FROM item_attachments
             UNION ALL SELECT file_path, file_name, file_hash, file_size FROM item_file_versions
+            UNION ALL SELECT file_path, file_name, file_hash, file_size FROM item_candidate_files
             UNION ALL SELECT file_path, name, file_hash, file_size FROM client_nodes WHERE file_path IS NOT NULL
             UNION ALL SELECT file_path, file_name, NULL, file_size FROM project_attachments
             UNION ALL SELECT file_path, file_name, NULL, file_size FROM item_client_verification_attachments

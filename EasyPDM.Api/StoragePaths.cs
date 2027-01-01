@@ -13,7 +13,7 @@ public static class StoragePaths
     // przenoszą się razem z resztą, inaczej po przywróceniu z kosza by się nie pobierały.
     public static readonly string[] FileTables =
         ["items_all", "item_attachments", "client_nodes", "project_attachments", "item_client_verification_attachments",
-         "item_problem_attachments", "item_file_versions"];
+         "item_problem_attachments", "item_file_versions", "item_candidate_files"];
 
     // Nowe położenie pliku zapisanego pod storedPath, gdy magazyn jest teraz w newRoot.
     //

@@ -5,6 +5,7 @@ import type {
   UnreleasedItem,
   CatalogHistoryEntry,
   Attachment,
+  Candidate,
   FileVersion,
   FileVersionsSetting,
   BackupSchedule,
@@ -31,6 +32,7 @@ import type {
   ClientVerification,
   ClientVerificationSummary,
   ItemProblem,
+  MyCandidates,
   MyProblem,
   ProblemStatus,
   CurrentUser,
@@ -1387,6 +1389,23 @@ export const api = {
     fetch(`${BASE}/attachments/${attachmentId}`, { method: "DELETE" }).then((r) =>
       handleResponse<void>(r)
     ),
+
+  getCandidates: (itemId: string) =>
+    fetch(`${BASE}/items/${itemId}/candidates`).then((r) => handleResponse<{ canPick: boolean; candidates: Candidate[] }>(r)),
+
+  candidateFileUrl: (fileId: string) => `${BASE}/candidate-files/${fileId}/file`,
+
+  acceptCandidate: (candidateId: string, removeMissing: boolean) =>
+    fetch(`${BASE}/candidates/${candidateId}/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ removeMissing }),
+    }).then((r) => handleResponse<{ revisionLabel: string | null }>(r)),
+
+  deleteCandidate: (candidateId: string) =>
+    fetch(`${BASE}/candidates/${candidateId}`, { method: "DELETE" }).then((r) => handleResponse<void>(r)),
+
+  getMyCandidates: () => fetch(`${BASE}/my-work/candidates`).then((r) => handleResponse<MyCandidates[]>(r)),
 
   getFileVersions: (itemId: string) =>
     fetch(`${BASE}/items/${itemId}/file-versions`).then((r) => handleResponse<FileVersion[]>(r)),

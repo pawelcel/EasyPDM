@@ -345,17 +345,7 @@ static class StructureEndpoints
             // być widoczny w nowym jako pozycja złożenia, nie dodatkowo luzem w korzeniu.
             if (parentInfo.Value.ProjectId is Guid parentProjectId)
             {
-                const string adoptSql = """
-                    WITH RECURSIVE subtree AS (
-                        SELECT @childId AS id
-                        UNION
-                        SELECT ir.child_id FROM item_relations ir JOIN subtree s ON ir.parent_id = s.id
-                    )
-                    SELECT id FROM items WHERE id IN (SELECT id FROM subtree) AND project_id IS NULL FOR UPDATE;
-                    """;
-                await using var adoptCmd = new NpgsqlCommand(adoptSql, conn, tx);
-                adoptCmd.Parameters.AddWithValue("childId", body.ChildId);
-                await AdoptAsync(conn, tx, adoptCmd, parentProjectId, user.Id);
+                await AdoptSubtreeAsync(conn, tx, body.ChildId, parentProjectId, user.Id);
             }
 
             await tx.CommitAsync();
@@ -567,6 +557,22 @@ static class StructureEndpoints
         cmd.Parameters.AddWithValue("parentId", parentId);
         cmd.Parameters.AddWithValue("childId", childId);
         return await cmd.ExecuteScalarAsync() as decimal?;
+    }
+
+    // The item put into a BOM, and what is in it, as far as they have no project yet.
+    internal static async Task AdoptSubtreeAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid childId, Guid projectId, Guid userId)
+    {
+        const string sql = """
+            WITH RECURSIVE subtree AS (
+                SELECT @childId AS id
+                UNION
+                SELECT ir.child_id FROM item_relations ir JOIN subtree s ON ir.parent_id = s.id
+            )
+            SELECT id FROM items WHERE id IN (SELECT id FROM subtree) AND project_id IS NULL FOR UPDATE;
+            """;
+        await using var cmd = new NpgsqlCommand(sql, conn, tx);
+        cmd.Parameters.AddWithValue("childId", childId);
+        await AdoptAsync(conn, tx, cmd, projectId, userId);
     }
 
     // Puts the items without a project that `select` names in the project of what holds them.

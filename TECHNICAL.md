@@ -446,6 +446,15 @@ moving the storage and final deletion include it. While the option is on, `GET /
 an empty `storageRoot`: a client sharing the disk copies the new file over the old one before the
 server hears of it, and without a location it uses HTTP instead.
 
+A **candidate** (`item_candidates`, `item_candidate_files`, `CandidateEndpoints.cs`) is somebody's own
+version of the CAD file, sent without touching the item, so neither the owner lock nor the status
+stands in its way. It is offered only after `submit`, and a person has one per item. Accepting takes
+the same locks as a status change and a BOM edit, starts a revision on a released item, turns the
+candidate's files into attachments where they lie, and keeps the CAD file it replaces as an earlier
+version whatever the setting says. It is refused in review, and while somebody other than the
+candidate's author holds the item: their unsent work would silently replace the picked file.
+`based_on` is the CAD version the author started from, found by the stamp the add-on sends.
+
 From a Project/Assembly/Part
 you can download **documentation** — a ZIP collected from all attachments within a given
 scope (the whole project, or a given Assembly/Part together with its subtree), with a
@@ -1231,6 +1240,9 @@ somebody else's.
 | PUT/PATCH/GET/DELETE | `/api/progress` | the transfer list: a CAD program declares its files / marks them off / the browser polls / the person closes the list |
 | POST/GET | `/api/progress/finish` \| `/cancel` \| `/cancelled` | the run ended (leaves the report in notifications) / the person asks to stop / the CAD program asks whether to stop (flat `1`/`0`) |
 | GET | `/api/config` | file storage location (used by the SolidWorks macros); empty while earlier file versions are kept |
+| POST | `/api/items/{id}/candidates`, `/api/candidates/{id}/files`, `/api/candidates/{id}/submit` | send a candidate: start it / one file, as an ordinary upload (`role` required) / finish it with `{ bom, mass, material, comment, baseVersion, baseHash }` |
+| GET | `/api/items/{id}/candidates`, `/api/candidate-files/{id}/file`, `/api/my-work/candidates` | an item's candidates and whether I may pick / a file of one / items waiting for my decision |
+| POST/DELETE | `/api/candidates/{id}/accept`, `/api/candidates/{id}` | make a candidate the item's file (`{ removeMissing }`: also drop BOM lines it does not have; the project's lead, or an administrator without one) / withdraw or decline it |
 | GET | `/api/items/{id}/file-versions`, `/api/file-versions/{id}/file` | earlier versions of CAD and drawing files: list / download |
 | POST/DELETE | `/api/file-versions/{id}/restore`, `/api/file-versions/{id}` | make a version the current file again (item in progress, same revision) / delete it (administrator) |
 | GET/PATCH/DELETE | `/api/settings/file-versions` | whether versions are kept and how many per file (`{ enabled, limit }`, 0 = all), with their count and size / delete all of them — administrator |

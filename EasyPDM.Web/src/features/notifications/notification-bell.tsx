@@ -181,6 +181,13 @@ function describe(entry: NotificationEntry, t: LanguageContextValue["t"]): strin
         projectName: data.projectName,
         reviewedBy: data.reviewedBy,
       })
+    case "candidate_sent":
+      return t("notifications.candidateSent", { itemLabel: data.itemLabel, sentBy: data.sentBy })
+    case "candidate_decided":
+      return t(data.status === "accepted" ? "notifications.candidateAccepted" : "notifications.candidateDeclined", {
+        itemLabel: data.itemLabel,
+        decidedBy: data.decidedBy,
+      })
     case "problem_reported":
       return t("notifications.problemReported", { itemLabel: data.itemLabel, reportedBy: data.reportedBy })
     case "problem_decided":
