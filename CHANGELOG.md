@@ -2,6 +2,16 @@
 
 All notable changes to EasyPDM are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Download only the drawing from a CAD program.** When the part or assembly picked in the download window has a drawing, "Download drawing" stands beside "Download": the drawing sent with the item, or a drawing item that shows it. It needs a CAD add-on that opens drawings as files of their own; the next SolidWorks add-in is the first.
+
+### Changed
+
+- **A drawing from a CAD program: attaching comes first.** The window that asks where a drawing goes now offers "Attach to an item" before "New item: drawing". The item of the part the drawing shows is already chosen there when the CAD add-on names it, which the next version of each add-on does.
+
 ## [27.1.2]
 
 **In short:** several people can each send their own version of an item for the project's lead to pick from, CAD files can keep one name through all revisions, drawings can be items of their own, and Word and Excel attachments get earlier versions too.

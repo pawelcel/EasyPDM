@@ -410,8 +410,8 @@ export const api = {
   // przez oba tryby biletu: "create" (dogranie pliku do istniejącego, exportStep/exportPdf
   // mają znaczenie) i "download" (wskazanie, co pobrać — oba pomijane, nieistotne).
   // Nic nie tworzy — tylko mówi makru, o który element chodzi.
-  attachExistingToTicket: (ticket: string, itemId: string, exportStep?: boolean, exportPdf?: boolean) =>
-    fetch(`${BASE}/create-tickets/${ticket}/attach-existing`, json({ itemId, exportStep, exportPdf })).then(
+  attachExistingToTicket: (ticket: string, itemId: string, exportStep?: boolean, exportPdf?: boolean, drawingFile?: boolean) =>
+    fetch(`${BASE}/create-tickets/${ticket}/attach-existing`, json({ itemId, exportStep, exportPdf, drawingFile })).then(
       (r) => handleResponse<void>(r)
     ),
 

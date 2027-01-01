@@ -83,6 +83,14 @@ public class CreateTicketEndpointsTests
         Assert.Equal(existingItemId, body.GetProperty("itemId").GetGuid());
         Assert.True(body.GetProperty("existing").GetBoolean());
         Assert.False(body.GetProperty("exportStep").GetBoolean());
+        Assert.False(body.GetProperty("drawingFile").GetBoolean());
+
+        // "Download drawing": the same item, but its drawing is what the person wants.
+        var download = Guid.NewGuid();
+        (await client.PostAsJsonAsync($"/api/create-tickets/{download}/attach-existing", new { itemId = existingItemId, drawingFile = true })).EnsureSuccessStatusCode();
+        var picked = await client.GetFromJsonAsync<JsonElement>($"/api/create-tickets/{download}");
+        Assert.Equal(existingItemId, picked.GetProperty("itemId").GetGuid());
+        Assert.True(picked.GetProperty("drawingFile").GetBoolean());
     }
 
     [Fact]

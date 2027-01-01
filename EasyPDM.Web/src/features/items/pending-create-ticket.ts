@@ -64,6 +64,9 @@ type PendingTicket = {
   // pokazuje dla niego wyboru projektu ani rodzica — wcześniej każdą część dało się dodać
   // gdzie indziej i struktura w BOM przestawała odpowiadać złożeniu.
   component?: boolean
+  // In a download: the extension of the drawings the program opens ("slddrw"). It can open the drawing
+  // of a part instead of the part, so the window offers that when there is one.
+  drawingExt?: string
 } | null
 
 function readFromUrl(): PendingTicket {
@@ -87,6 +90,7 @@ function readFromUrl(): PendingTicket {
   const documentSizeRaw = params.get("documentSize")
   const documentSize = documentSizeRaw ? Number(documentSizeRaw) : undefined
   const component = params.get("component") === "1"
+  const drawingExt = params.get("drawingExt")?.toLowerCase()
   window.history.replaceState(null, "", window.location.pathname)
   return {
     ticket,
@@ -98,6 +102,7 @@ function readFromUrl(): PendingTicket {
     material: material || undefined,
     documentSize: Number.isFinite(documentSize) && documentSize! > 0 ? documentSize : undefined,
     component: component || undefined,
+    drawingExt: drawingExt && /^[a-z0-9]+$/.test(drawingExt) ? drawingExt : undefined,
   }
 }
 

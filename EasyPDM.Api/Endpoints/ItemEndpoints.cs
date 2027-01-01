@@ -34,6 +34,8 @@ static class ItemEndpoints
                 existing = state.Existing,
                 // What the file is to be sent as: a drawing has no model, only its file and PDF.
                 itemType = state.ItemType,
+                // A download: the drawing sent for this part or assembly was asked for, not its model.
+                drawingFile = state.DrawingFile,
             });
         });
 
@@ -70,7 +72,7 @@ static class ItemEndpoints
             var itemNumberDigits = reader.IsDBNull(3) ? (int?)null : reader.GetInt32(3);
             var itemNumberWithName = reader.IsDBNull(4) ? (bool?)null : reader.GetBoolean(4);
 
-            createTicketStore.Complete(ticket, body.ItemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, ItemNumbering.RevisionInFileName(reader), fileName, info.Value.ItemType, body.ExportStep, body.ExportPdf, existing: true);
+            createTicketStore.Complete(ticket, body.ItemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, ItemNumbering.RevisionInFileName(reader), fileName, info.Value.ItemType, body.ExportStep, body.ExportPdf, existing: true, drawingFile: body.DrawingFile ?? false);
             return Results.Ok();
         });
 
@@ -2105,7 +2107,7 @@ static class ItemEndpoints
 }
 
 record CreateNodeRequest(string Name, string ItemType, JsonElement? Properties, Guid? ParentId, Guid? Ticket, bool? ExportStep, bool? ExportPdf);
-record AttachExistingTicketRequest(Guid ItemId, bool? ExportStep, bool? ExportPdf);
+record AttachExistingTicketRequest(Guid ItemId, bool? ExportStep, bool? ExportPdf, bool? DrawingFile = null);
 record ResolveDrawingTicketRequest(Guid ItemId, bool ExportPdf);
 record VisibilityRequest(bool ShowInTree);
 record RenameRequest(string Name);

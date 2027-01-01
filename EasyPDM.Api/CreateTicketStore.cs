@@ -23,10 +23,10 @@ class CreateTicketStore
     // widoczne tylko, gdy dodawanie ma przypięty bilet) — makro po stronie klienta używa
     // ich zamiast jakiegokolwiek lokalnego wyboru, zob. ItemEndpoints.cs i
     // upload.py (FreeCAD)/EasyPDMUpload.bas.
-    public void Complete(Guid ticket, Guid itemId, int? itemNumber, string? itemNumberPrefix, int? itemNumberDigits, bool? itemNumberWithName, bool revisionInFileName, string name, string itemType, bool? exportStep, bool? exportPdf, bool existing)
+    public void Complete(Guid ticket, Guid itemId, int? itemNumber, string? itemNumberPrefix, int? itemNumberDigits, bool? itemNumberWithName, bool revisionInFileName, string name, string itemType, bool? exportStep, bool? exportPdf, bool existing, bool drawingFile = false)
     {
         Sweep();
-        _tickets[ticket] = new TicketState(DateTime.UtcNow, itemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, revisionInFileName, name, itemType, exportStep, exportPdf, existing);
+        _tickets[ticket] = new TicketState(DateTime.UtcNow, itemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, revisionInFileName, name, itemType, exportStep, exportPdf, existing, drawingFile);
     }
 
     public bool TryGet(Guid ticket, out TicketState state)
@@ -48,4 +48,4 @@ class CreateTicketStore
     }
 }
 
-record TicketState(DateTime CreatedAt, Guid ItemId, int? ItemNumber, string? ItemNumberPrefix, int? ItemNumberDigits, bool? ItemNumberWithName, bool RevisionInFileName, string Name, string ItemType, bool? ExportStep, bool? ExportPdf, bool Existing);
+record TicketState(DateTime CreatedAt, Guid ItemId, int? ItemNumber, string? ItemNumberPrefix, int? ItemNumberDigits, bool? ItemNumberWithName, bool RevisionInFileName, string Name, string ItemType, bool? ExportStep, bool? ExportPdf, bool Existing, bool DrawingFile);

@@ -14,6 +14,22 @@ import { useLanguage } from "@/i18n/use-language"
 
 type Screen = "choice" | "attach" | "duplicate"
 
+// A drawing that can be downloaded instead of the picked part or assembly: the one sent with it
+// (ownFile), or a drawing item that shows it.
+type DrawingChoice = { itemId: string; ownFile: boolean; name: string }
+
+async function findDrawings(item: Item, extension: string): Promise<DrawingChoice[]> {
+  if (item.itemType === "drawing") return []
+  const newest = async (id: string) =>
+    (await api.getAttachments(id)).filter((a) => a.role === "drawing" && a.fileName.toLowerCase().endsWith(`.${extension}`)).pop()
+  const [own, links] = await Promise.all([newest(item.id), api.getDrawingLinks(item.id)])
+  const linked = await Promise.all(links.map(async (link) => ((await newest(link.id)) ? link : null)))
+  return [
+    ...(own ? [{ itemId: item.id, ownFile: true, name: own.fileName }] : []),
+    ...linked.filter((l) => l !== null).map((l) => ({ itemId: l.id, ownFile: false, name: l.recordName ?? l.fileName })),
+  ]
+}
+
 // Popup widoczny na każdym ekranie, dopóki czeka bilet z makra CAD (zob.
 // pending-create-ticket.ts) — CAŁY przepływ dzieje się w jednym oknie modalnym, spójnie z
 // resztą aplikacji (ten sam wygląd co AddNodeDialog), bez żadnych swobodnie pływających
@@ -57,6 +73,23 @@ function PendingTicketBanner() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState("")
 
+  // Only for a program that said which drawings it opens.
+  const drawingExt = isDownload ? pendingTicket?.drawingExt : undefined
+  const [drawings, setDrawings] = useState<DrawingChoice[]>([])
+  useEffect(() => {
+    setDrawings([])
+    if (!item || !drawingExt) return
+    let cancelled = false
+    findDrawings(item, drawingExt)
+      .then((found) => {
+        if (!cancelled) setDrawings(found)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [item, drawingExt])
+
   const pickingItem = screen === "attach" || screen === "duplicate"
 
   useEffect(() => {
@@ -91,7 +124,7 @@ function PendingTicketBanner() {
 
   if (!pendingTicket) return null
 
-  async function confirmAttach() {
+  async function confirmAttach(drawing?: DrawingChoice) {
     if (!item) {
       setError(t("addNode.selectItemRequired"))
       return
@@ -101,9 +134,10 @@ function PendingTicketBanner() {
     try {
       await api.attachExistingToTicket(
         pendingTicket!.ticket,
-        item.id,
+        drawing?.itemId ?? item.id,
         isDownload || isDrawing ? undefined : exportStep,
-        isDownload || isDrawing ? undefined : exportPdf
+        isDownload || isDrawing ? undefined : exportPdf,
+        drawing?.ownFile || undefined
       )
       void api.clearCadRequest(pendingTicket!.ticket)
       clearPendingCreateTicket()
@@ -143,22 +177,30 @@ function PendingTicketBanner() {
                     przeglądarki odrzucają je zadane w tle. To pierwsze kliknięcie w całym
                     przepływie CAD-owym, a kolejne komponenty tego samego biegu już z tej
                     zgody korzystają. Zob. cad-form-notice.ts. */}
-                <Button size="sm" onClick={() => { askForCadFormNotices(); setCreating(true) }}>
+                {/* A drawing mostly belongs to an item that is there already, so that comes first. */}
+                {isDrawing && (
+                  <Button size="sm" onClick={() => { askForCadFormNotices(); setScreen("attach") }}>
+                    {t("app.pendingDrawingFileAttachButton")}
+                  </Button>
+                )}
+                <Button size="sm" variant={isDrawing ? "outline" : "default"} onClick={() => { askForCadFormNotices(); setCreating(true) }}>
                   {t(isDrawing ? "app.pendingDrawingFileNewButton" : "app.pendingTicketCreateNewButton")}
                 </Button>
                 {!isDrawing && (
-                  <Button size="sm" variant="outline" onClick={() => { askForCadFormNotices(); setScreen("duplicate") }}>
-                    {t("app.pendingTicketDuplicateButton")}
-                  </Button>
+                  <>
+                    <Button size="sm" variant="outline" onClick={() => { askForCadFormNotices(); setScreen("duplicate") }}>
+                      {t("app.pendingTicketDuplicateButton")}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => { askForCadFormNotices(); setScreen("attach") }}>
+                      {t("app.pendingTicketAttachExistingButton")}
+                    </Button>
+                  </>
                 )}
-                <Button size="sm" variant="outline" onClick={() => { askForCadFormNotices(); setScreen("attach") }}>
-                  {t(isDrawing ? "app.pendingDrawingFileAttachButton" : "app.pendingTicketAttachExistingButton")}
-                </Button>
               </div>
             )}
 
             {pickingItem && (
-              <div className="flex flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-2">
                 {screen === "duplicate" && <Hint>{t("addNode.duplicateSourceHint")}</Hint>}
 
                 <ItemPicker itemTypes={ofDrawing || (pendingTicket.mayBeDrawing && screen === "attach") ? ["part", "assembly", "drawing"] : ["part", "assembly"]} value={item} onChange={pickItem} />
@@ -191,7 +233,7 @@ function PendingTicketBanner() {
             )}
 
             {pickingItem && (
-              <DialogFooter>
+              <DialogFooter className="min-w-0 sm:flex-wrap">
                 {!(screen === "attach" && isDownload) && (
                   <Button
                     variant="outline"
@@ -201,12 +243,20 @@ function PendingTicketBanner() {
                     {t("common.cancel")}
                   </Button>
                 )}
+                {drawings.map((d) => (
+                  <Button key={d.itemId} variant="outline" className="max-w-full" title={d.name} onClick={() => confirmAttach(d)} disabled={submitting}>
+                    <span className="truncate">
+                      {t("app.pendingDownloadDrawingButton")}
+                      {drawings.length > 1 && `: ${d.name}`}
+                    </span>
+                  </Button>
+                ))}
                 {screen === "duplicate" ? (
                   <Button onClick={confirmDuplicate} disabled={!item}>
                     {t("app.pendingTicketDuplicateButton")}
                   </Button>
                 ) : (
-                  <Button onClick={confirmAttach} disabled={!item || submitting}>
+                  <Button onClick={() => confirmAttach()} disabled={!item || submitting}>
                     {submitting ? t("common.saving") : t(isDownload ? "common.download" : "common.add")}
                   </Button>
                 )}
@@ -266,8 +316,7 @@ function PendingTicketBanner() {
             // Prośba znika też z serwera — inaczej po odświeżeniu strony ta sama karta
             // podjęłaby ją ponownie i pokazała formularz dla komponentu, który już powstał.
             void api.clearCadRequest(pendingTicket.ticket)
-            void api.clearCadRequest(pendingTicket.ticket)
-      clearPendingCreateTicket()
+            clearPendingCreateTicket()
           }}
         />
       )}
