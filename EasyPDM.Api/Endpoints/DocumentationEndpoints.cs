@@ -309,11 +309,12 @@ static class DocumentationEndpoints
             return null;
 
         const string sql = $"""
-            SELECT ia.id, ia.file_name, {UnreleasedColumns}
+            SELECT ia.id, ia.file_name, {UnreleasedColumns}, ia.revision_number,
+                   i.revision_in_file_name = false AND ia.preview_role IN ('cad', 'drawing') AND ia.revision_number < i.revision_number
             FROM item_attachments ia
             JOIN items i ON i.id = ia.item_id
             WHERE ia.item_id = ANY(@ids)
-            ORDER BY i.item_number NULLS LAST, i.file_name, ia.file_name;
+            ORDER BY i.item_number NULLS LAST, i.file_name, ia.file_name, ia.revision_number DESC;
             """;
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("ids", itemIds.ToArray());
@@ -342,15 +343,18 @@ static class DocumentationEndpoints
                     wroteAny = true;
                 }
 
-                var attachments = new List<(Guid Id, string FileName, string Item, string? Unreleased)>();
+                var attachments = new List<(Guid Id, string FileName, string Item, string? Unreleased, string? OldRevision)>();
                 await using (var reader = await cmd.ExecuteReaderAsync())
                     while (await reader.ReadAsync())
                     {
                         var (label, status) = ReadLabel(reader, 2);
-                        attachments.Add((reader.GetGuid(0), reader.GetString(1), label, status));
+                        // The current CAD file keeps the name the assemblies look for; the one of an earlier
+                        // revision, which has the same name, is told apart by its revision.
+                        var oldRevision = !reader.IsDBNull(10) && reader.GetBoolean(10) ? RevisionLabeling.Label(reader.GetInt32(9)) : null;
+                        attachments.Add((reader.GetGuid(0), reader.GetString(1), label, status, oldRevision));
                     }
 
-                foreach (var (attachmentId, attachmentFileName, item, unreleasedStatus) in attachments)
+                foreach (var (attachmentId, attachmentFileName, item, unreleasedStatus, oldRevision) in attachments)
                 {
                     var extension = Path.GetExtension(attachmentFileName).TrimStart('.').ToLowerInvariant();
                     if (wantedExtensions is not null && !wantedExtensions.Contains(extension))
@@ -390,7 +394,8 @@ static class DocumentationEndpoints
                     // Everything on one level: the files the CAD add-ons upload already carry the
                     // record name ("13(Assem1).A.pdf"), and a folder per item made people dig.
                     // Two attachments with the same name get " (2)" (MakeUniqueEntryName).
-                    var entryName = MakeUniqueEntryName(SanitizeSegment(attachmentFileName), usedEntryNames);
+                    var entryName = MakeUniqueEntryName(SanitizeSegment(oldRevision is null ? attachmentFileName
+                        : $"{Path.GetFileNameWithoutExtension(attachmentFileName)}.{oldRevision}{Path.GetExtension(attachmentFileName)}"), usedEntryNames);
 
                     var entry = archive.CreateEntry(entryName, CompressionLevel.Fastest);
                     await using var entryStream = entry.Open();

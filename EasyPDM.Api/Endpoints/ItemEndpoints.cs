@@ -26,6 +26,7 @@ static class ItemEndpoints
                 // Pełna nazwa rekordu -- to JEJ makro używa jako nazwy pliku na dysku.
                 recordName = ItemNumbering.RecordName(state.ItemNumber, state.ItemNumberPrefix,
                     state.ItemNumberDigits, state.ItemNumberWithName, state.Name),
+                revisionInFileName = state.RevisionInFileName,
                 name = state.Name,
                 sanitizedName = FilenameSanitizing.Sanitize(state.Name),
                 exportStep = state.ExportStep,
@@ -56,7 +57,7 @@ static class ItemEndpoints
             if (!await HasProjectAccessAsync(conn, ctx, info.Value.ProjectId))
                 return ProjectAccessForbidden();
 
-            const string sql = "SELECT item_number, item_number_prefix, file_name, item_number_digits, item_number_with_name FROM items WHERE id = @id;";
+            const string sql = "SELECT item_number, item_number_prefix, file_name, item_number_digits, item_number_with_name, revision_in_file_name FROM items WHERE id = @id;";
             await using var cmd = new NpgsqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("id", body.ItemId);
             await using var reader = await cmd.ExecuteReaderAsync();
@@ -67,7 +68,7 @@ static class ItemEndpoints
             var itemNumberDigits = reader.IsDBNull(3) ? (int?)null : reader.GetInt32(3);
             var itemNumberWithName = reader.IsDBNull(4) ? (bool?)null : reader.GetBoolean(4);
 
-            createTicketStore.Complete(ticket, body.ItemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, fileName, body.ExportStep, body.ExportPdf, existing: true);
+            createTicketStore.Complete(ticket, body.ItemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, ItemNumbering.RevisionInFileName(reader), fileName, body.ExportStep, body.ExportPdf, existing: true);
             return Results.Ok();
         });
 
@@ -321,7 +322,7 @@ static class ItemEndpoints
             // inaczej pokazywałby się PODWÓJNIE: jako korzeń projektu ORAZ zagnieżdżony pod
             // rodzicem. Element bez rodzica dostaje domyślne true (widoczny jako korzeń).
             const string insertSql = $"""
-                INSERT INTO items (id, project_id, item_type, file_name, properties, item_number, item_number_prefix, item_number_digits, item_number_with_name, status, revision_number, modified_at, root_position, owner_id, owner_locked, created_by, show_in_tree)
+                INSERT INTO items (id, project_id, item_type, file_name, properties, item_number, item_number_prefix, item_number_digits, item_number_with_name, revision_in_file_name, status, revision_number, modified_at, root_position, owner_id, owner_locked, created_by, show_in_tree)
                 VALUES (
                     @id, @projectId, @itemType, @name, @props::jsonb,
                     CASE WHEN @itemType IN ('part', 'assembly')
@@ -338,6 +339,7 @@ static class ItemEndpoints
                     CASE WHEN @itemType IN ('part', 'assembly')
                          THEN (SELECT item_number_with_name FROM system_state WHERE id)
                          ELSE NULL END,
+                    CASE WHEN @itemType IN ('part', 'assembly') THEN {ItemNumbering.NewRevisionInFileNameSql} ELSE NULL END,
                     CASE WHEN @itemType IN ('part', 'assembly') THEN 'w_pracy' ELSE NULL END,
                     CASE WHEN @itemType IN ('part', 'assembly') THEN 1 ELSE NULL END,
                     now(),
@@ -347,7 +349,7 @@ static class ItemEndpoints
                     @ownerId,
                     @showInTree
                 )
-                RETURNING item_number, item_number_prefix, item_number_digits, item_number_with_name;
+                RETURNING item_number, item_number_prefix, item_number_digits, item_number_with_name, revision_in_file_name;
                 """;
             // Element, wpis w katalogu materiałów i relacja z rodzicem powstają razem albo wcale.
             // Bez transakcji błąd przy relacji (np. rodzic usunięty w międzyczasie) zostawiał
@@ -373,6 +375,7 @@ static class ItemEndpoints
             string? itemNumberPrefix = reader.IsDBNull(1) ? null : reader.GetString(1);
             int? itemNumberDigits = reader.IsDBNull(2) ? null : reader.GetInt32(2);
             bool? itemNumberWithName = reader.IsDBNull(3) ? null : reader.GetBoolean(3);
+            var revisionInFileName = ItemNumbering.RevisionInFileName(reader);
             await reader.DisposeAsync();
 
             // Materiał mógł przyjść z dokumentu CAD (okno dodawania wypełnione przez makro) i
@@ -412,7 +415,7 @@ static class ItemEndpoints
             // GET /create-tickets/{ticket} — zob. CreateTicketStore.cs. Czysto addytywne,
             // zero zmiany zachowania dla wywołań bez ticketu (czyli normalnego webowego UI).
             if (body.Ticket is not null)
-                createTicketStore.Complete(body.Ticket.Value, itemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, body.Name.Trim(), body.ExportStep, body.ExportPdf, existing: false);
+                createTicketStore.Complete(body.Ticket.Value, itemId, itemNumber, itemNumberPrefix, itemNumberDigits, itemNumberWithName, revisionInFileName, body.Name.Trim(), body.ExportStep, body.ExportPdf, existing: false);
 
             return Results.Created($"/api/items/{itemId}", new
             {
@@ -422,6 +425,7 @@ static class ItemEndpoints
                 itemNumberLabel = ItemNumbering.Label(itemNumber, itemNumberPrefix, itemNumberDigits),
                 recordName = ItemNumbering.RecordName(itemNumber, itemNumberPrefix, itemNumberDigits,
                     itemNumberWithName, body.Name.Trim()),
+                revisionInFileName,
             });
         }
 
@@ -660,7 +664,8 @@ static class ItemEndpoints
                        EXISTS (SELECT 1 FROM item_attachments ia
                                WHERE ia.item_id = i.id AND ia.preview_role IS NOT NULL) AS kind_locked,
                        i.item_number_with_name,
-                       EXISTS (SELECT 1 FROM item_relations r WHERE r.child_id = i.id) AS has_parent
+                       EXISTS (SELECT 1 FROM item_relations r WHERE r.child_id = i.id) AS has_parent,
+                       i.revision_in_file_name
                 FROM items i
                 LEFT JOIN users u ON u.id = i.owner_id
                 -- search_text (migration 097): the name, the number as typed and as shown, and the
@@ -730,6 +735,7 @@ static class ItemEndpoints
                     ["nameLocked"] = reader.GetBoolean(18) && (reader.IsDBNull(19) || reader.GetBoolean(19)),
                         // Pełna nazwa rekordu z serwera: numer i -- zależnie od ustawienia zamrożonego
                         // na elemencie -- nazwa w nawiasie. Klienci jej nie składają (zob. ItemNumbering).
+                        ["revisionInFileName"] = ItemNumbering.RevisionInFileName(reader),
                         ["recordName"] = ItemNumbering.RecordName(
                             reader.IsDBNull(8) ? null : reader.GetInt32(8),
                             reader.IsDBNull(9) ? null : reader.GetString(9),
@@ -807,7 +813,7 @@ static class ItemEndpoints
                        i.root_position, i.owner_id, i.owner_locked, u.display_name, i.item_number_digits,
                        EXISTS (SELECT 1 FROM item_attachments ia
                                WHERE ia.item_id = i.id AND ia.preview_role IS NOT NULL) AS kind_locked,
-                       i.item_number_with_name
+                       i.item_number_with_name, i.revision_in_file_name
                 FROM items i
                 LEFT JOIN users u ON u.id = i.owner_id
                 WHERE {where};
@@ -847,6 +853,7 @@ static class ItemEndpoints
                     ["nameLocked"] = reader.GetBoolean(18) && (reader.IsDBNull(19) || reader.GetBoolean(19)),
                     // Pełna nazwa rekordu z serwera: numer i -- zależnie od ustawienia zamrożonego
                     // na elemencie -- nazwa w nawiasie. Klienci jej nie składają (zob. ItemNumbering).
+                    ["revisionInFileName"] = ItemNumbering.RevisionInFileName(reader),
                     ["recordName"] = ItemNumbering.RecordName(
                         reader.IsDBNull(8) ? null : reader.GetInt32(8),
                         reader.IsDBNull(9) ? null : reader.GetString(9),
@@ -883,7 +890,7 @@ static class ItemEndpoints
                        i.root_position, i.owner_id, i.owner_locked, u.display_name, i.item_number_digits,
                        EXISTS (SELECT 1 FROM item_attachments ia
                                WHERE ia.item_id = i.id AND ia.preview_role IS NOT NULL) AS kind_locked,
-                       i.item_number_with_name
+                       i.item_number_with_name, i.revision_in_file_name
                 FROM items i
                 LEFT JOIN users u ON u.id = i.owner_id
                 WHERE i.id = @id;
@@ -925,6 +932,7 @@ static class ItemEndpoints
                     ["nameLocked"] = reader.GetBoolean(18) && (reader.IsDBNull(19) || reader.GetBoolean(19)),
                     // Pełna nazwa rekordu z serwera: numer i -- zależnie od ustawienia zamrożonego
                     // na elemencie -- nazwa w nawiasie. Klienci jej nie składają (zob. ItemNumbering).
+                    ["revisionInFileName"] = ItemNumbering.RevisionInFileName(reader),
                     ["recordName"] = ItemNumbering.RecordName(
                         reader.IsDBNull(8) ? null : reader.GetInt32(8),
                         reader.IsDBNull(9) ? null : reader.GetString(9),
@@ -2020,12 +2028,13 @@ static class ItemEndpoints
         // jest false, gdy kopia od razu ląduje jako podelement (żeby nie pokazać się PODWÓJNIE:
         // jako korzeń projektu ORAZ zagnieżdżona pod rodzicem) — patrz wywołania.
         const string sql = $"""
-            INSERT INTO items (id, project_id, item_type, file_name, properties, item_number, item_number_prefix, item_number_digits, item_number_with_name, status, revision_number, modified_at, root_position, owner_id, owner_locked, created_by, show_in_tree)
+            INSERT INTO items (id, project_id, item_type, file_name, properties, item_number, item_number_prefix, item_number_digits, item_number_with_name, revision_in_file_name, status, revision_number, modified_at, root_position, owner_id, owner_locked, created_by, show_in_tree)
             SELECT @newId, src.project_id, src.item_type, src.file_name || ' (kopia)', src.properties - '{ItemImport.NumberKey}',
                    next_item_number(p.prefix, {ItemNumbering.NewDigitsSql}),
                    p.prefix,
                    {ItemNumbering.NewDigitsSql},
                    (SELECT item_number_with_name FROM system_state WHERE id),
+                   {ItemNumbering.NewRevisionInFileNameSql},
                    'w_pracy', 1, now(),
                    COALESCE(@rootPosition, (SELECT COALESCE(MAX(root_position), 0) + 1 FROM items WHERE project_id = src.project_id)),
                    @ownerId, true, @ownerId, @showInTree

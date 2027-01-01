@@ -52,6 +52,21 @@ static class ItemNumbering
     // SQL: what a new item gets as item_number_digits under the present settings.
     public const string NewDigitsSql = "(SELECT CASE WHEN item_number_hex THEN -GREATEST(item_number_digits, 1) ELSE NULLIF(item_number_digits, 0) END FROM system_state WHERE id)";
 
+    // Whether the item's CAD files are called "C0005.A.SLDPRT" or, for the life of the item,
+    // "C0005.SLDPRT" (migration 106). Fixed on the item at creation like the rest of the name; NULL
+    // means with the revision. Only the CAD model and its drawing: the STEP, the PDF and the other
+    // files made from them always carry it. The CAD add-ons read it as `revisionInFileName`.
+    public static bool RevisionInFileName(NpgsqlDataReader reader) => reader["revision_in_file_name"] is not false;
+
+    // SQL: what a new item gets.
+    public const string NewRevisionInFileNameSql = "(SELECT revision_in_file_name FROM system_state WHERE id)";
+
+    public static async Task<bool> GetRevisionInFileNameAsync(NpgsqlConnection conn)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT revision_in_file_name FROM system_state WHERE id = true;", conn);
+        return await cmd.ExecuteScalarAsync() is not false;
+    }
+
     // Jedno zapytanie o jednowierszową tabelę. system_state bywa pusta aż do pierwszego
     // zasiania przykładowego projektu, a migracja 054 wstawia ten wiersz — ale brak wiersza
     // (np. baza sprzed migracji w testach) musi dawać 0, a nie wyjątek.

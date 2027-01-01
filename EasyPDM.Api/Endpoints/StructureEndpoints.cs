@@ -133,7 +133,7 @@ static class StructureEndpoints
                        i.root_position, i.owner_id, i.owner_locked, u.display_name, ir.quantity, ir.position, i.item_number_digits,
                        EXISTS (SELECT 1 FROM item_attachments ia
                                WHERE ia.item_id = i.id AND ia.preview_role IS NOT NULL) AS kind_locked,
-                       i.item_number_with_name
+                       i.item_number_with_name, i.revision_in_file_name
                 FROM item_relations ir
                 JOIN items i ON i.id = ir.child_id
                 LEFT JOIN users u ON u.id = i.owner_id
@@ -174,6 +174,7 @@ static class StructureEndpoints
                         ["nameLocked"] = reader.GetBoolean(20) && (reader.IsDBNull(21) || reader.GetBoolean(21)),
                         // Pełna nazwa rekordu z serwera: numer i -- zależnie od ustawienia zamrożonego
                         // na elemencie -- nazwa w nawiasie. Klienci jej nie składają (zob. ItemNumbering).
+                        ["revisionInFileName"] = ItemNumbering.RevisionInFileName(reader),
                         ["recordName"] = ItemNumbering.RecordName(
                             reader.IsDBNull(8) ? null : reader.GetInt32(8),
                             reader.IsDBNull(9) ? null : reader.GetString(9),

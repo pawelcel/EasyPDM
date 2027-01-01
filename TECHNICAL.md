@@ -429,7 +429,9 @@ The dedicated roles come in two kinds. `pdf`, `step`, `image` and `mesh` are sin
 replaces the previous one. `cad` and `drawing` accumulate, so earlier revisions stay — but the
 macros name files `record name.REVISION.ext`, so the same file name on the same item means the
 same revision sent again, and that row is replaced instead of a second one being added
-(`ReplaceExistingRoleAttachmentAsync`). The old file is deleted only when it is not the path
+(`ReplaceExistingRoleAttachmentAsync`). Only a row of the item's current
+revision (or one from before revisions were recorded) is replaced, because the revision can be missing
+from the name, see `revision_in_file_name` below. The old file is deleted only when it is not the path
 the new row uses, because `/register` with shared storage copies the new file over the same
 path first. Before this every re-send of a part in work added a row, and with shared storage
 all of them pointed at one file, so deleting any of them deleted it from under the rest.
@@ -469,6 +471,15 @@ where nothing can rewrite it after the fact. `ItemNumbering.Label` composes the 
 parts in one place and the API ships the result as `itemNumberLabel` next to
 `itemNumber`/`itemNumberPrefix` — the same pattern as `revisionLabel`, so that the web
 frontend and the CAD integrations never compose it themselves (and never disagree).
+
+`system_state.revision_in_file_name` (Settings → Numbering, on by default) is frozen on the item in the
+same way (NULL = on) and answered as `revisionInFileName` wherever an item is. Off, the add-ons call the
+`cad` and `drawing` files `C0005.SLDPRT` for the life of the item, so nothing that points to them breaks
+at a new revision; STEP, PDF and the rest keep the revision. Revisions are then told apart by
+`item_attachments.revision_number`: for replacing a file, for the limit of earlier versions, and in the
+documentation ZIP, where the CAD file of an earlier revision gets the revision put into its name.
+`GET /api/config` returns no `storageRoot` while the setting is off or any such item exists, for the
+same reason as with earlier versions: a client sharing the disk would copy revision B over the released A.
 
 With `system_state.item_number_hex` on, new items are numbered in hexadecimal. `item_number` stays an
 integer from the same sequence; the form is frozen as a **negative** `item_number_digits` (`-4` =
@@ -1232,7 +1243,7 @@ somebody else's.
 | GET/PUT | `/api/settings/upload-rules` | per-extension upload size limits — **administrator only** |
 | GET/PATCH | `/api/settings/backup-schedule` | automatic backup schedule (enable/disable, frequency, day, time, number of kept copies) — **administrator only** |
 | GET/PATCH | `/api/settings/item-number-prefixes[/{rodzaj}]` | item number letter prefixes per kind (the 4 Part kinds plus `Zlozenie` = manufactured assembly; purchased/client assemblies reuse the Part kind's prefix) — **administrator only** |
-| GET/PATCH | `/api/settings/item-number-format` | number format for items created from now on: `digits` (minimum width to zero-pad to, 0 = no padding) and `withName` (whether the item's name is appended in brackets). Both optional on PATCH and saved independently, since they are two separate sections in the UI; frozen onto each item as it is created — **administrator only** |
+| GET/PATCH | `/api/settings/item-number-format` | number format for items created from now on: `digits` (minimum width to zero-pad to, 0 = no padding) and `withName` (whether the item's name is appended in brackets), `hex` and `revisionInFileName`. All optional on PATCH and saved independently, since they are two separate sections in the UI; frozen onto each item as it is created — **administrator only** |
 | GET/PATCH | `/api/settings/release-policy` | whether only administrators can set "released" (`adminOnly`); read by everyone, changed by the administrator |
 | GET/PATCH | `/api/settings/catalog-policy` | whether only administrators can change the catalogs (`adminOnly`); read by everyone, changed by the administrator |
 | GET/POST | `/api/settings/item-number-sequence`, `/reset` | preview/rewind the item number sequence — **administrator only** |

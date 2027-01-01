@@ -2,7 +2,7 @@ using Npgsql;
 
 // Earlier versions of CAD and drawing files.
 //
-// Files of different revisions always stay side by side: the revision is in their name. A file sent
+// Files of different revisions always stay side by side. A file sent
 // again for the SAME revision replaces the one before it, which is then deleted -- unless this is
 // turned on (Settings -> File storage, off by default). Then the replaced file stays where it is in
 // the storage and its entry moves from item_attachments to item_file_versions, so it can be
@@ -77,10 +77,12 @@ static class FileVersions
                 DELETE FROM item_file_versions WHERE id IN (
                     SELECT id FROM item_file_versions
                     WHERE item_id = @itemId AND fold_case(file_name) = fold_case(@name)
+                      AND revision_number IS NOT DISTINCT FROM (SELECT revision_number FROM item_attachments WHERE id = @id)
                     ORDER BY replaced_at DESC, uploaded_at DESC NULLS LAST, id OFFSET @limit)
                 RETURNING file_path;
                 """, conn, tx))
             {
+                cmd.Parameters.AddWithValue("id", id);
                 cmd.Parameters.AddWithValue("itemId", itemId);
                 cmd.Parameters.AddWithValue("name", name);
                 cmd.Parameters.AddWithValue("limit", limit.Value);

@@ -607,6 +607,7 @@ static class SettingsEndpoints
                 digits = await ItemNumbering.GetDigitsAsync(conn),
                 withName = await ItemNumbering.GetWithNameAsync(conn),
                 hex = await ItemNumbering.GetHexAsync(conn),
+                revisionInFileName = await ItemNumbering.GetRevisionInFileNameAsync(conn),
             });
         });
 
@@ -620,8 +621,8 @@ static class SettingsEndpoints
                 return Forbidden();
             if (body.Digits is < 0 or > 10)
                 return Results.BadRequest("The number of digits must be in the range 0-10.");
-            if (body.Digits is null && body.WithName is null && body.Hex is null)
-                return Results.BadRequest("Give at least one of the fields: 'digits', 'withName', 'hex'.");
+            if (body.Digits is null && body.WithName is null && body.Hex is null && body.RevisionInFileName is null)
+                return Results.BadRequest("Give at least one of the fields: 'digits', 'withName', 'hex', 'revisionInFileName'.");
 
             await using var conn = new NpgsqlConnection(connectionString);
             await conn.OpenAsync();
@@ -630,16 +631,18 @@ static class SettingsEndpoints
             // upsert, żeby ustawienie dało się zapisać także na całkiem świeżej bazie.
             // COALESCE(@x, kolumna) zostawia nietkniętą wartość, której żądanie nie podało.
             await using var cmd = new NpgsqlCommand("""
-                INSERT INTO system_state (id, item_number_digits, item_number_with_name, item_number_hex)
-                VALUES (true, COALESCE(@digits, 0), COALESCE(@withName, true), COALESCE(@hex, false))
+                INSERT INTO system_state (id, item_number_digits, item_number_with_name, item_number_hex, revision_in_file_name)
+                VALUES (true, COALESCE(@digits, 0), COALESCE(@withName, true), COALESCE(@hex, false), COALESCE(@revisionInFileName, true))
                 ON CONFLICT (id) DO UPDATE SET
                     item_number_digits = COALESCE(@digits, system_state.item_number_digits),
                     item_number_with_name = COALESCE(@withName, system_state.item_number_with_name),
-                    item_number_hex = COALESCE(@hex, system_state.item_number_hex);
+                    item_number_hex = COALESCE(@hex, system_state.item_number_hex),
+                    revision_in_file_name = COALESCE(@revisionInFileName, system_state.revision_in_file_name);
                 """, conn);
             cmd.Parameters.AddWithValue("digits", (object?)body.Digits ?? DBNull.Value);
             cmd.Parameters.AddWithValue("withName", (object?)body.WithName ?? DBNull.Value);
             cmd.Parameters.AddWithValue("hex", (object?)body.Hex ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("revisionInFileName", (object?)body.RevisionInFileName ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync();
 
             return Results.Ok(new
@@ -647,6 +650,7 @@ static class SettingsEndpoints
                 digits = await ItemNumbering.GetDigitsAsync(conn),
                 withName = await ItemNumbering.GetWithNameAsync(conn),
                 hex = await ItemNumbering.GetHexAsync(conn),
+                revisionInFileName = await ItemNumbering.GetRevisionInFileNameAsync(conn),
             });
         });
 
@@ -1073,7 +1077,7 @@ record BackupScheduleRequest(
     bool Enabled, string Frequency, int? DayOfWeek, int? DayOfMonth, int Hour, int Minute, int RetentionCount);
 
 record ItemNumberPrefixRequest(string? Prefix);
-record ItemNumberFormatRequest(int? Digits, bool? WithName, bool? Hex = null);
+record ItemNumberFormatRequest(int? Digits, bool? WithName, bool? Hex = null, bool? RevisionInFileName = null);
 record ReleasePolicyRequest(bool AdminOnly);
 record ResetItemNumberSequenceRequest(int NextNumber);
 

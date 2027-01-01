@@ -176,7 +176,8 @@ CREATE TABLE items_all (
     deleted_at          TIMESTAMPTZ,
     deleted_by          UUID REFERENCES users(id) ON DELETE SET NULL,
     deleted_batch       UUID,
-    search_text         TEXT GENERATED ALWAYS AS (item_search_text(file_name, item_number_prefix, item_number, item_number_digits, properties)) STORED
+    search_text         TEXT GENERATED ALWAYS AS (item_search_text(file_name, item_number_prefix, item_number, item_number_digits, properties)) STORED,
+    revision_in_file_name BOOLEAN             -- whether the CAD files carry the revision in their name, fixed at creation (migration 106); NULL = they do
 );
 
 CREATE SEQUENCE item_number_seq START 1;
@@ -961,7 +962,9 @@ CREATE TABLE system_state (
     keep_file_versions      BOOLEAN NOT NULL DEFAULT false,
     file_versions_limit     INTEGER CHECK (file_versions_limit BETWEEN 1 AND 1000),
     -- New items get their number written in hexadecimal (migration 102).
-    item_number_hex         BOOLEAN NOT NULL DEFAULT false
+    item_number_hex         BOOLEAN NOT NULL DEFAULT false,
+    -- CAD files of new items carry the revision in their name (migration 106).
+    revision_in_file_name   BOOLEAN NOT NULL DEFAULT true
 );
 GRANT SELECT, INSERT, UPDATE ON system_state TO CURRENT_USER;
 

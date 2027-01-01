@@ -20,6 +20,13 @@ function uploadMeta(attachment: Attachment, language: string): string {
     .join(" · ")
 }
 
+// The CAD files of all revisions stand in one list. Their names usually say which is which; without
+// the revision in the name (Settings -> Numbering) this does.
+function cadRevision(attachment: Attachment, short: string): string {
+  const label = attachment.revisionLabel
+  return label && !attachment.fileName.includes(`.${label}.`) ? `${short} ${label} · ` : ""
+}
+
 // Miejsce "PDF"/"STEP" — jeden załącznik na rolę, widoczny osobno OD załączników
 // ogólnych, żeby było od razu jasne, KTÓRY plik zasila stały podgląd 2D/3D w nagłówku
 // panelu (ItemPreviewBox), zamiast szukać go wśród zwykłych załączników.
@@ -278,6 +285,7 @@ function AttachmentsPanel({
                   </a>
                   <div className="flex shrink-0 items-center gap-1 max-md:shrink">
                     <span className="text-muted-foreground">
+                      {cadRevision(attachment, t("item.revisionShort"))}
                       {uploadMeta(attachment, language)}
                     </span>
                     {previewKindOf(attachment.fileName) && (
@@ -346,6 +354,7 @@ function AttachmentsPanel({
                   </a>
                   <div className="flex shrink-0 items-center gap-1 max-md:shrink">
                     <span className="text-muted-foreground">
+                      {cadRevision(attachment, t("item.revisionShort"))}
                       {uploadMeta(attachment, language)}
                     </span>
                     {previewKindOf(attachment.fileName) && (

@@ -2,6 +2,11 @@
 
 All notable changes to EasyPDM are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **CAD files can keep one name for good.** Settings → Numbering → Revision in the CAD file name, on by default. Switched off, the model and drawing files of items created from then on are called `C0001.SLDPRT` instead of `C0001.A.SLDPRT`, so assemblies and drawings need no repointing after a new revision. The server keeps the file of every revision and the attachment list says which is which; PDF and STEP files still carry the revision. It needs the CAD add-ons released after 27.1.1; older ones go on adding the revision, which does no harm.
+
 ## [27.1.1]
 
 **In short:** what you type survives a lost connection, a reload opens the same item again, documentation says which parts are not released, and large BOMs open much faster.

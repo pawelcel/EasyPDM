@@ -1059,6 +1059,8 @@ export interface Attachment {
   // "mesh" — light GLB of the model for the 3D view, made by the CAD add-on with the STEP
   // and deleted with it, like "image" (migration 087).
   role: "pdf" | "step" | "cad" | "drawing" | "image" | "mesh" | null
+  // The item's revision when the file was sent; null for files from before this was recorded.
+  revisionLabel: string | null
   // Changes with the stored file -- also when the server rewrites it in place, as the drawing
   // stamp does on review and release. Put into the file's URL so a preview reloads.
   version: string | null

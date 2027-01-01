@@ -87,7 +87,7 @@ static class FileVersionEndpoints
                     return Results.NotFound();
             }
             var toDelete = await AttachmentEndpoints.DeleteAttachmentsAsync(conn, tx, version.ItemId, version.Role, version.File.Name, user.Id,
-                version.File.Hash, version.File.Path, keepAlways: true);
+                version.File.Hash, version.File.Path, keepAlways: true, revision: revision);
 
             var attachmentId = Guid.NewGuid();
             await using (var cmd = new NpgsqlCommand("""

@@ -104,6 +104,9 @@ function NamingSettingsView() {
   // New numbers written in hexadecimal; existing items keep theirs.
   const [hex, setHex] = useState(false)
   const [savingHex, setSavingHex] = useState(false)
+  // Whether the CAD files of new items are called "C0001.A.SLDPRT" or "C0001.SLDPRT".
+  const [inFileName, setInFileName] = useState(true)
+  const [savingInFileName, setSavingInFileName] = useState(false)
   const sample = exampleNumber(hex)
 
   const load = () =>
@@ -116,6 +119,7 @@ function NamingSettingsView() {
         if (format.digits > 0) setSavedDigits(String(format.digits))
         setWithName(format.withName)
         setHex(format.hex)
+        setInFileName(format.revisionInFileName)
         setLoadError(false)
       })
   useEffect(() => {
@@ -193,6 +197,24 @@ function NamingSettingsView() {
       setSavingHex(false)
     }
   }
+
+  async function saveInFileName(next: boolean) {
+    setInFileName(next)
+    setSavingInFileName(true)
+    setError("")
+    try {
+      await api.setItemNumberFormat({ revisionInFileName: next })
+    } catch (err) {
+      setInFileName(!next)
+      setError(err instanceof Error ? err.message : t("naming.saveFailed"))
+    } finally {
+      setSavingInFileName(false)
+    }
+  }
+
+  // The record name always ends with the revision; only the CAD file can go without it.
+  const exampleRecord = formatNumberExample("", digits, hex, sample, t("naming.exampleName"), withName)
+  const exampleFile = `${inFileName ? exampleRecord : exampleRecord.slice(0, -revisionLabel(1).length - 1)}.SLDPRT`
 
   if (loadError) {
     return (
@@ -327,6 +349,27 @@ function NamingSettingsView() {
           <span className="flex-1 truncate text-right font-mono text-[13px] text-muted-foreground">
             {t("naming.examplePrefix")}{" "}
             {formatNumberExample("", digits, hex, sample, t("naming.exampleName"), withName)}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+        <SectionLabel>{t("naming.revisionInFileTitle")}</SectionLabel>
+        <Hint>{t("naming.revisionInFileHint")}</Hint>
+        <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={inFileName}
+            disabled={savingInFileName}
+            onChange={(e) => void saveInFileName(e.target.checked)}
+            className="size-3.5 shrink-0 accent-primary"
+          />
+          {t("naming.revisionInFileLabel")}
+        </label>
+        <div className="mt-2 flex items-center gap-3">
+          <span className="w-32 shrink-0" />
+          <span className="flex-1 truncate text-right font-mono text-[13px] text-muted-foreground">
+            {t("naming.examplePrefix")} {exampleFile}
           </span>
         </div>
       </div>

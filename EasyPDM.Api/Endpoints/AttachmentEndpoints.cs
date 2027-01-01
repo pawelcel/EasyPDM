@@ -72,6 +72,7 @@ static class AttachmentEndpoints
                     uploadedAt = reader.IsDBNull(3) ? (DateTime?)null : reader.GetDateTime(3),
                     role = reader.IsDBNull(4) ? null : reader.GetString(4),
                     revisionNumber = reader.IsDBNull(5) ? (int?)null : reader.GetInt32(5),
+                    revisionLabel = reader.IsDBNull(5) ? null : RevisionLabeling.Label(reader.GetInt32(5)),
                     uploadedBy = reader.IsDBNull(6) ? null : reader.GetString(6),
                     // Changes whenever the stored file does -- also when the server rewrites it
                     // in place, as the drawing stamp does on review and release -- so the web
@@ -178,7 +179,7 @@ static class AttachmentEndpoints
                 if (role is null && await SameAttachmentAsync(conn, tx, itemId, storedFileName, hash, revisionNumber, incoming, storage) is { } same)
                     return Results.Ok(new { id = same, fileName = storedFileName, role });
                 await incoming.MoveToAsync(storedPath);
-                replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, role, storedFileName, user.Id, hash, storedPath);
+                replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, role, storedFileName, revisionNumber, user.Id, hash, storedPath);
 
                 await using var insertCmd = new NpgsqlCommand(insertSql, conn, tx);
                 insertCmd.Parameters.AddWithValue("id", attachmentId);
@@ -280,7 +281,7 @@ static class AttachmentEndpoints
             var (refused, revisionNumber) = await ItemEndpoints.LockForEditAsync(conn, tx, itemId, user.Id, AddOnlyInProgress);
             if (refused is not null)
                 return refused;
-            var replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, body.Role, fileName, user.Id, hash, fullPath);
+            var replaced = await ReplaceExistingRoleAttachmentAsync(conn, tx, itemId, body.Role, fileName, revisionNumber, user.Id, hash, fullPath);
             await FileVersions.ForgetOverwrittenAsync(conn, tx, itemId, fullPath);
             // After the replacing, so that a macro can register its file again. Deleting an
             // attachment deletes its file, so one that is something else's must not become one.
@@ -436,6 +437,10 @@ static class AttachmentEndpoints
     // takie same w panelu), a przy wspólnym magazynie wszystkie wskazywały TEN SAM plik na
     // dysku, więc usunięcie jednego z nich kasowało plik spod pozostałych.
     //
+    // An item whose CAD files have no revision in their name (migration 106) sends revision B as
+    // "C0005.SLDPRT" again, so the name alone does not say that it is the same revision: the file
+    // of a released one must stay. Rows from before revisions were recorded (NULL) go by the name.
+    //
     // The names are compared without case: on Windows "…A.sldprt" and "…A.SLDPRT" are the same
     // file, and SolidWorks reports one or the other depending on where the path came from (the
     // part itself, or the assembly it was sent with), which left two copies of revision A.
@@ -445,7 +450,7 @@ static class AttachmentEndpoints
     // old one used to be gone already, row and file. The caller holds the item (LockForEditAsync),
     // so two uploads to one slot take turns and the second replaces the first.
     private static async Task<List<string>> ReplaceExistingRoleAttachmentAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string? role, string fileName, Guid userId, string newHash, string newPath)
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string? role, string fileName, int? revision, Guid userId, string newHash, string newPath)
     {
         // "image" dochodzi do jednoslotowych: zrzut przedstawia BIEŻĄCĄ postać modelu, więc
         // kolejna wysyłka ma go zastąpić, a nie odkładać obok (inaczej każdy upload zostawiałby
@@ -454,7 +459,7 @@ static class AttachmentEndpoints
         if (role is "pdf" or "step" or "image" or "mesh")
             return await DeleteAttachmentsAsync(conn, tx, itemId, role, null, userId);
         if (role is "cad" or "drawing")
-            return await DeleteAttachmentsAsync(conn, tx, itemId, role, fileName, userId, newHash, newPath);
+            return await DeleteAttachmentsAsync(conn, tx, itemId, role, fileName, userId, newHash, newPath, revision: revision);
         return [];
     }
 
@@ -491,24 +496,27 @@ static class AttachmentEndpoints
     private static bool IsGlb(string fileName) =>
         string.Equals(Path.GetExtension(fileName), ".glb", StringComparison.OrdinalIgnoreCase);
 
-    // Removes the item's attachments of one role -- those of one name when `fileName` is given --
+    // Removes the item's attachments of one role -- those of one name when `fileName` is given, and of
+    // one revision when `revision` is --
     // and says so in the history. Returns where their files are (see ReplaceExistingRole...).
     // Used for replacing, and for the picture and the mesh that go with a deleted STEP. CAD files kept
     // as earlier versions (FileVersions.cs) are not among the returned ones.
     internal static async Task<List<string>> DeleteAttachmentsAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string role, string? fileName, Guid userId,
-        string? newHash = null, string? newPath = null, bool keepAlways = false)
+        string? newHash = null, string? newPath = null, bool keepAlways = false, int? revision = null)
     {
         var ids = new List<Guid>();
         await using (var cmd = new NpgsqlCommand("""
             SELECT id FROM item_attachments
             WHERE item_id = @itemId AND preview_role = @role
-              AND (@fileName::text IS NULL OR fold_case(file_name) = fold_case(@fileName));
+              AND (@fileName::text IS NULL OR fold_case(file_name) = fold_case(@fileName))
+              AND (@revision::int IS NULL OR revision_number IS NULL OR revision_number = @revision);
             """, conn, tx))
         {
             cmd.Parameters.AddWithValue("itemId", itemId);
             cmd.Parameters.AddWithValue("role", role);
             cmd.Parameters.Add(new NpgsqlParameter("fileName", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)fileName ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("revision", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)revision ?? DBNull.Value });
             await using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
                 ids.Add(reader.GetGuid(0));

@@ -594,10 +594,10 @@ static partial class ItemImport
             return JsonSerializer.Serialize(props);
         }
         await using (var cmd = new NpgsqlCommand($"""
-            INSERT INTO items (id, project_id, item_type, file_name, properties, item_number, item_number_prefix, item_number_digits, item_number_with_name,
+            INSERT INTO items (id, project_id, item_type, file_name, properties, item_number, item_number_prefix, item_number_digits, item_number_with_name, revision_in_file_name,
                                status, revision_number, modified_at, root_position, owner_locked, created_by, show_in_tree)
             SELECT e.id, @project, e.type, e.name, e.props::jsonb, next_item_number(e.prefix, e.digits), e.prefix, e.digits,
-                   (SELECT item_number_with_name FROM system_state WHERE id), 'w_pracy', 1, now(), @root + e.n, false, @user, e.show
+                   (SELECT item_number_with_name FROM system_state WHERE id), {ItemNumbering.NewRevisionInFileNameSql}, 'w_pracy', 1, now(), @root + e.n, false, @user, e.show
             FROM (SELECT u.*, p.prefix, {ItemNumbering.NewDigitsSql} AS digits
                   FROM unnest(@ids, @types, @names, @props, @kinds, @show) WITH ORDINALITY AS u(id, type, name, props, kind, show, n)
                   LEFT JOIN item_number_prefixes p ON p.rodzaj = u.kind
