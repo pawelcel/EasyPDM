@@ -224,7 +224,7 @@ function StorageSettingsView() {
   )
 }
 
-// Whether CAD files replaced by a new upload are kept (FileVersions.cs). Off by default.
+// Whether CAD files and ordinary attachments replaced by a new upload are kept (FileVersions.cs). Off by default.
 function FileVersionsSection() {
   const { t } = useLanguage()
   const [setting, setSetting] = useState<FileVersionsSetting | null>(null)

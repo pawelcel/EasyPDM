@@ -706,7 +706,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON item_candidate_files TO CURRENT_USER;
 CREATE TABLE item_file_versions (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     item_id          UUID NOT NULL REFERENCES items_all(id) ON DELETE CASCADE,
-    preview_role     TEXT NOT NULL CHECK (preview_role IN ('cad', 'drawing')),
+    preview_role     TEXT CHECK (preview_role IN ('cad', 'drawing')),   -- NULL = an ordinary attachment
     file_name        TEXT NOT NULL,
     file_path        TEXT NOT NULL UNIQUE,
     file_hash        TEXT,

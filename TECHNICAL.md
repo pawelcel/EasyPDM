@@ -1243,7 +1243,7 @@ somebody else's.
 | POST | `/api/items/{id}/candidates`, `/api/candidates/{id}/files`, `/api/candidates/{id}/submit` | send a candidate: start it / one file, as an ordinary upload (`role` required) / finish it with `{ bom, mass, material, comment, baseVersion, baseHash }` |
 | GET | `/api/items/{id}/candidates`, `/api/candidate-files/{id}/file`, `/api/my-work/candidates` | an item's candidates and whether I may pick / a file of one / items waiting for my decision |
 | POST/DELETE | `/api/candidates/{id}/accept`, `/api/candidates/{id}` | make a candidate the item's file (`{ removeMissing }`: also drop BOM lines it does not have; the project's lead, or an administrator without one) / withdraw or decline it |
-| GET | `/api/items/{id}/file-versions`, `/api/file-versions/{id}/file` | earlier versions of CAD and drawing files: list / download |
+| GET | `/api/items/{id}/file-versions`, `/api/file-versions/{id}/file` | earlier versions of CAD files, drawings and ordinary attachments (`role` null): list / download |
 | POST/DELETE | `/api/file-versions/{id}/restore`, `/api/file-versions/{id}` | make a version the current file again (item in progress, same revision) / delete it (administrator) |
 | GET/PATCH/DELETE | `/api/settings/file-versions` | whether versions are kept and how many per file (`{ enabled, limit }`, 0 = all), with their count and size / delete all of them — administrator |
 | GET | `/api/items/by-label/{label}` | an item by its number as shown (`C0005`, `E001F`) |

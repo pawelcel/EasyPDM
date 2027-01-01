@@ -67,6 +67,12 @@ function FileVersionsList({
     name: asking.version.fileName,
     at: formatUploadedAt(asking.version.uploadedAt, language),
   }
+  const question =
+    asking?.what === "delete"
+      ? "fileVersions.deleteDescription"
+      : asking?.version.role
+        ? "fileVersions.restoreDescription"
+        : "fileVersions.restoreAttachmentDescription"
   const Chevron = open ? ChevronDown : ChevronRight
 
   return (
@@ -134,7 +140,7 @@ function FileVersionsList({
         <ConfirmDialog
           open
           title={t(asking.what === "restore" ? "fileVersions.restoreTitle" : "fileVersions.deleteTitle")}
-          description={t(asking.what === "restore" ? "fileVersions.restoreDescription" : "fileVersions.deleteDescription", named)}
+          description={t(question, named)}
           confirmLabel={asking.what === "restore" ? t("fileVersions.restore") : t("common.delete")}
           variant={asking.what === "restore" ? "default" : "destructive"}
           onConfirm={() => void perform()}

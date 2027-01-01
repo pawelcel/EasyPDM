@@ -1,6 +1,6 @@
 using Npgsql;
 
-// Earlier versions of CAD and drawing files.
+// Earlier versions of CAD files, drawings and ordinary attachments (Word, Excel...).
 //
 // Files of different revisions always stay side by side. A file sent
 // again for the SAME revision replaces the one before it, which is then deleted -- unless this is
@@ -8,8 +8,11 @@ using Npgsql;
 // the storage and its entry moves from item_attachments to item_file_versions, so it can be
 // downloaded, and put back while the item is in progress.
 //
-// Only the CAD files are kept, not the STEP, PDF and pictures made from them, and only files: the
-// BOM and the properties always show the current state.
+// Ordinary attachments have no role. While this is off, two of one name lie side by side, as they always
+// did; while it is on, the newer one replaces the older.
+//
+// Not kept are the STEP, PDF and pictures made from the CAD file, and only files are: the BOM and the
+// properties always show the current state.
 static class FileVersions
 {
     public static async Task<(bool Keep, int? Limit)> GetSettingAsync(NpgsqlConnection conn, NpgsqlTransaction? tx = null)
@@ -38,7 +41,7 @@ static class FileVersions
         var found = new List<(Guid Id, Guid ItemId, string Name, string Path)>();
         await using (var cmd = new NpgsqlCommand("""
             SELECT id, item_id, file_name, file_path FROM item_attachments
-            WHERE id = ANY(@ids) AND preview_role IN ('cad', 'drawing')
+            WHERE id = ANY(@ids) AND (preview_role IS NULL OR preview_role IN ('cad', 'drawing'))
               AND (@hash::text IS NULL OR file_hash IS NULL OR upper(file_hash) <> upper(@hash))
               AND (@path::text IS NULL OR fold_case(file_path) <> fold_case(@path));
             """, conn, tx))
@@ -78,6 +81,7 @@ static class FileVersions
                     SELECT id FROM item_file_versions
                     WHERE item_id = @itemId AND fold_case(file_name) = fold_case(@name)
                       AND revision_number IS NOT DISTINCT FROM (SELECT revision_number FROM item_attachments WHERE id = @id)
+                      AND preview_role IS NOT DISTINCT FROM (SELECT preview_role FROM item_attachments WHERE id = @id)
                     ORDER BY replaced_at DESC, uploaded_at DESC NULLS LAST, id OFFSET @limit)
                 RETURNING file_path;
                 """, conn, tx))

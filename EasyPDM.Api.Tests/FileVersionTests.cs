@@ -124,6 +124,54 @@ public class FileVersionTests : IAsyncLifetime
         Assert.Equal(before - 4, factory.FilesInStorage().Count());
     }
 
+    private const string Offer = "offer.docx";
+
+    [Fact]
+    public async Task An_attachment_sent_again_becomes_a_version_only_while_they_are_kept()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = await AdminAsync(factory, false);
+        var item = await PartAsync(client);
+        await UploadAsync(client, item, "one", Offer, "");
+        await UploadAsync(client, item, "two", Offer, "");
+        Assert.Equal(2, (await ListAsync(client, item, "attachments")).Count);
+        Assert.Empty(await ListAsync(client, item, "file-versions"));
+
+        // Of the two side by side only the newer is replaced: they may be different documents.
+        using var on = await AdminAsync(factory, true, limit: 2);
+        await UploadAsync(client, item, "three", "Offer.DOCX", "");
+        await UploadAsync(client, item, "three", "Offer.DOCX", "");   // the same again is no version
+        await UploadAsync(client, item, "other", "other.docx", "");
+        Assert.Equal(["two"], await ContentsAsync(client, item));
+        Assert.Equal("one", await CurrentAsync(client, item, Offer));
+        Assert.Equal("three", await CurrentAsync(client, item, "Offer.DOCX"));
+
+        await UploadAsync(client, item, "four", "Offer.DOCX", "");
+        await UploadAsync(client, item, "five", "Offer.DOCX", "");
+        Assert.Equal(["four", "three"], await ContentsAsync(client, item));
+
+        var version = (await ListAsync(client, item, "file-versions"))[1];
+        Assert.Equal(JsonValueKind.Null, version.GetProperty("role").ValueKind);
+        (await client.PostAsync($"/api/file-versions/{version.GetProperty("id").GetGuid()}/restore", null)).EnsureSuccessStatusCode();
+        Assert.Equal("three", await CurrentAsync(client, item, "Offer.DOCX"));
+        Assert.Equal("one", await CurrentAsync(client, item, Offer));
+        Assert.Equal(["five", "four"], await ContentsAsync(client, item));
+    }
+
+    [Fact]
+    public async Task An_attachment_of_a_released_revision_stays_beside_the_next_one()
+    {
+        await using var factory = new EasyPDMWebApplicationFactory();
+        using var client = await AdminAsync(factory, true);
+        var item = await PartAsync(client);
+        await UploadAsync(client, item, "A", Offer, "");
+        foreach (var status in new[] { "sprawdzany", "wydany", "w_pracy" })
+            (await StatusAsync(client, item, status)).EnsureSuccessStatusCode();
+        await UploadAsync(client, item, "B", Offer, "");
+        Assert.Equal(2, (await ListAsync(client, item, "attachments")).Count);
+        Assert.Empty(await ListAsync(client, item, "file-versions"));
+    }
+
     [Fact]
     public async Task A_restored_version_changes_places_with_the_current_file()
     {

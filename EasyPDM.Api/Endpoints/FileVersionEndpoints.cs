@@ -1,6 +1,6 @@
 using Npgsql;
 
-// Earlier versions of CAD and drawing files: listing, downloading, putting back, and the setting
+// Earlier versions of CAD files, drawings and ordinary attachments: listing, downloading, putting back, and the setting
 // that keeps them. What a version is: FileVersions.cs.
 static class FileVersionEndpoints
 {
@@ -34,7 +34,7 @@ static class FileVersionEndpoints
                 {
                     id = reader.GetGuid(0),
                     fileName = reader.GetString(1),
-                    role = reader.GetString(2),
+                    role = reader.IsDBNull(2) ? null : reader.GetString(2),
                     fileSize = reader.IsDBNull(3) ? (long?)null : reader.GetInt64(3),
                     revisionNumber = revision,
                     revisionLabel = revision is null ? null : RevisionLabeling.Label(revision),
@@ -102,7 +102,7 @@ static class FileVersionEndpoints
                 cmd.Parameters.AddWithValue("hash", (object?)version.File.Hash ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("size", (object?)version.File.Size ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("userId", user.Id);
-                cmd.Parameters.AddWithValue("role", version.Role);
+                cmd.Parameters.AddWithValue("role", (object?)version.Role ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("revision", (object?)revision ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("contentVersion", (object?)version.ContentVersion ?? DBNull.Value);
                 await cmd.ExecuteNonQueryAsync();
@@ -183,7 +183,7 @@ static class FileVersionEndpoints
         });
     }
 
-    private sealed record Version(Guid ItemId, Guid? ProjectId, string Role, int? Revision, string? ContentVersion, RecordedFile File);
+    private sealed record Version(Guid ItemId, Guid? ProjectId, string? Role, int? Revision, string? ContentVersion, RecordedFile File);
 
     // Through `items`: a version of an item in the recycle bin is out of reach until the item is back.
     private static async Task<Version?> FindAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id)
@@ -195,7 +195,7 @@ static class FileVersionEndpoints
         cmd.Parameters.AddWithValue("id", id);
         await using var reader = await cmd.ExecuteReaderAsync();
         return await reader.ReadAsync()
-            ? new Version(reader.GetGuid(4), reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.GetString(6),
+            ? new Version(reader.GetGuid(4), reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.IsDBNull(6) ? null : reader.GetString(6),
                 reader.IsDBNull(7) ? null : reader.GetInt32(7), reader.IsDBNull(8) ? null : reader.GetString(8), RecordedFile.From(reader))
             : null;
     }

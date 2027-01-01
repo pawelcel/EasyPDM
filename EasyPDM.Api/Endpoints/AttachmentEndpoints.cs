@@ -452,6 +452,9 @@ static class AttachmentEndpoints
             return await DeleteAttachmentsAsync(conn, tx, itemId, role, null, userId);
         if (role is "cad" or "drawing")
             return await DeleteAttachmentsAsync(conn, tx, itemId, role, fileName, userId, newHash, newPath, revision: revision);
+        // An ordinary attachment replaces its namesake only where that one is kept as a version.
+        if (role is null && (await FileVersions.GetSettingAsync(conn, tx)).Keep)
+            return await DeleteAttachmentsAsync(conn, tx, itemId, null, fileName, userId, newHash, newPath, revision: revision);
         return [];
     }
 
@@ -506,23 +509,27 @@ static class AttachmentEndpoints
 
     // Removes the item's attachments of one role -- those of one name when `fileName` is given, and of
     // one revision when `revision` is --
-    // and says so in the history. Returns where their files are (see ReplaceExistingRole...).
+    // and says so in the history. Of ordinary attachments (no role) only the newest: those of one name
+    // may be different documents, put side by side while versions were not kept.
+    // Returns where their files are (see ReplaceExistingRole...).
     // Used for replacing, and for the picture and the mesh that go with a deleted STEP. CAD files kept
     // as earlier versions (FileVersions.cs) are not among the returned ones.
     internal static async Task<List<string>> DeleteAttachmentsAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string role, string? fileName, Guid userId,
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid itemId, string? role, string? fileName, Guid userId,
         string? newHash = null, string? newPath = null, bool keepAlways = false, int? revision = null)
     {
         var ids = new List<Guid>();
         await using (var cmd = new NpgsqlCommand("""
             SELECT id FROM item_attachments
-            WHERE item_id = @itemId AND preview_role = @role
+            WHERE item_id = @itemId AND preview_role IS NOT DISTINCT FROM @role::text
               AND (@fileName::text IS NULL OR fold_case(file_name) = fold_case(@fileName))
-              AND (@revision::int IS NULL OR revision_number IS NULL OR revision_number = @revision);
+              AND (@revision::int IS NULL OR revision_number IS NULL OR revision_number = @revision)
+            ORDER BY uploaded_at DESC, id
+            LIMIT CASE WHEN @role::text IS NULL THEN 1 END;
             """, conn, tx))
         {
             cmd.Parameters.AddWithValue("itemId", itemId);
-            cmd.Parameters.AddWithValue("role", role);
+            cmd.Parameters.Add(new NpgsqlParameter("role", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)role ?? DBNull.Value });
             cmd.Parameters.Add(new NpgsqlParameter("fileName", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)fileName ?? DBNull.Value });
             cmd.Parameters.Add(new NpgsqlParameter("revision", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)revision ?? DBNull.Value });
             await using var reader = await cmd.ExecuteReaderAsync();

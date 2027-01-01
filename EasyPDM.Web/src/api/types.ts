@@ -1098,12 +1098,12 @@ export interface Attachment {
   version: string | null
 }
 
-// A CAD or drawing file that a later upload of the same revision replaced, or that was removed;
+// A CAD file, a drawing or an ordinary attachment (no role) that a later upload of the same revision replaced, or that was removed;
 // kept only when Settings -> File storage says so (FileVersions.cs).
 export interface FileVersion {
   id: string
   fileName: string
-  role: "cad" | "drawing"
+  role: "cad" | "drawing" | null
   fileSize: number | null
   revisionNumber: number | null
   revisionLabel: string | null
